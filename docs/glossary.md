@@ -25,8 +25,10 @@ bottler customer. Association: a member. Page 33. State: done.
 provides and an agent that receives. State: done.
 
 **Stockflow** (inflow / outflow). The link between an event and the
-resource it increases (inflow) or decreases (outflow). Page 21. State:
-partial, only one flow per event.
+resource it increases (inflow) or decreases (outflow). Page 21. The
+direction is not recorded: it is derived from the provider and the
+receiver, for the agent who looks (ADR 0015). State: partial, only one
+flow per event.
 
 **Exchange**. A process where the company gives resources in return for
 others. Importer: selling purée for dollars. Page 15. State: absent.
