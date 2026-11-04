@@ -2,7 +2,7 @@
 
 Each step is usable on its own.
 
-1. A single definition of the ontology: Elm types generated from `message`
+1. (Done.) A single definition of the ontology: Elm types generated from `message`
    ([ADR 0010](adr/0010-ontology-defined-once.md)), and a fix for the wrong
    JSON key of `Scope` (`"scpe1"` written instead of `"scope2"`).
 2. The gateway service, with MCP and a command line
