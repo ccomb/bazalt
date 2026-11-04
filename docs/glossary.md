@@ -1,0 +1,140 @@
+# Glossary
+
+REA terms are those of Hruby's book (*Model-Driven Design Using Business
+Patterns*) and of the code. Each term gives its definition, an invented
+example, taken from a fruit importer or from a members' association, and
+its state in the engine.
+
+Page numbers refer to the printed book.
+
+## Operational level: what happened
+
+**Economic Resource**. A scarce, useful thing that the company wants to
+plan, monitor and control. Importer: a lot of mango purée, euros, dollars.
+Association: the money from membership fees. Page 19. State: partial.
+
+**Economic Event**. An increase or decrease of a resource the company
+controls. Importer: receiving a container, paying a supplier invoice.
+Association: cashing a cheque. Page 23. State: partial.
+
+**Economic Agent**. A person or organization that can control resources
+and give up or receive control of them. Importer: an Indian producer, a
+bottler customer. Association: a member. Page 33. State: done.
+
+**Participation** (provide / receive). An event always has an agent that
+provides and an agent that receives. State: done.
+
+**Stockflow** (inflow / outflow). The link between an event and the
+resource it increases (inflow) or decreases (outflow). Page 21. State:
+partial, only one flow per event.
+
+**Exchange**. A process where the company gives resources in return for
+others. Importer: selling purée for dollars. Page 15. State: absent.
+
+**Conversion**. A process that consumes or uses resources to produce
+others. Importer: fresh fruit processed by a subcontractor. Page 41.
+State: absent.
+
+**Duality**. The link that balances what goes out and what comes in
+within an exchange or a conversion. Without duality, no margin can be
+computed. Pages 28 and 54. State: absent.
+
+**Value Chain**. The sequence of exchanges and conversions, linked by the
+resources they pass on to each other. Page 65. State: absent.
+
+## Commitment and policy level: what must or may happen
+
+**Type**. The description of a homogeneous family of entities (resources,
+events, agents…). Defined by configuration, never in the code. Importer:
+"alphonso mango purée", "bottler customer". Page 88. State: done, with
+hierarchy.
+
+**Group**. A heterogeneous collection of entities, defined by a **Scope**
+(a set algebra over types, groups and identifiers). Association: a local
+section. Page 84. State: done.
+
+**Commitment**. A promise of a future economic event. Importer: the volume
+a customer announces for the next harvest. Page 93. State: partial, with
+no link to the event that fulfils it.
+
+**Fulfillment**. The link between a commitment and the event that
+fulfils it, wholly or in part. State: absent.
+
+**Reservation**. A resource set aside for a commitment. Importer: the
+stock reserved "on the boat" for a customer who has not confirmed. State:
+absent.
+
+**Contract**. A set of reciprocal commitments and of clauses that can
+create other commitments (penalties). Importer: an annual contract with a
+bottler, with an incoterm. Page 101. State: empty shell.
+
+**Schedule**. Future conversion commitments. Page 108. State: absent.
+
+**Policy**. A business rule that forbids or flags an event. Importer: an
+alert when a customer consumes more than its announced volume. Page 112.
+State: absent.
+
+**Linkage**. The structure of resources, for example a bill of materials.
+Page 119. State: absent.
+
+**Responsibility**. A structure between agents. Association: a section
+head. Page 122. State: absent.
+
+**Custody**. The agent responsible for specific resources. Importer: the
+forwarder holding a container. Page 125. State: absent.
+
+## Behavioural patterns
+
+**Identification**. The identity of the things represented, built from
+fragments (free, fixed, sequence, date). Association: a member's number.
+Page 159. State: done.
+
+**Classification**. A hierarchy of categories. Page 166. State: covered
+by Type and Group, to be confirmed.
+
+**Location**. Where an event takes place. Importer: the port of departure
+in Peru. Page 174. State: absent.
+
+**Posting**. The history of interactions between agents. Page 180. State:
+the journal provides it, with no dedicated view.
+
+**Account**. A running balance computed from increases and decreases.
+Importer: available stock, a dollar account. Page 186. State: absent.
+
+**Materialized Claim**. The imbalance of an exchange made visible, like an
+invoice. Association: the fee due. Page 194.
+State: absent.
+
+**Reconciliation**. Matching events that balance each other. Association:
+assigning a payment to a membership. Page 201. State: the word exists in
+the code to assign an event to a process; the book's pattern is absent.
+
+**Due Date**. Due dates and their follow-up. Importer: the cash schedule.
+Page 207. State: absent.
+
+**Value**. Quantitative information computed by an **Expression** (a
+formula). Association: fee = index × coefficient × rate. Page 226. State:
+done in the Elm front only, without units.
+
+**Equivalence**. A link between two resource types, which composes with
+the others (a category). Three kinds: fixed and physical (1 tonne of
+potato = 1000 kg of potato), dated and observed (today's euro/dollar
+rate), agreed (catalogue price). The price actually agreed for a sale is
+not an equivalence: it comes from the fulfilled commitment. Not to be
+confused with Conversion, which is a process. See
+[ADR 0008](adr/0008-currency-as-resource-type.md). State: absent.
+
+**Description**, **Note**. Free information attached to an entity. Pages
+213 and 222. State: absent.
+
+**Notification**. Telling users about a change. Page 217. State: absent.
+
+## Terms specific to Bazalt
+
+**Configuration**. The set of types, identifiers, values, groups and rules
+that describe a client. All of the client's vocabulary lives there, never
+in the code. See [ADR 0002](adr/0002-configuration-only.md).
+
+**Business fact**. A journal entry validated by the ontology and the
+capabilities: "commitment made", "event occurred", "reservation
+released". See [ADR 0003](adr/0003-journal-of-business-facts.md).

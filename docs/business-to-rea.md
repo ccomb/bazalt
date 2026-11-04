@@ -1,0 +1,45 @@
+# From business vocabulary to REA notions
+
+This glossary is reusable from one client to the next. It maps a business
+word to an REA notion (see the [REA glossary](glossary.md)). The skill that
+turns a requirements document into configuration consults it, and enriches
+it with each client. A word it cannot map signals a possible gap in the
+ontology: it is noted in the last section, and never worked around with a
+special case.
+
+Mappings marked "to be confirmed" have not yet been tested by a case.
+
+## Mappings
+
+| Business word | REA notion | Remark |
+|---|---|---|
+| customer, supplier, producer, forwarder | Economic Agent | the role is a Type or a Group of agents |
+| member | Economic Agent in a Group | association |
+| prospect, lead | Economic Agent in a "prospect" Group | to be confirmed |
+| sales opportunity | Contract in draft state | to be confirmed |
+| currency (euro, dollar) | Resource Type | never a unit ([ADR 0008](adr/0008-currency-as-resource-type.md)) |
+| kg of mango purée | Resource Type | "1 kg of potato" = 1 × type "kg of potato" |
+| exchange rate, catalogue price | Equivalence | dated and observed for exchange rates, agreed for the catalogue |
+| agreed price of a sale | quantity of a Commitment of the Contract | never stored in the event |
+| purchase order, annual contract | Contract | |
+| volume announced by a customer | Commitment | |
+| reserved stock | Reservation | |
+| delivery, receipt | Economic Event (outflow, inflow) | |
+| payment, collection | Economic Event | |
+| invoice, fee due | Materialized Claim | |
+| matching of payments | Reconciliation | |
+| cash schedule | view over Commitment and Due Date, per currency | computed by a capability ([ADR 0014](adr/0014-external-data-and-views.md)) |
+| incoterm | Contract clause, with Location and Custody | to be confirmed |
+| processing by a subcontractor | Conversion | |
+| scale, index, rate | Value and Expression | association |
+| invoice number, member number | Identification | assigned by `ident` |
+| status, grade, step | Group, with Classification | association |
+| section head | Responsibility | association |
+
+## Words not yet mapped
+
+| Business word | Lead |
+|---|---|
+| supplier certification | dated observation on the agent, checked by a Policy? |
+| laboratory analysis of a lot | dated observation on the resource? |
+| margin by type of customer and product | view over duality, per Group? |
