@@ -26,7 +26,8 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | reserved stock | Reservation | |
 | delivery, receipt | Economic Event (outflow, inflow) | |
 | payment, collection | Economic Event | |
-| invoice, fee due | Materialized Claim | |
+| invoice, credit note, pro forma | identified Group of events and commitments | [ADR 0016](adr/0016-invoice-as-identified-group.md) |
+| fee due, VAT to pay over | payment Commitment | the balance due is computed |
 | matching of payments | Reconciliation | |
 | cash schedule | view over Commitment and Due Date, per currency | computed by a capability ([ADR 0014](adr/0014-external-data-and-views.md)) |
 | incoterm | Contract clause, with Location and Custody | to be confirmed |

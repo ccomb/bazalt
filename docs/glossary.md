@@ -105,7 +105,9 @@ Importer: available stock, a dollar account. Page 186. State: absent.
 
 **Materialized Claim**. The imbalance of an exchange made visible, like an
 invoice. Association: the fee due. Page 194.
-State: absent.
+State: set aside. The balance due is computed, and an invoice is an
+identified group of events and commitments
+([ADR 0016](adr/0016-invoice-as-identified-group.md)).
 
 **Reconciliation**. Matching events that balance each other. Association:
 assigning a payment to a membership. Page 201. State: the word exists in
