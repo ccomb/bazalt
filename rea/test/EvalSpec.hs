@@ -37,14 +37,14 @@ spec = do
         it "is the same when read from the value written on the membership" $
             eval association today alixMembership (Leaf (ObsValue (SelectedValue events alixMembership "Fee"))) `shouldBe` Right 240
         it "has no result once the member has left the step" $
-            eval (after [Ungrouped (GroupLink.Link agents alix step3)]) today alixMembership fee `shouldBe` Left NoResult
+            eval (after [Ungrouped (GroupLink.Link agents alix step3 0)]) today alixMembership fee `shouldBe` Left NoResult
         it "has several results when the member is in two steps" $ do
             let step4 = nth 25
                 twoSteps =
                     after
                         [ DefinedGroup (Group TType.Group step4 step Nothing (HasType agents))
                         , AddedValue (Value groups step4 "Index" (Leaf (Constant "650")) 0)
-                        , Grouped (GroupLink.Link agents alix step4)
+                        , Grouped (GroupLink.Link agents alix step4 0)
                         ]
             eval twoSteps today alixMembership fee `shouldBe` Left SeveralResults
         it "has no result for an item that is not a membership" $

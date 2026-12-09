@@ -5,11 +5,11 @@ import Effect exposing (Effect)
 import Element exposing (Element)
 import Group.Group as Group
 import Group.Input exposing (inputGroups)
+import Group.Link as GroupLink
 import Ident.Identifiable exposing (getIdentifiers)
 import Ident.Identifier as Identifier
 import Ident.Input exposing (inputIdentifiers)
 import Ontology.Contract.Contract exposing (Contract)
-import Ontology.Group.Link exposing (Link)
 import Ontology.Hierarchy.Type as HType
 import Ontology.Ident.Identifier exposing (Identifier)
 import Ontology.Payload as Payload
@@ -197,8 +197,8 @@ update s msg model =
                             (Payload.AddedContract t
                                 :: List.map Payload.AddedIdentifier (Dict.values model.identifiers)
                                 ++ List.map Payload.AddedValue (Dict.values model.values)
-                                ++ List.map (\uuid -> Payload.Grouped (Link hereType t.uuid uuid)) (Dict.values <| Group.Input.added model.gsubmodel)
-                                ++ List.map (\uuid -> Payload.Ungrouped (Link hereType t.uuid uuid)) (Dict.values <| Group.Input.removed model.gsubmodel)
+                                ++ List.map (\uuid -> Payload.Grouped (GroupLink.fromStart hereType t.uuid uuid)) (Dict.values <| Group.Input.added model.gsubmodel)
+                                ++ List.map (\uuid -> Payload.Ungrouped (GroupLink.fromStart hereType t.uuid uuid)) (Dict.values <| Group.Input.removed model.gsubmodel)
                             )
                         , redirect s.navkey (Route.Entity Route.Contract (Route.View { uuid = Uuid.toString model.uuid, type_ = Maybe.map Uuid.toString model.type_ })) |> Effect.fromCmd
                         ]

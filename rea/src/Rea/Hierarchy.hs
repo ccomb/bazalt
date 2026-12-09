@@ -10,14 +10,17 @@ module Rea.Hierarchy (
     isAscendantOf,
     parentOf,
     groupsOf,
+    groupsOn,
 ) where
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.Time.Calendar (Day, addDays)
+import Data.Time.Clock.POSIX (POSIXTime)
 import Data.UUID (UUID)
 import Group.Group qualified as Group
-import Group.Link qualified as GroupLink
-import Rea.State.Types (Entry (..), State (..))
+import Rea.Calendar (startOf)
+import Rea.State.Types (Entry (..), LinkKey (..), Standing (..), State (..))
 
 -- | The type of an entity, or the parent of a type (@Type.userTypeOf@).
 userTypeOf :: State -> UUID -> Maybe UUID
@@ -44,6 +47,18 @@ isAscendantOf s item ancestor = ancestor `elem` lineage s item
 parentOf :: State -> UUID -> Maybe UUID
 parentOf s u = Map.lookup u s.groups >>= (.parent)
 
--- | The groups an item was put in (@Group.groupsOf@).
+-- | The groups an item is in once every link is counted, whatever its day (@Group.groupsOf@).
 groupsOf :: State -> UUID -> [UUID]
-groupsOf s u = [l.group | l <- Map.elems s.grouped, l.groupable == u]
+groupsOf = standing (const True)
+
+-- | The groups an item is in on a day: those the latest link of that day or before puts it in.
+groupsOn :: Day -> State -> UUID -> [UUID]
+groupsOn day = standing (< startOf (addDays 1 day))
+
+standing :: (POSIXTime -> Bool) -> State -> UUID -> [UUID]
+standing counts s u =
+    Map.keys . Map.filter (== In) $
+        Map.fromAscListWith const [(group, way) | (LinkKey _ group since, way) <- Map.toAscList ofItem, counts since]
+  where
+    -- the keys sort by item first: the links of one item are one stretch of the map
+    ofItem = Map.takeWhileAntitone (\(LinkKey item _ _) -> item == u) (Map.dropWhileAntitone (\(LinkKey item _ _) -> item < u) s.grouped)

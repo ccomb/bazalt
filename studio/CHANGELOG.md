@@ -7,6 +7,7 @@
 * An Event Type says whether it hands over the rights on a resource, the resource itself, or the rights back (a return, a credit note)
 * Messages can name their author
 * A Value says the instant it holds from; the studio keeps and shows the latest one
+* A Group Link says the instant it holds from; the studio writes links that hold from the beginning
 * Commitments and Contract Types keep what places them in an agreement, written through the gateway
 * The journals of earlier versions cannot be read any more: start from a new one
 

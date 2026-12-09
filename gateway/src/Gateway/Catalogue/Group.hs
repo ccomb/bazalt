@@ -32,6 +32,7 @@ import Group.Link qualified as GroupLink
 import GroupType.GroupType qualified as GroupType
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedGroupType, AddedValue, AddedValueType, DefinedGroup, Grouped, Ungrouped))
+import Rea.Hierarchy (groupsOf)
 import Rea.State (Entry (..), State (..))
 import Scope (Scope (HasType, HasUserType))
 import Tree qualified
@@ -118,14 +119,13 @@ putInGroup =
             into <- found "group" s.groups i.group
             kind <- found "group type" s.groupTypes into.type_
             let left =
-                    [ Ungrouped link
+                    [ Ungrouped (GroupLink.Link entry.kind i.item group 0)
                     | kind.unique
-                    , link <- Map.elems s.grouped
-                    , link.groupable == i.item
-                    , link.group /= i.group
-                    , fmap (.type_) (Map.lookup link.group s.groups) == Just into.type_
+                    , group <- groupsOf s i.item
+                    , group /= i.group
+                    , fmap (.type_) (Map.lookup group s.groups) == Just into.type_
                     ]
-            pure (left <> [Grouped (GroupLink.Link entry.kind i.item i.group)])
+            pure (left <> [Grouped (GroupLink.Link entry.kind i.item i.group 0)])
         )
 
 takeOutOfGroup :: Operation State
@@ -138,8 +138,8 @@ takeOutOfGroup =
             }
         ( \_ s (i :: PutInGroup) -> do
             entry <- found "item" s.index i.item
-            if any (\link -> link.groupable == i.item && link.group == i.group) (Map.elems s.grouped)
-                then Right [Ungrouped (GroupLink.Link entry.kind i.item i.group)]
+            if i.group `elem` groupsOf s i.item
+                then Right [Ungrouped (GroupLink.Link entry.kind i.item i.group 0)]
                 else Left (NotFound "This item is not in this group.")
         )
 

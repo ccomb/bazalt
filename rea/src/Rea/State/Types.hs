@@ -16,6 +16,7 @@ module Rea.State.Types (
     ScopeKey (..),
     ConfigKey (..),
     LinkKey (..),
+    Standing (..),
     ReconciliationKey (..),
     FulfilmentKey (..),
     EquivalenceKey (..),
@@ -70,7 +71,8 @@ import Value.ValueType qualified as ValueType
 
 {- | Everything the facts in force say. The studio holds the same
 (@State.elm@), less the fulfilments and the equivalences, which it does not
-show yet, and with the latest value of each name only.
+show yet. It keeps the latest value of each name only, and applies each
+group link as it arrives, whatever the day it holds from.
 -}
 data State = State
     { resources :: Map UUID Resource
@@ -94,7 +96,7 @@ data State = State
     , valueTypes :: Map TypeKey ValueType.ValueType
     , values :: Map ValueKey Value.Value
     , configs :: Map ConfigKey Configuration
-    , grouped :: Map LinkKey GroupLink.Link
+    , grouped :: Map LinkKey Standing
     , reconciliations :: Map ReconciliationKey Reconcile.Reconciliation
     , fulfilments :: Map FulfilmentKey Fulfilment.Fulfilment
     , equivalences :: Map EquivalenceKey Equivalence.Equivalence
@@ -155,11 +157,16 @@ instance Ord ConfigKey where
         ZoneKey zone (ScopeKey scope) -> "ZoneDisplay/" <> shown zone <> "/" <> scope
         MenuKey what u -> "MenuDisplay/" <> shown what <> "/" <> UUID.toText u
 
-{- | What tells two group links apart: the item, then the group. The kind
-of the item is not part of it.
+{- | What tells two group links apart: the item, then the group, then the
+instant the link holds from. The kind of the item is not part of it. The
+links of one item come together, those of one group oldest first.
 -}
-data LinkKey = LinkKey UUID UUID
+data LinkKey = LinkKey UUID UUID POSIXTime
     deriving (Eq, Ord, Show)
+
+-- | What a group link says of an item from its instant on: in the group, or out of it.
+data Standing = In | Out
+    deriving (Eq, Show)
 
 {- | What tells two reconciliations apart: the event, then the process.
 The quantity is not part of it.
@@ -224,7 +231,7 @@ configKey = \case
     MenuDisplay what uuid _ -> MenuKey what uuid
 
 linkKey :: GroupLink.Link -> LinkKey
-linkKey l = LinkKey l.groupable l.group
+linkKey l = LinkKey l.groupable l.group l.since
 
 reconciliationKey :: Reconcile.Reconciliation -> ReconciliationKey
 reconciliationKey r = ReconciliationKey r.event r.process

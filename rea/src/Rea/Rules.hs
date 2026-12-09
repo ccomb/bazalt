@@ -41,6 +41,7 @@ import Event.Event (Event (..))
 import EventType.EventType (EventType (..))
 import Flow (Flow (..))
 import Group.Group (Group (..))
+import Group.Link (Link (..))
 import GroupType.GroupType (GroupType (..))
 import Hierarchy.Type qualified as HType
 import Message (Message, metadata, payload)
@@ -49,10 +50,11 @@ import Payload (Payload (..))
 import Process.Process (Process (..))
 import Process.Reconcile (Reconciliation (..))
 import ProcessType.ProcessType (ProcessType (..))
+import Rea.Calendar (dayOf)
 import Rea.Eval (decimal)
 import Rea.Exchange (FollowUp (..), Links (..), followUp, fulfilledOf, links, lookupCommitment)
 import Rea.Exchange qualified as Exchange
-import Rea.Hierarchy (isAscendantOf)
+import Rea.Hierarchy (groupsOn, isAscendantOf)
 import Rea.Problem (Problem)
 import Rea.Problem qualified as Problem
 import Rea.Scope (member)
@@ -97,6 +99,8 @@ data Refusal
       StillInUse Type UUID UUID
     | -- | the fact would undo that commitment, which a term created, while something fulfils it
       UndoesFulfilled UUID
+    | -- | that item is taken out of that group from a day it is not in it
+      NotInGroup UUID UUID
     | -- | the message is written by that agent, who is not in the journal
       UnknownAuthor UUID
     deriving (Eq, Show)
@@ -119,6 +123,7 @@ describe = \case
     WithinItself c -> "The commitment " <> text c <> " would be made within itself, directly or through the commitments it is made within."
     StillInUse kind u by -> "The " <> kindWords kind <> " " <> text u <> " cannot be removed: " <> text by <> " still names it. Remove or correct that item first."
     UndoesFulfilled c -> "This fact would undo the commitment " <> text c <> ", which a term created, while an event still fulfils it. Take that event back first."
+    NotInGroup item group -> "The item " <> text item <> " is not in the group " <> text group <> " on the day this fact takes it out from: from the beginning, when it names no day. Name a day on which the item is in that group."
     UnknownAuthor a -> "This message is written by the agent " <> text a <> ", who is not in the journal."
   where
     text = UUID.toText
@@ -176,8 +181,8 @@ check s fact = case fact of
     AddedProcess x -> its (TType TType.Process) x.uuid *> known s (HType HType.ProcessType) x.type_
     -- what belongs to it is taken out of it first, though the state would drop the reconciliation
     RemovedProcess u -> gone (TType TType.Process) u [r.event | r <- Map.elems s.reconciliations, r.process == u]
-    -- Identifiers, values, configurations and group links are not checked
-    -- yet: an identifier given to an item that is not in the journal passes.
+    -- Identifiers, values, configurations and what is put in a group are not
+    -- checked yet: an identifier given to an item that is not in the journal passes.
     AddedIdentifierType _ -> accepted
     ChangedIdentifierType _ _ -> accepted
     RemovedIdentifierType _ -> accepted
@@ -193,7 +198,8 @@ check s fact = case fact of
     DefinedGroup x -> its (TType TType.Group) x.uuid *> known s (HType HType.GroupType) x.type_ *> traverse_ (known s (TType TType.Group)) x.parent
     RemovedGroup u -> gone (TType TType.Group) u [g.uuid | g <- Map.elems s.groups, g.parent == Just u]
     Grouped _ -> accepted
-    Ungrouped _ -> accepted
+    -- taken out from a day it is not in the group, an item would stay in it from the day it enters it
+    Ungrouped x -> refuseIf (x.group `notElem` groupsOn (dayOf x.since) s x.groupable) (NotInGroup x.groupable x.group)
     Reconciled r -> known s (TType TType.Event) r.event *> known s (TType TType.Process) r.process
     Unreconciled _ -> accepted
     Fulfilled f -> checkFulfilment s f

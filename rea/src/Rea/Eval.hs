@@ -40,7 +40,7 @@ import Expression.ValueSelection (ValueSelection (..))
 import Flow (Flow (..))
 import Numeric (floatToDigits)
 import Rea.Calendar (startOf)
-import Rea.Hierarchy (groupsOf, parentOf, userTypeOf)
+import Rea.Hierarchy (groupsOn, parentOf, userTypeOf)
 import Rea.Scope (kindOf, member)
 import Rea.State (FieldKey (..), State (..), ValueKey (..))
 import Resource.Resource qualified as Resource
@@ -84,7 +84,8 @@ describe = \case
 
 {- | The value of an expression for an item, on a day: the links of the
 expression start from that item, also inside the values the expression
-refers to, and each value read is the one that holds on that day.
+refers to. Each value read is the one that holds on that day, and each
+group walked through is one the item is in on that day.
 -}
 eval :: State -> Day -> UUID -> Expression -> Either EvalError Rational
 eval s day context = go Set.empty
@@ -101,7 +102,7 @@ eval s day context = go Set.empty
         ObsValue selection -> case selection of
             UndefinedValue -> Left Undefined
             SelectedValue what for name -> maybe (Left (missing (FieldKey what for name) name)) (stored path) (Map.lookup (FieldKey what for name) held)
-        ObsLink link -> case endpoints s held link [context] of
+        ObsLink link -> case endpoints s day link [context] of
             [v] -> stored path v
             [] -> Left NoResult
             _ : _ : _ -> Left SeveralResults
@@ -150,19 +151,20 @@ that holds from that day or before.
 heldOn :: Day -> State -> Map.Map FieldKey Value.Value
 heldOn day s = Map.fromAscListWith const [(field, v) | (ValueKey field since, v) <- Map.toAscList s.values, since < startOf (addDays 1 day)]
 
--- | The values, among those given, at the end of a link walked from the given items (@dleval@).
-endpoints :: State -> Map.Map FieldKey Value.Value -> DeepLink -> [UUID] -> [Value.Value]
-endpoints s held = \case
+-- | The values that hold on a day at the end of a link walked, on that day, from the given items (@dleval@).
+endpoints :: State -> Day -> DeepLink -> [UUID] -> [Value.Value]
+endpoints s day = \case
     Null -> const []
-    Link hardlink next -> endpoints s held next . concatMap (step s hardlink)
+    Link hardlink next -> endpoints s day next . concatMap (step s day hardlink)
     EndPoint scope name -> \us -> [v | u <- filter (within scope) us, v <- Map.elems held, v.for == u, v.name == name]
   where
+    held = heldOn day s
     within :: Scope -> UUID -> Bool
     within scope u = maybe False (\t -> member s t u scope) (kindOf scope)
 
--- | The items one step of a link away from an item (@step@).
-step :: State -> HardLink -> UUID -> [UUID]
-step s hardlink u = case hardlink of
+-- | The items one step of a link away from an item, on a day (@step@).
+step :: State -> Day -> HardLink -> UUID -> [UUID]
+step s day hardlink u = case hardlink of
     ResourceLink l -> case l of
         ResourceGroup -> groups
         ResourceType -> above
@@ -225,7 +227,7 @@ step s hardlink u = case hardlink of
         GroupTypeGroup -> groups
         GroupTypeParent -> above
   where
-    groups = groupsOf s u
+    groups = groupsOn day s u
     above = maybeToList (userTypeOf s u)
     event = Map.lookup u s.events
     commitment = Map.lookup u s.commitments
