@@ -140,9 +140,10 @@ identified group of events and commitments
 agent adds it up per partner: what is promised, settled and left, and what
 was handed over beyond any promise.
 
-**Reconciliation**. Matching events that balance each other. Association:
-assigning a payment to a membership. Page 201. State: the word exists in
-the code to assign an event to a process; the book's pattern is absent.
+**Reconciliation**. Matching events that balance each other. Page 201.
+State: the word exists in the code to assign an event to a process; the
+book's pattern is absent. A payment is matched to what it settles by a
+Fulfillment, said when the payment is recorded or later.
 
 **Due Date**. Due dates and their follow-up. Importer: the cash schedule.
 Page 207. State: the `rea` library computes every due date with what
