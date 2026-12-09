@@ -64,7 +64,7 @@ its reason, `docs/glossary.md` defines the REA notions,
 ## Monorepo layout
 
 - `message/` — shared Haskell library: message and REA domain types. All services depend on it.
-- `rea/` — pure Haskell library: folds the journal into the REA state and answers what the studio computes from it (who is in a scope, what an expression is worth, how an item is named). It is a port of `studio/front/src/State.elm` and of the modules around it: a change of behaviour on one side goes with the same change on the other.
+- `rea/` — pure Haskell library: folds the journal into the REA state and answers what the studio computes from it (who is in a scope, what an expression is worth, how an item is named). For these it is a port of `studio/front/src/State.elm` and of the modules around it: a change of behaviour on one side goes with the same change on the other. The views over exchanges (what falls due, what each agent owns and holds, what a deal cost and earned) exist only here, for the gateway to serve (`docs/adr/0017`): they are not to be ported to the studio.
 - `store/` — central event store and message router. WS server on **8081**. The only service others connect to.
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
