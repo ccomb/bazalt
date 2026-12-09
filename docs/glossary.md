@@ -39,7 +39,10 @@ State: absent.
 
 **Duality**. The link that balances what goes out and what comes in
 within an exchange or a conversion. Without duality, no margin can be
-computed. Pages 28 and 54. State: absent.
+computed. Pages 28 and 54. State: a commitment names the one it is given
+in return for. The `rea` library values an event by what was promised in
+return for the part it fulfils, and computes the margin of a process from
+it. Conversions are absent.
 
 **Value Chain**. The sequence of exchanges and conversions, linked by the
 resources they pass on to each other. Page 65. State: absent.
@@ -58,11 +61,14 @@ section. Page 84. State: done.
 **Commitment**. A promise of a future economic event. Importer: the volume
 a customer announces for the next harvest. Page 93. State: a commitment
 names its contract, what it is promised in return for and the larger
-commitment it draws on; the views that follow it come next.
+commitment it draws on. The `rea` library follows what is promised,
+called and fulfilled.
 
 **Fulfillment**. The link between a commitment and the event that
 fulfils it, wholly or in part. State: recorded as a fact, with the
-quantity fulfilled; not counted by any view yet.
+quantity fulfilled, and counted by the `rea` library in the follow-up of
+a commitment, in what is settled of a due date and in the value of an
+event.
 
 **Reservation**. A resource set aside for a commitment. Importer: the
 stock reserved "on the boat" for a customer who has not confirmed. State:
@@ -71,8 +77,9 @@ absent.
 **Contract**. A set of reciprocal commitments and of clauses that can
 create other commitments (penalties). Importer: an annual contract with a
 bottler, with an incoterm. Page 101. State: a contract type carries its
-terms as data ([ADR 0023](adr/0023-terms-create-commitments.md)); nothing
-is computed from them yet.
+terms as data ([ADR 0023](adr/0023-terms-create-commitments.md)). The
+`rea` library computes from them what is added to a price, when each part
+falls due and the commitments they create.
 
 **Schedule**. Future conversion commitments. Page 108. State: absent.
 
@@ -87,8 +94,10 @@ Page 119. State: absent.
 head. Page 122. State: absent.
 
 **Control**. Having a resource physically, without owning it. Importer:
-the carrier at sea, the warehouse keeper. Pages 56 to 58. State: decided
-([ADR 0021](adr/0021-rights-and-control.md)), absent.
+the carrier at sea, the warehouse keeper. Pages 56 to 58. State: an event
+type says whether its events hand over rights or the thing itself
+([ADR 0021](adr/0021-rights-and-control.md)), and the `rea` library
+computes what each agent holds apart from what it owns.
 
 **Custody**. The responsibility of an agent of the company for specific
 resources, which no event transfers. Importer: the person in charge of
@@ -110,7 +119,10 @@ in Peru. Page 174. State: absent.
 the journal provides it, with no dedicated view.
 
 **Account**. A running balance computed from increases and decreases.
-Importer: available stock, a dollar account. Page 186. State: absent.
+Importer: available stock, a dollar account. Page 186. State: the `rea`
+library computes what each agent owns and holds of each resource and of
+each resource type, today or at the end of a past day. An account is not
+an item of its own.
 
 **Materialized Claim**. The imbalance of an exchange made visible, like an
 invoice. Association: the fee due. Page 194.
@@ -123,7 +135,9 @@ assigning a payment to a membership. Page 201. State: the word exists in
 the code to assign an event to a process; the book's pattern is absent.
 
 **Due Date**. Due dates and their follow-up. Importer: the cash schedule.
-Page 207. State: absent.
+Page 207. State: the `rea` library computes every due date with what
+already settles it, and what falls due for one agent per day and per
+resource type.
 
 **Value**. Quantitative information computed by an **Expression** (a
 formula). Association: fee = index × rate. Page 226. State:
@@ -136,7 +150,10 @@ rate), agreed (catalogue price). The price actually agreed for a sale is
 not an equivalence: it comes from the fulfilled commitment. Not to be
 confused with Conversion, which is a process. See
 [ADR 0008](adr/0008-currency-as-resource-type.md). State: recorded as a
-dated fact between two resource types; no conversion computed yet.
+dated fact between two resource types. The `rea` library converts at the
+rate of a day, one way or the other, without composing equivalences yet.
+An equivalence names no agent, so the price list of one seller is not
+said this way yet.
 
 **Description**, **Note**. Free information attached to an entity. Pages
 213 and 222. State: absent.

@@ -150,6 +150,12 @@ settled since:
 | 3 July | | pays 3,300.00 |
 | 15 July | | receives 6,551.55 |
 | 20 July | | pays 181.50 to the State, receives 249.90 from it |
+| 30 September | | receives 4,140.00 |
+
+The last line is the part of the volume that Givre et Fils has not called
+yet: 1,800 kg at 2.30 €. Nothing says when it will be delivered, so it
+falls due on the date agreed for the whole volume, and bears no tax before
+it is delivered.
 
 On 16 June, what is still to come is every line from 20 June on: the
 earlier ones have been paid or received.

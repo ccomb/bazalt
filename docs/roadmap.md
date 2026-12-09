@@ -9,7 +9,7 @@ importer first, a members' association second.
 2. (Done.) Services that announce what they handle, and refusals that
    reach the interfaces
    ([ADR 0001](adr/0001-ontology-and-capabilities.md)).
-3. The REA state on the Haskell side, as a pure library tested by
+3. (Done.) The REA state on the Haskell side, as a pure library tested by
    journals ([ADR 0017](adr/0017-views-in-the-gateway.md)).
 4. The gateway: an HTTP API and an MCP server from one registry of
    operations ([ADR 0011](adr/0011-gateway-api-mcp-cli.md),
