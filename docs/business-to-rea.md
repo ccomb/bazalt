@@ -27,6 +27,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | delivery, receipt | Economic Event (outflow, inflow) | |
 | payment, collection | Economic Event | |
 | invoice, credit note, pro forma | identified Group of events and commitments | [ADR 0016](adr/0016-invoice-as-identified-group.md) |
+| what a credit note takes off, goods sent back | Economic Event the other way round, of a type that hands rights back, with what is owed in return | [ADR 0027](adr/0027-credit-note-as-return.md) |
 | fee due, VAT to pay over | payment Commitment | the balance due is computed |
 | matching of payments | Reconciliation | |
 | cash schedule | view over Commitment and Due Date, per currency | computed by the gateway ([ADR 0017](adr/0017-views-in-the-gateway.md)) |

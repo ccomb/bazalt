@@ -1,6 +1,8 @@
 # 0021. An event type transfers rights, or physical control
 
-Date: 2026-12-09. Status: accepted.
+Date: 2026-12-09. Status: accepted, amended by
+[ADR 0027](0027-credit-note-as-return.md): an event type can also hand
+the rights back.
 
 ## Context
 

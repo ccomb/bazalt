@@ -192,6 +192,35 @@ it is delivered.
 On 16 June, what is still to come is every line from 20 June on: the
 earlier ones have been paid or received.
 
+## A credit note
+
+On 18 June, Entrepôts du Quai takes 36.00 € off the storage of the lot
+A-01, with the same tax of 20 %: it owes Soleil Import 43.20 €, on 1 July
+like its invoice. Nothing is entered as a negative amount. Soleil Import
+hands one storage back to the keeper, for the deal D1, and the keeper owes
+36.00 € in return. The event is a "service credited in France", a kind of
+event that hands rights back
+([ADR 0027](../adr/0027-credit-note-as-return.md)).
+
+The figures above are those before this credit. After it:
+
+- the deal D1 costs 21,492.00 €, which is 1.194 € per kg. What was sold
+  cost 8,596.80 € and the margin is 7,963.20 €;
+- Soleil Import owes the French State 188.70 € for June instead of
+  181.50 €: the 7.20 € of tax it had recovered go back;
+- on 1 July it pays 410.40 € and receives 43.20 €.
+
+## Goods a customer returns
+
+Instead of that credit: on 25 May, Givre et Fils returns 100 kg of the lot
+A-01, and Soleil Import owes it their price, 230.00 €, with the tax of
+5.5 %: 242.65 €. The event is a "food returned in France".
+
+- the deal D1 has sold 7,100 kg for 16,330.00 €. What was sold cost
+  8,491.60 € and the margin is 7,838.40 €; its cost is unchanged;
+- the French State owes Soleil Import 12.65 € for May, against the
+  910.80 € it owes the State.
+
 ## What must be refused
 
 - A delivery to Givre et Fils of more than it called.
