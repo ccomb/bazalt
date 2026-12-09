@@ -28,6 +28,10 @@ which carries a rate. The fee is the index times the rate.
 Correcting the rate of an employment type changes the fee of every member
 who has it, with nothing else to touch.
 
+The fees of this case are counted to the cent. An association that counts
+its fees in whole euros says so in the rule itself: a fee of 202.50 € is
+then 203 €, and it is still nobody's job to type it.
+
 ## The year 2026
 
 On 5 January the association grants each of the three a membership for
