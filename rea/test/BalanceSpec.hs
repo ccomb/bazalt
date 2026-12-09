@@ -69,6 +69,10 @@ spec = describe "the stock of the importer on 31 May" $ do
         -- a small pallet of purée is 700 kg, a pallet of alphonso is 900 kg: nothing says which one a small pallet of alphonso follows
         convert (importerWith crossed) (day 5 31) smallPallet alphonso 3 `shouldBe` Left (AmbiguousEquivalence smallPallet alphonso (day 5 31))
         convert (importerWith crossed) (day 5 31) alphonso smallPallet 2100 `shouldBe` Left (AmbiguousEquivalence alphonso smallPallet (day 5 31))
+        -- one of the two said later is not picked either: a later day only replaces an equivalence between the same two types
+        let later = importerWith (crossed <> [DefinedEquivalence (Equivalence smallPallet purée 720 (instant 2 1))])
+        convert later (day 5 31) smallPallet alphonso 3 `shouldBe` Left (AmbiguousEquivalence smallPallet alphonso (day 5 31))
+        convert later (day 5 31) alphonso smallPallet 2100 `shouldBe` Left (AmbiguousEquivalence alphonso smallPallet (day 5 31))
         -- said of the two types themselves, it is read both ways
         let said = importerWith (crossed <> [DefinedEquivalence (Equivalence smallPallet alphonso 750 (instant 1 1))])
         convert said (day 5 31) smallPallet alphonso 3 `shouldBe` Right 2250

@@ -38,7 +38,9 @@ pallet, and "1 small pallet is 700 kg of purée" beside "1 pallet is 900 kg
 of alphonso", a small pallet of alphonso is one step from each. Nothing
 says which it follows: the conversion is reported as ambiguous, both ways,
 until an equivalence is said between the small pallet and the alphonso
-themselves.
+themselves. Saying one of the two again from a later day changes nothing
+to that: a later day replaces the equivalence between the same two types,
+it does not make it win over another pair.
 
 ## Consequences
 
@@ -49,5 +51,9 @@ themselves.
 - From the day its own equivalence with another type holds, a type no
   longer reads the one above, even when the one above is more recent.
   Before that day it still reads it.
+- A conversion that works becomes ambiguous the day an equivalence is said
+  between another pair of types as near and gives another answer. It is
+  reported, and settled by saying the equivalence between the two types
+  themselves.
 - Equivalences are still not chained: dollars to euros and euros to francs
   do not give dollars to francs.
