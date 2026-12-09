@@ -16,12 +16,13 @@ import Data.Aeson (Value, parseJSON, toJSON)
 import Data.Aeson.Types (parseEither)
 import Data.Bifunctor (first)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import Data.UUID.V4 (nextRandom)
 import Gateway.Operation (Caller, Context (..), Operation, Outcome (..), Refusal (..), RequestId (..), Run (..), run)
-import Payload (Payload)
+import Payload (Payload, factKinds, kindOf)
 
 -- | An engine whose state is an @s@.
 data Engine s = Engine
@@ -55,10 +56,14 @@ execute engine context operation input = do
 {- | A message as the journal would read it back. The decoders of @message@
 refuse some values its types let a program build, such as a rounding step of
 zero: a command that would write one is refused whole, before anything is
-written, with the reason the decoder gives.
+written, with the reason the decoder gives. The handshake of a connection is
+refused too: it is not a fact, and the store would take it for the gateway
+announcing itself again.
 -}
 sound :: Payload -> Either Refusal Payload
-sound fact = first (Unprocessable . T.pack . ("The ontology refuses a fact this request would write. " <>)) (parseEither parseJSON (toJSON fact))
+sound fact
+    | kindOf fact `Set.notMember` factKinds = Left (Unprocessable (T.pack "A request writes facts, and the handshake of a connection is not one."))
+    | otherwise = first (Unprocessable . T.pack . ("The ontology refuses a fact this request would write. " <>)) (parseEither parseJSON (toJSON fact))
 
 -- | The context of a request arriving now, with an identifier of its own.
 newContext :: Maybe Caller -> IO Context

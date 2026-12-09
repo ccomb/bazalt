@@ -18,7 +18,7 @@ import Gateway.Catalogue (catalogue)
 import Gateway.Engine (Answer (..), Engine, execute, inMemoryEngine, newContext)
 import Gateway.Operation (Outcome (..), Refusal (..), Registry, findOperation)
 import Hierarchy.Type qualified as HType
-import Payload (Payload (AddedAgentType))
+import Payload (Connection (..), Payload (AddedAgentType, InitiatedConnection), Role (Processor))
 import Rea.State (State, apply)
 import Rea.State qualified as State
 import Test.Hspec
@@ -39,7 +39,12 @@ spec = describe "the operations of Bazalt" $ do
         refusal <- refused d "write_facts" ["facts" .= [toJSON growers, object ["what" .= ("AddedAgentType" :: Text)]]]
         agentTypes <- rowsAt ["items"] <$> ask d "list_items" ["kind" .= ("agent_type" :: Text)]
         (refusal, agentTypes) `shouldBe` (Just "invalid input", [])
+    it "refuse the handshake of a connection, which is not a fact" $ do
+        d <- desk
+        refused d "write_facts" ["facts" .= [toJSON asProcessor]] `shouldReturn` Just "unprocessable"
   where
+    -- taken as a fact, it would make the store send the gateway nothing more
+    asProcessor = InitiatedConnection Connection{lastMessageTime = 0, uuids = mempty, role = Processor mempty}
     growers = AddedAgentType AgentType{what = HType.AgentType, uuid = UUID.nil, parent = Nothing}
 
 -- | An engine in memory, with the operations of Bazalt.
