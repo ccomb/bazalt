@@ -7,6 +7,7 @@ module Ontology.Metadata exposing
 import Json.Decode
 import Json.Decode.Pipeline
 import Json.Encode
+import Maybe.Extra
 import Ontology.MessageFlow
 import Ontology.Prim
 import Ontology.Service
@@ -19,6 +20,7 @@ type alias Metadata =
     , when : Time.Posix
     , from : List Ontology.Service.Service
     , flow : Ontology.MessageFlow.MessageFlow
+    , author : Maybe Prng.Uuid.Uuid
     }
 
 
@@ -29,6 +31,7 @@ metadataEncoder a =
         , ( "when", Ontology.Prim.posixEncoder a.when )
         , ( "from", Json.Encode.list Ontology.Service.serviceEncoder a.from )
         , ( "flow", Ontology.MessageFlow.messageFlowEncoder a.flow )
+        , ( "author", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.author )
         ]
 
 
@@ -39,3 +42,4 @@ metadataDecoder =
         |> Json.Decode.Pipeline.required "when" Ontology.Prim.posixDecoder
         |> Json.Decode.Pipeline.required "from" (Json.Decode.list Ontology.Service.serviceDecoder)
         |> Json.Decode.Pipeline.required "flow" Ontology.MessageFlow.messageFlowDecoder
+        |> Json.Decode.Pipeline.required "author" (Json.Decode.nullable Prng.Uuid.decoder)

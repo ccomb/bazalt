@@ -170,7 +170,7 @@ processed :: Payload -> Message
 processed = flowing Processed
 
 flowing :: MessageFlow -> Payload -> Message
-flowing flow' = Message (Metadata UUID.nil 0 [] flow')
+flowing flow' = Message (Metadata UUID.nil 0 [] flow' Nothing)
 
 -- | The state after the journal, and after more facts.
 association :: State

@@ -63,7 +63,7 @@ spec = describe "Routing" $ do
     history = foldl update emptyState facts
 
 request :: Int -> Payload -> Message
-request n = Message Metadata{uuid = number n, when = 0, from = [Front], flow = Requested}
+request n = Message Metadata{uuid = number n, when = 0, from = [Front], flow = Requested, author = Nothing}
 
 number :: Int -> UUID
 number = UUID.fromWords 0 0 0 . fromIntegral

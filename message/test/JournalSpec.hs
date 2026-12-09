@@ -18,7 +18,7 @@ spec = describe "Journal" $ do
     it "stops on the first undecodable line, naming it" $
         withSystemTempDirectory "journal" $ \dir -> do
             let path = dir </> "messagestore.txt"
-                valid = Message (Metadata nil 0 [] Requested) (RemovedAgent nil)
+                valid = Message (Metadata nil 0 [] Requested Nothing) (RemovedAgent nil)
             BL.writeFile path $ BL.unlines [encode valid, BL.pack "{not json}"]
             r <- readMessages path
             r `shouldSatisfy` \case
