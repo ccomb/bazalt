@@ -24,10 +24,9 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import EventType.EventType qualified as EventType
-import Expression (Expression (Leaf))
-import Expression.Observable (Observable (Constant))
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Quantity, agentKind, commitmentKind, eventKind, exact, found, instant, naming, processKind, resourceKind, resourceTypeKind)
+import Gateway.Catalogue.Common (Quantity, agentKind, commitmentKind, eventKind, exact, found, instant, naming, processKind, resourceKind, resourceTypeKind, single)
+import Gateway.Catalogue.Group (Factor, productOf)
 import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedAgent, AddedAgentType, AddedCommitmentType, AddedContract, AddedContractType, AddedEventType, AddedProcess, AddedProcessType, AddedResource, AddedResourceType, DefinedEquivalence))
@@ -133,7 +132,7 @@ addEventType =
                             , receivers = among i.receivers
                             , resources = Anything
                             , createResource = False
-                            , qty = one
+                            , qty = single
                             , transfers = case i.handsOver of
                                 Rights -> EventType.Rights
                                 Control -> EventType.Control
@@ -146,6 +145,7 @@ data AddCommitmentType = AddCommitmentType
     , parent :: Maybe UUID
     , providers :: Maybe UUID
     , receivers :: Maybe UUID
+    , quantity :: Maybe [Factor]
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddCommitmentType
@@ -159,20 +159,23 @@ addCommitmentType =
             , description =
                 "Add a kind of promise: an order of goods, money owed, a volume agreed for a season, a call on such a volume, a tax owed. \
                 \\"providers\" and \"receivers\" are identifiers of agent types: when given, only agents of that type may promise or be promised. \
-                \Terms of contracts can fire when a commitment of a type is agreed. The identifier of the new type is the \"uuid\" of the first fact written."
+                \Terms of contracts can fire when a commitment of a type is agreed. \
+                \\"quantity\" is for a promise whose amount follows from a rule, not from each agreement: a fee that is the index of the member's step times \
+                \the rate of the member's kind of employment. It is a list of factors multiplied together. A factor is either {\"from\": \"number\", \"number\": 0.5}, \
+                \or {\"from\": \"figure\", \"figure\": the name given in set_figure, \"of\": \"provider\" or \"receiver\", \"group_type\": the group type of the group \
+                \that carries the figure}: the figure is read on the group of that type the provider or the receiver of the commitment is in. \
+                \agree_exchange then takes this quantity when a promise of this type gives none. Leave \"quantity\" out for an ordinary type. \
+                \The identifier of the new type is the \"uuid\" of the first fact written."
             }
-        ( \context s (i :: AddCommitmentType) ->
+        ( \context s (i :: AddCommitmentType) -> do
             let u = derivedUuid context "commitment type"
-             in Right (AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything one) : naming s (HType HType.CommitmentType) u i.name)
+            quantity <- maybe (Right single) productOf i.quantity
+            pure (AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) : naming s (HType HType.CommitmentType) u i.name)
         )
 
 -- | The agents of a type, or every agent.
 among :: Maybe UUID -> Scope
 among = maybe (HasType agentKind) (HasUserType agentKind)
-
--- | The quantity a type proposes for its events and commitments.
-one :: Expression
-one = Leaf (Constant "1")
 
 -- | How far the terms of a contract type reach.
 data Reach = OwnContracts | EveryExchange

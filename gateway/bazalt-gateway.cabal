@@ -20,6 +20,7 @@ library
         , Gateway.Catalogue
         , Gateway.Catalogue.Common
         , Gateway.Catalogue.Configure
+        , Gateway.Catalogue.Group
         , Gateway.Catalogue.Record
         , Gateway.Catalogue.View
         , Gateway.Engine
@@ -76,6 +77,7 @@ test-suite bazalt-gateway-test
         , Desk
         , DispatchSpec
         , ImporterSpec
+        , MembersSpec
         , OpenApiSpec
         , ProtocolSpec
         , RegistrySpec

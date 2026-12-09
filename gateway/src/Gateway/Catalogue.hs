@@ -21,6 +21,7 @@ import Data.UUID (UUID)
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Kind, kindType)
 import Gateway.Catalogue.Configure (configuring)
+import Gateway.Catalogue.Group (grouping)
 import Gateway.Catalogue.Record (recording)
 import Gateway.Catalogue.View (viewing)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, command, query, registry)
@@ -29,7 +30,7 @@ import Rea.State (Entry (..), State (..))
 
 -- | Every operation of Bazalt.
 catalogue :: Either RegistryError (Registry State)
-catalogue = registry ([listItems] <> configuring <> recording <> viewing <> [writeFacts])
+catalogue = registry ([listItems] <> configuring <> grouping <> recording <> viewing <> [writeFacts])
 
 newtype ListItems = ListItems {kind :: Kind}
     deriving stock (Generic)

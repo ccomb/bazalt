@@ -1,0 +1,114 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | The case of the members' association (@docs/cases/members-association.md@),
+entered through the operations as a client would, from an empty journal: the
+views then give the figures of the case.
+-}
+module MembersSpec (spec) where
+
+import Control.Monad (void)
+import Data.Aeson (Value, object, (.=))
+import Data.Aeson.Types (Pair)
+import Data.Foldable (for_)
+import Data.Scientific (Scientific)
+import Data.Text (Text)
+import Data.Traversable (for)
+import Data.UUID (UUID)
+import Desk
+import Test.Hspec
+
+-- | What the story leaves to ask the views about.
+data Told = Told
+    { jardiniers :: UUID
+    , fees :: [UUID]
+    -- ^ The fees of Ada, Blaise and Chloé, in that order.
+    , fullTime :: UUID
+    , plain :: Value
+    -- ^ A membership promised to Ada with no quantity, by a type that computes none.
+    }
+
+-- | A factor read on the group of a type the provider of a commitment is in.
+ofProvider :: Text -> UUID -> Value
+ofProvider figure groupType = object ["from" =: "figure", "figure" =: figure, "of" =: "provider", "group_type" .= groupType]
+
+-- | The case, entered in the order it is told.
+story :: Desk -> IO Told
+story d = do
+    -- who
+    association <- new d "add_type" ["kind" =: "agent_type", "name" =: "Association"]
+    person <- new d "add_type" ["kind" =: "agent_type", "name" =: "Person"]
+    jardiniers <- new d "add_item" ["kind" =: "agent", "name" =: "Les Jardiniers du Canal", "type" .= association]
+    members <- for ["Ada", "Blaise", "Chloé"] $ \name -> new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= person]
+    -- what is counted
+    euro <- new d "add_type" ["kind" =: "resource_type", "name" =: "Euro"]
+    membership <- new d "add_type" ["kind" =: "resource_type", "name" =: "Membership 2026"]
+    -- what the association knows about each member
+    step <- new d "add_group_type" ["name" =: "Step", "one_per_item" .= True]
+    employment <- new d "add_group_type" ["name" =: "Employment type", "one_per_item" .= True]
+    let group :: UUID -> Text -> Text -> Scientific -> IO UUID
+        group kind name figure value = do
+            u <- new d "add_group" ["name" =: name, "type" .= kind, "holds" =: "agent", "of_type" .= person]
+            u <$ write d "set_figure" ["on" .= u, "name" =: figure, "value" .= n value]
+    step7 <- group step "Step 7" "Index" 600
+    step4 <- group step "Step 4" "Index" 450
+    fullTime <- group employment "Full time" "Rate" 0.4
+    partTime <- group employment "Part time" "Rate" 0.2
+    for_ (zip members [[step7, fullTime], [step4, fullTime], [step7, partTime]]) $ \(who, groups) ->
+        for_ groups $ \into -> write d "put_in_group" ["item" .= who, "group" .= into]
+    -- what can happen and be promised
+    granted <- new d "add_event_type" ["name" =: "Membership granted", "hands_over" =: "rights", "receivers" .= person]
+    payment <- new d "add_event_type" ["name" =: "Payment", "hands_over" =: "rights"]
+    owed <- new d "add_commitment_type" ["name" =: "Membership owed", "receivers" .= person]
+    fee <- new d "add_commitment_type" ["name" =: "Fee", "providers" .= person, "quantity" .= [ofProvider "Index" step, ofProvider "Rate" employment]]
+    rules <- new d "add_contract_type" ["name" =: "Rules of the association", "reach" =: "own_contracts"]
+    -- the year: a membership for each, in return for the fee its type computes
+    fees <- for members $ \who -> do
+        contract <- new d "add_item" ["kind" =: "contract", "name" =: "Membership 2026", "type" .= rules]
+        news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= promise owed (jardiniers, who) membership 1 "2026-01-05", "in_return" .= object ["type" .= fee, "provider" .= who, "receiver" .= jardiniers, "resource" .= euro, "due" =: "2026-03-31"]] >>= \case
+            [given, back] -> back <$ pay d granted (jardiniers, who) membership 1 "2026-01-05" given 1
+            _ -> fail "an exchange is two commitments"
+    case zip members fees of
+        [(ada, adaFee), (blaise, blaiseFee), _] -> do
+            void $ pay d payment (ada, jardiniers) euro 100 "2026-01-15" adaFee 100
+            void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
+            -- Blaise pays 200 €, of which 180 € are all his fee can take
+            void $ pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
+            pure Told{jardiniers, fees, fullTime, plain = object ["type" .= owed, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+        _ -> fail "the case has three members"
+
+-- | Record an event that fulfils one commitment for a part of what it moves.
+pay :: Desk -> UUID -> (UUID, UUID) -> UUID -> Scientific -> Text -> UUID -> Scientific -> IO UUID
+pay d kind (provider, receiver) resource quantity on commitment part =
+    new d "record_event" ["type" .= kind, "provider" .= provider, "receiver" .= receiver, "resource" .= resource, "quantity" .= n quantity, "on" =: on, "fulfils" .= [object ["commitment" .= commitment, "quantity" .= n part]]]
+
+-- | The fee, what is paid towards it and what is left to pay, for each member in turn.
+followed :: Desk -> Told -> [Pair] -> IO [(Value, Value, Value)]
+followed d told more = for told.fees $ \owed -> do
+    answer <- ask d "follow_up" (["commitment" .= owed] <> more)
+    pure (at ["promised"] answer, at ["fulfilled"] answer, at ["left_to_fulfil"] answer)
+
+spec :: Spec
+spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' association, entered through the operations" $ do
+    it "computes each fee from the step and the employment type of the member" $ \(d, told) ->
+        map (\(fee, _, _) -> fee) <$> followed d told [] `shouldReturn` [n 240, n 180, n 120]
+
+    it "knows on 31 January that Ada paid 100 € of her 240 €" $ \(d, told) ->
+        take 1 <$> followed d told ["as_of" =: "2026-01-31"] `shouldReturn` [(n 240, n 100, n 140)]
+
+    it "knows on 31 March what each paid towards the fee and what is left to pay" $ \(d, told) ->
+        followed d told ["as_of" =: "2026-03-31"] `shouldReturn` [(n 240, n 240, n 0), (n 180, n 180, n 0), (n 120, n 0, n 120)]
+
+    it "refuses a promise with no quantity when its type computes none" $ \(d, told) ->
+        refused d "agree_exchange" ["contract" .= told.jardiniers, "agreed" =: "2026-01-05", "given" .= told.plain, "in_return" .= told.plain]
+            `shouldReturn` Just "unprocessable"
+
+    it "has received 440 €" $ \(d, told) -> do
+        answer <- ask d "stock" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
+        [at ["owns"] row | row <- rowsAt ["rows"] answer, at ["resource_type", "name"] row == "Euro"] `shouldBe` [n 440]
+
+    it "follows the rate of full time for those who have it, with nothing else to touch" $ \(d, told) -> do
+        -- the case names no other rate for full time: 0.5 is chosen here, last, so that no other example sees it
+        void $ write d "set_figure" ["on" .= told.fullTime, "name" =: "Rate", "value" .= n 0.5]
+        map (\(fee, _, _) -> fee) <$> followed d told [] `shouldReturn` [n 300, n 225, n 120]

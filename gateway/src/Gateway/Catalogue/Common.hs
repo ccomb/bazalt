@@ -25,6 +25,8 @@ module Gateway.Catalogue.Common (
     Quantity,
     exact,
     constant,
+    single,
+    written,
     shown,
     instant,
     today,
@@ -159,7 +161,15 @@ exact (Quantity n) = toRational n
 
 -- | A number of an input as the quantity of a commitment or an event.
 constant :: Quantity -> Expression
-constant (Quantity n) = Leaf . Constant . T.pack $ either (const fixed) show (floatingOrInteger n :: Either Double Integer)
+constant = Leaf . Constant . written
+
+-- | The quantity a type proposes for its events and commitments when it computes none.
+single :: Expression
+single = Leaf (Constant "1")
+
+-- | A number of an input as the journal writes it: an integer, or a decimal with no exponent.
+written :: Quantity -> Text
+written (Quantity n) = T.pack (either (const fixed) show (floatingOrInteger n :: Either Double Integer))
   where
     fixed = formatScientific Scientific.Fixed Nothing n
 
