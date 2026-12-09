@@ -10,7 +10,7 @@ Bazalt is the AI-assisted revival, as a single monorepo, of ideas first develope
 
 A client's solution has three parts, and none of them is code inside Bazalt:
 
-1. **A configuration**: the client's own notions (a member, a kilo of mango purée, a sales contract with its payment terms) expressed with the REA ontology, as messages in the journal. An AI agent can derive it from a requirements document; a person can enter it in `studio` or from the command line.
+1. **A configuration**: the client's own notions (a member, a kilo of mango purée, a sales contract with its payment terms) expressed with the REA ontology, as messages in the journal. An AI agent can derive it from a requirements document, by following [`skills/requirements-to-configuration`](skills/requirements-to-configuration/SKILL.md); a person can enter it in `studio` or from the command line.
 2. **The capabilities it needs**: optional services that each add one responsibility (identifiers, rules, connectors to external data), so the engine never grows bigger than the solution.
 3. **An interface made for that client**, which works offline with its own event store and resynchronizes on reconnect.
 

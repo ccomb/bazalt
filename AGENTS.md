@@ -74,6 +74,7 @@ its reason, `docs/glossary.md` defines the REA notions,
 - `gateway/` — the API of the engine: one registry of operations, each served as an MCP tool and as an HTTP route, on **8082**, and called from its command line. An interface of the store, with no journal of its own.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
+- `skills/` — what an AI agent follows to do a whole job with the engine, one folder per skill with its `SKILL.md`.
 
 ## Commands
 
