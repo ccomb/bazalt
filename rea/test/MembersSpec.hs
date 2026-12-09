@@ -8,7 +8,7 @@ import Data.UUID (UUID)
 import EventType.EventType (EventType (..))
 import Members
 import Rea.Balance (Balance (..), Stocked (..), balances)
-import Rea.Exchange (FollowUp (..), followUp, links, lookupCommitment, lookupEvent, promised, valueOf)
+import Rea.Exchange (FollowUp (..), assignedOf, followUp, links, lookupCommitment, lookupEvent, moved, promised, valueOf)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
 import Rea.Schedule (Row (..), Schedule (..), schedule)
@@ -65,10 +65,12 @@ spec = do
             paid book blaiseFee `shouldBe` [(180, 180)]
         it "has nothing of Chloé's fee: 120 € are left to pay" $
             paid book chloeFee `shouldBe` [(120, 0)]
-        it "reports the 20 € Blaise paid in excess, and nothing else" $
-            book.problems `shouldBe` [Overfulfilled blaiseFee 20]
-        it "follows the 200 € Blaise paid on a fee that promises 180 €" $
-            (lookupCommitment s blaiseFee >>= followUp s (links s)) `shouldBe` Right (FollowUp 180 0 200)
+        it "has no problem to report" $
+            book.problems `shouldBe` []
+        it "follows the 180 € paid on Blaise's fee, which promises 180 €" $
+            (lookupCommitment s blaiseFee >>= followUp s (links s)) `shouldBe` Right (FollowUp 180 0 180)
+        it "finds the 20 € Blaise paid in excess: what his payment moved beyond what is assigned to his fee" $
+            (lookupEvent s blaisePaid >>= \e -> subtract (assignedOf (links s) e) <$> moved s e) `shouldBe` Right 20
         it "has received 440 €" $
             (missing, Map.lookup (jardiniers, Kind euro) stock) `shouldBe` ([], Just (Balance 440 0))
         it "has received 240 € from Ada, 200 € from Blaise and nothing from Chloé" $

@@ -212,17 +212,18 @@ memberships =
             ]
         ]
 
--- | What the members paid, each payment assigned to the fee of the member who made it. Chloé paid nothing.
+{- | What the members paid, each payment assigned to the fee of the member who
+made it, for no more than what is left to pay on it. Chloé paid nothing.
+-}
 payments :: [Payload]
 payments =
     [ happened adaPaid1 payment (ada, jardiniers) "100" (of_ euro) (instant 1 15)
     , fulfils adaPaid1 adaFee 100
     , happened adaPaid2 payment (ada, jardiniers) "140" (of_ euro) (instant 3 10)
     , fulfils adaPaid2 adaFee 140
-    , -- the whole 200 € are assigned to a fee of 180 €, which the case wants refused: nothing
-      -- refuses it yet, so the journal holds it and the views report the 20 € in excess
+    , -- of the 200 € Blaise paid, 180 € are all his fee can take: the 20 € in excess stay unassigned
       happened blaisePaid payment (blaise, jardiniers) "200" (of_ euro) (instant 1 20)
-    , fulfils blaisePaid blaiseFee 200
+    , fulfils blaisePaid blaiseFee 180
     ]
 
 journal :: [Payload]
