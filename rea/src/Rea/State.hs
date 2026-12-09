@@ -8,6 +8,7 @@ module Rea.State (
     State (..),
     Entry (..),
     FieldKey (..),
+    ValueKey (..),
     TypeKey (..),
     ScopeKey (..),
     ConfigKey (..),

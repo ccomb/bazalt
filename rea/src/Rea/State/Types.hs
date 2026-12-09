@@ -11,6 +11,7 @@ module Rea.State.Types (
     State (..),
     Entry (..),
     FieldKey (..),
+    ValueKey (..),
     TypeKey (..),
     ScopeKey (..),
     ConfigKey (..),
@@ -69,7 +70,7 @@ import Value.ValueType qualified as ValueType
 
 {- | Everything the facts in force say. The studio holds the same
 (@State.elm@), less the fulfilments and the equivalences, which it does not
-show yet.
+show yet, and with the latest value of each name only.
 -}
 data State = State
     { resources :: Map UUID Resource
@@ -91,7 +92,7 @@ data State = State
     , identifierTypes :: Map TypeKey IdentifierType.IdentifierType
     , identifiers :: Map FieldKey Identifier.Identifier
     , valueTypes :: Map TypeKey ValueType.ValueType
-    , values :: Map FieldKey Value.Value
+    , values :: Map ValueKey Value.Value
     , configs :: Map ConfigKey Configuration
     , grouped :: Map LinkKey GroupLink.Link
     , reconciliations :: Map ReconciliationKey Reconcile.Reconciliation
@@ -106,8 +107,8 @@ is above it, which is the type of an entity and the parent of a type.
 data Entry = Entry {kind :: Type, above :: Maybe UUID}
     deriving (Eq, Show)
 
-{- | What tells two identifiers apart, and two values: the item they are
-for and their name. They come in the studio's order, by the name of the
+{- | What tells two identifiers apart, and the values of two names: the item
+they are for and their name. They come in the studio's order, by the name of the
 kind first: names are shown in that order, and it says which of two
 identifiers stays when a renaming makes them one.
 -}
@@ -116,6 +117,12 @@ data FieldKey = FieldKey Type UUID Text
 
 instance Ord FieldKey where
     compare = comparing (\(FieldKey t u name) -> (kindName t, u, name))
+
+{- | What tells two values apart: the item and the name, then the instant
+the value holds from. Those of one name on one item come oldest first.
+-}
+data ValueKey = ValueKey FieldKey POSIXTime
+    deriving (Eq, Ord, Show)
 
 {- | What tells two identifier types apart, and two value types. They come
 in the studio's order, the one of the scope and the name written as one
@@ -202,8 +209,8 @@ empty =
 identifierKey :: Identifier.Identifier -> FieldKey
 identifierKey i = FieldKey i.what i.for i.name
 
-valueKey :: Value.Value -> FieldKey
-valueKey v = FieldKey v.what v.for v.name
+valueKey :: Value.Value -> ValueKey
+valueKey v = ValueKey (FieldKey v.what v.for v.name) v.since
 
 identifierTypeKey :: IdentifierType.IdentifierType -> TypeKey
 identifierTypeKey it = TypeKey (scopeKey it.scope) it.name

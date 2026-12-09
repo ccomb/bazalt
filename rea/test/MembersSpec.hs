@@ -10,6 +10,7 @@ import Importer (fulfils)
 import Members
 import Rea.Balance (Balance (..), Stocked (..), balances)
 import Rea.Due (Way (..))
+import Rea.Eval (EvalError (NoResult))
 import Rea.Exchange (FollowUp (..), assignedOf, followUp, links, lookupCommitment, lookupEvent, moved, promised, valueOf)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
@@ -42,6 +43,24 @@ spec = do
             let raised = membersWith [figure fullTime "Rate" "0.5"]
             map (feeIn raised) [adaFee, blaiseFee, chloeFee] `shouldBe` [Right 300, Right 225, Right 120]
 
+    describe "the rate of full time, 0.5 from 1 January 2027" $ do
+        let fees s = map (feeIn s) [adaFee, blaiseFee, chloeFee, adaFee2027]
+        it "leaves the fees agreed in 2026 as they are" $
+            take 3 (fees (membersWith [rateOf2027])) `shouldBe` [Right 240, Right 180, Right 120]
+        it "makes the fee Ada owes for 2027, agreed on 5 January 2027, 300 €: the index 600 times the rate 0.5" $
+            feeIn (membersWith [rateOf2027, feeOf2027]) adaFee2027 `shouldBe` Right 300
+        it "gives the same fees when the rate of 2027 was written before the one of 2026" $
+            fees (writtenFirst rateOf2027 [feeOf2027]) `shouldBe` [Right 240, Right 180, Right 120, Right 300]
+        it "lets the rate of 2026 be corrected: the fees of 2026 follow, the one of 2027 does not" $
+            -- the case names no other rate for 2026: 0.45 is chosen here
+            fees (membersWith [rateOf2027, feeOf2027, figure fullTime "Rate" "0.45"]) `shouldBe` [Right 270, Right (405 / 2), Right 120, Right 300]
+        it "leaves without a quantity a fee agreed before any rate of the member's employment type holds, and reports it" $ do
+            let s = membersWith doraJoins
+            feeIn s doraEarlyFee `shouldBe` Left (NoQuantity doraEarlyFee NoResult)
+            feeIn s doraLateFee `shouldBe` Right 60
+            (schedule s).problems `shouldContain` [NoQuantity doraEarlyFee NoResult]
+        it "lets the rate of 2027 be corrected by naming the same day again" $
+            feeIn (membersWith [rateOf2027, feeOf2027, figureFrom (in2027 1 1) fullTime "Rate" "0.6"]) adaFee2027 `shouldBe` Right 360
     describe "the memberships granted on 5 January" $ do
         let s = asOf (day 1 5) members
             (missing, stock) = balances s

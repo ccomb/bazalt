@@ -41,6 +41,7 @@ import Event.Event (Event (..))
 import EventType.EventType (EventType)
 import Flow (Flow (..))
 import Hierarchy.Type qualified as HType
+import Rea.Calendar (dayOf)
 import Rea.Eval (eval)
 import Rea.Problem (Problem (..))
 import Rea.State (Entry (..), State (..))
@@ -87,11 +88,11 @@ lookupEventType s u = maybe (Left (Missing (HType HType.EventType) u)) Right (Ma
 
 -- | The quantity a commitment promises.
 promised :: State -> Commitment -> Either Problem Rational
-promised s c = first (NoQuantity c.uuid) (eval s c.uuid c.qty)
+promised s c = first (NoQuantity c.uuid) (eval s (dayOf c.agreed) c.uuid c.qty)
 
 -- | The quantity an event moved.
 moved :: State -> Event -> Either Problem Rational
-moved s e = first (NoQuantity e.uuid) (eval s e.uuid e.qty)
+moved s e = first (NoQuantity e.uuid) (eval s (dayOf e.when) e.uuid e.qty)
 
 -- | The resource type a flow is counted in.
 counted :: Flow -> UUID

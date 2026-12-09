@@ -8,6 +8,7 @@ import Ontology.Value.ValueType exposing (ValueType)
 import Prng.Uuid exposing (Uuid)
 import Scope
 import Scope.State exposing (containsScope)
+import Time
 import Value.Value as Value
 
 
@@ -34,7 +35,8 @@ initValues types vts t muuid uuid isNew =
             (\vt ->
                 let
                     i =
-                        Value t uuid vt.name vt.expr
+                        -- a value the studio creates holds from the beginning
+                        Value t uuid vt.name vt.expr (Time.millisToPosix 0)
                 in
                 ( Value.compare i, i )
             )

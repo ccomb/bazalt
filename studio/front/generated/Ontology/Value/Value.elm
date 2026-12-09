@@ -8,8 +8,10 @@ import Json.Decode
 import Json.Decode.Pipeline
 import Json.Encode
 import Ontology.Expression
+import Ontology.Prim
 import Ontology.Type
 import Prng.Uuid
+import Time
 
 
 type alias Value =
@@ -17,6 +19,7 @@ type alias Value =
     , for : Prng.Uuid.Uuid
     , name : String
     , expr : Ontology.Expression.Expression
+    , since : Time.Posix
     }
 
 
@@ -27,6 +30,7 @@ valueEncoder a =
         , ( "for", Prng.Uuid.encode a.for )
         , ( "name", Json.Encode.string a.name )
         , ( "expr", Ontology.Expression.expressionEncoder a.expr )
+        , ( "since", Ontology.Prim.posixEncoder a.since )
         ]
 
 
@@ -37,3 +41,4 @@ valueDecoder =
         |> Json.Decode.Pipeline.required "for" Prng.Uuid.decoder
         |> Json.Decode.Pipeline.required "name" Json.Decode.string
         |> Json.Decode.Pipeline.required "expr" Ontology.Expression.expressionDecoder
+        |> Json.Decode.Pipeline.required "since" Ontology.Prim.posixDecoder
