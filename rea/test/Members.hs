@@ -15,6 +15,7 @@ import Contract.Contract (Contract (Contract))
 import ContractType.ContractType (ContractType (ContractType))
 import ContractType.Term (Reach (OwnContracts))
 import Data.Text (Text)
+import Data.Time.Clock.POSIX (POSIXTime)
 import Data.UUID (UUID)
 import EventType.EventType (EventType (..), Transfer (Rights))
 import Expression (Expression (..))
@@ -138,16 +139,16 @@ eventType u (providers, receivers) counted =
             , transfers = Rights
             }
 
-{- | A commitment agreed on 5 January, the day the memberships are granted.
-The case gives no due date for the fee: every commitment here falls due on
-that same day, so that the journal holds no date the case does not give.
+{- | A commitment agreed on 5 January, the day the memberships are granted,
+and due on the day given: the membership on that same day, the fee by
+31 March.
 -}
-promise :: UUID -> UUID -> (UUID, UUID) -> Expression -> Flow -> Commitment
-promise u kind (provider, receiver) qty flow =
+promise :: UUID -> UUID -> (UUID, UUID) -> Expression -> Flow -> POSIXTime -> Commitment
+promise u kind (provider, receiver) qty flow due =
     Commitment
         { what = TType.Commitment
         , uuid = u
-        , when = instant 1 5
+        , when = due
         , agreed = instant 1 5
         , qty
         , type_ = kind
@@ -200,8 +201,8 @@ memberships =
         [ AddedContract (Contract TType.Contract agreement membershipTerms)
             : exchange
                 agreement
-                (promise joined membershipPromised (jardiniers, who) (quantity "1") (of_ membership))
-                (promise owed feeOwed (who, jardiniers) fee (of_ euro))
+                (promise joined membershipPromised (jardiniers, who) (quantity "1") (of_ membership) (instant 1 5))
+                (promise owed feeOwed (who, jardiniers) fee (of_ euro) (instant 3 31))
                 <> [ happened granted membershipGranted (jardiniers, who) "1" (of_ membership) (instant 1 5)
                    , fulfils granted joined 1
                    ]

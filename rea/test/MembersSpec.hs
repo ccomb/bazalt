@@ -71,6 +71,8 @@ spec = do
             (lookupCommitment s blaiseFee >>= followUp s (links s)) `shouldBe` Right (FollowUp 180 0 180)
         it "finds the 20 € Blaise paid in excess: what his payment moved beyond what is assigned to his fee" $
             (lookupEvent s blaisePaid >>= \e -> subtract (assignedOf (links s) e) <$> moved s e) `shouldBe` Right 20
+        it "has every fee falling due on 31 March" $
+            [row.due | row <- book.rows, row.commitment `elem` [adaFee, blaiseFee, chloeFee]] `shouldBe` replicate 3 (day 3 31)
         it "has received 440 €" $
             (missing, Map.lookup (jardiniers, Kind euro) stock) `shouldBe` ([], Just (Balance 440 0))
         it "has received 240 € from Ada, 200 € from Blaise and nothing from Chloé" $
