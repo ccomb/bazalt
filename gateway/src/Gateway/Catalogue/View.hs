@@ -37,10 +37,12 @@ import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summary)
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.Schedule qualified as Schedule (Origin (..))
 import Rea.State (State (..))
+import Rea.Statement (statement)
+import Rea.Statement qualified as Statement (Account (..))
 import Rea.Terms (Created (..), Outcome (..), outcomes)
 
 viewing :: [Operation State]
-viewing = [scheduleView, agentSchedule, followUpView, eventFollowUp, stock, positionView, processSummary]
+viewing = [scheduleView, agentSchedule, statementView, followUpView, eventFollowUp, stock, positionView, processSummary]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group changed since then counts as changed. "
@@ -133,6 +135,10 @@ data Way = Provides | Receives
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Way
 
+wayOf :: Due.Way -> Way
+wayOf Due.Provides = Provides
+wayOf Due.Receives = Receives
+
 data DueLine = DueLine
     { due :: Day
     , resourceType :: Ref
@@ -171,15 +177,71 @@ agentSchedule =
                     DueLine
                         { due = l.due
                         , resourceType = ref s resourceTypeKind l.resourceType
-                        , way = case l.way of
-                            Due.Provides -> Provides
-                            Due.Receives -> Receives
+                        , way = wayOf l.way
                         , amount = shown l.amount
                         , settled = shown l.settled
                         , left = shown (l.amount - l.settled)
                         }
             _ <- found "agent" s.agents i.agent
             pure DueLines{lines = map line (Due.seenBy i.agent book.rows), problems = told book.problems}
+        )
+
+data AskStatement = AskStatement
+    { agent :: UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskStatement
+
+data AccountLine = AccountLine
+    { partner :: Ref
+    , resourceType :: Ref
+    , way :: Way
+    , promised :: Scientific
+    , settled :: Scientific
+    , left :: Scientific
+    , unpromised :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed AccountLine
+
+data Accounts = Accounts
+    { accounts :: [AccountLine]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed Accounts
+
+statementView :: Operation State
+statementView =
+    query
+        About
+            { name = "statement"
+            , title = "Total what an agent and each other agent owe each other"
+            , description =
+                "The schedule added up per partner: for each other agent (\"partner\") and each resource type (each currency, each good), what the agent \"provides\" \
+                \to it or \"receives\" from it. \"promised\" adds up every due date between the two, taxes and other commitments created by terms included, \
+                \\"settled\" what events already fulfilled of it, and \"left\" the rest. \"unpromised\" is what was handed over that way and answers no promise: \
+                \a payment in excess, whether it was assigned to nothing or to a promise that has since become smaller, a delivery nobody ordered. This is the balance of each customer, each supplier or each member in one answer: \
+                \what a member owes of its fee, has paid towards it, has left to pay and has paid in excess. "
+                    <> asOfHelp
+                    <> "\"problems\" lists what could not be computed."
+            }
+        ( \_ now (i :: AskStatement) -> do
+            let s = seenOn i.asOf now
+                (problems, accounts) = statement s i.agent
+                line a =
+                    AccountLine
+                        { partner = ref s agentKind a.partner
+                        , resourceType = ref s resourceTypeKind a.resourceType
+                        , way = wayOf a.way
+                        , promised = shown a.promised
+                        , settled = shown a.settled
+                        , left = shown (a.promised - a.settled)
+                        , unpromised = shown a.unpromised
+                        }
+            _ <- found "agent" s.agents i.agent
+            pure Accounts{accounts = map line accounts, problems = told problems}
         )
 
 -- ---------------------------------------------------------------------------
