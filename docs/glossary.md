@@ -82,8 +82,13 @@ Page 119. State: absent.
 **Responsibility**. A structure between agents. Association: a section
 head. Page 122. State: absent.
 
-**Custody**. The agent responsible for specific resources. Importer: the
-forwarder holding a container. Page 125. State: absent.
+**Control**. Having a resource physically, without owning it. Importer:
+the carrier at sea, the warehouse keeper. Pages 56 to 58. State: decided
+([ADR 0021](adr/0021-rights-and-control.md)), absent.
+
+**Custody**. The responsibility of an agent of the company for specific
+resources, which no event transfers. Importer: the person in charge of
+the samples room. Page 125. State: absent.
 
 ## Behavioural patterns
 

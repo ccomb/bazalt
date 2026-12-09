@@ -29,8 +29,11 @@ the order `store` received them: between two conflicting entries, the
 first one wins (ADR 0003).
 
 The gateway runs the same check before it sends anything, so that a
-command made of several facts is refused as a whole rather than half
-written. The answer of `rules` remains the one that counts.
+command made of several facts is normally refused as a whole rather than
+half written. This is not a guarantee: another interface may write in
+between, and the answer of `rules` remains the one that counts. The
+gateway then tells the caller which facts were accepted and which were
+refused, and the caller cancels what should not stay.
 
 `dumb` stays the default processor of a solution that plugs no rules in.
 
@@ -43,3 +46,11 @@ Either Refusal ()`, tested by journals with their expected refusals
 Each service announces at connection the kinds of messages it handles
 ([ADR 0001](0001-ontology-and-capabilities.md)), so that plugging `rules`
 in place of `dumb` changes nothing in `store`.
+
+Identifier facts go to `ident`, which assigns numbers and checks nothing
+else: an identifier given to an item that does not exist is not refused
+yet.
+
+A command whose facts must all be accepted or all refused would need one
+journal entry carrying several facts. It will be added if partial
+refusals turn out to happen in practice.

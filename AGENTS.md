@@ -35,7 +35,9 @@ its reason, `docs/glossary.md` defines the REA notions,
 - **Capabilities are optional services**, each a client of `store`, plugged
   in only when a solution needs them, so that no engine grows too big.
   `store` persists and orchestrates, `ident` assigns identifiers, `dumb` is
-  the default processor; balances, rules and external connectors come next.
+  the default processor; rules and external connectors come next. Balances
+  and other views are computed by a pure library, in the gateway
+  (`docs/adr/0017`).
 - **Every interface is autonomous and works offline.** `studio` and any
   client UI keep their own event store and resync on reconnect; an invoice
   entered offline gets its number from `ident` at that moment.

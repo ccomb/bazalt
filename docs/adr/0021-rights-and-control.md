@@ -47,4 +47,6 @@ keeper sees what he holds for others with the same facts.
 
 Geography (the port of departure, the route) is not modelled. The
 *Location* pattern of the book (p. 174) will come with a case that needs
-it. So will *Custody* in the sense of the book.
+it. So will *Custody* in the sense of the book. An incoterm says when
+rights and control pass: it is read from the two kinds of events, with no
+notion of its own.

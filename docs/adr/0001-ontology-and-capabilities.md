@@ -1,6 +1,8 @@
 # 0001. A shared ontology and optional capabilities
 
-Date: 2026-11-04. Status: accepted.
+Date: 2026-11-04. Status: accepted, amended by
+[ADR 0017](0017-views-in-the-gateway.md): balances are computed by a
+library, not by a capability.
 
 ## Context
 

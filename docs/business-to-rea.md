@@ -23,14 +23,14 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | agreed price of a sale | quantity of a Commitment of the Contract | never stored in the event |
 | purchase order, annual contract | Contract | |
 | volume announced by a customer | Commitment | |
-| reserved stock | Reservation | |
+| reserved stock | Commitment that names the lot | [ADR 0022](adr/0022-clauses-and-fulfilment.md) |
 | delivery, receipt | Economic Event (outflow, inflow) | |
 | payment, collection | Economic Event | |
 | invoice, credit note, pro forma | identified Group of events and commitments | [ADR 0016](adr/0016-invoice-as-identified-group.md) |
 | fee due, VAT to pay over | payment Commitment | the balance due is computed |
 | matching of payments | Reconciliation | |
-| cash schedule | view over Commitment and Due Date, per currency | computed by a capability ([ADR 0014](adr/0014-external-data-and-views.md)) |
-| incoterm | Contract clause, with Location and Custody | to be confirmed |
+| cash schedule | view over Commitment and Due Date, per currency | computed by the gateway ([ADR 0017](adr/0017-views-in-the-gateway.md)) |
+| incoterm | the moments when rights and control pass | [ADR 0021](adr/0021-rights-and-control.md), to be confirmed |
 | processing by a subcontractor | Conversion | |
 | scale, index, rate | Value and Expression | association |
 | invoice number, member number | Identification | assigned by `ident` |
