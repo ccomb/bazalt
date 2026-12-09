@@ -92,7 +92,7 @@ spec = do
         let promise = nth 60
             promised qty =
                 after
-                    [ AddedCommitment (Commitment TType.Commitment promise 0 qty (nth 61) hillWalkers alix membershipFlow)
+                    [ AddedCommitment (Commitment TType.Commitment promise 0 0 qty (nth 61) hillWalkers alix membershipFlow Nothing Nothing Nothing)
                     , Configured (ZoneDisplay SmallcardZone [Zone.Quantity, Zone.Fixed " x ", Zone.Flow] (HasType (TType TType.Commitment)))
                     ]
         card (promised (Leaf (Constant "2.5"))) (TType TType.Commitment) promise `shouldBe` "5/2 x Membership"
