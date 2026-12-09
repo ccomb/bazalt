@@ -38,6 +38,8 @@ data Told = Told
     -- ^ Chloé pays 150 €, all of it said to answer her fee of 120 €.
     , toNoPerson :: [Pair]
     -- ^ A membership granted to the association itself.
+    , nextYear :: [Pair]
+    -- ^ The membership of 2027 promised to Ada on 5 January 2027, in return for the fee.
     }
 
 -- | A factor read on the group of a type the provider of a commitment is in.
@@ -85,11 +87,16 @@ story d = do
             let event kind (provider, receiver) resource quantity = ["type" .= kind, "provider" .= provider, "receiver" .= receiver, "resource" .= resource, "quantity" .= n quantity, "on" =: "2026-02-01"]
                 tooMuch = event payment (chloe, jardiniers) euro 150 <> ["fulfils" .= [object ["commitment" .= chloeFee, "quantity" .= n 150]]]
                 toNoPerson = event granted (jardiniers, jardiniers) membership 1
+                nextYear =
+                    [ "agreed" =: "2027-01-05"
+                    , "given" .= promise owed (jardiniers, ada) membership 1 "2027-01-05"
+                    , "in_return" .= object ["type" .= fee, "provider" .= ada, "receiver" .= jardiniers, "resource" .= euro, "due" =: "2027-03-31"]
+                    ]
             void $ pay d payment (ada, jardiniers) euro 100 "2026-01-15" adaFee 100
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
             blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, rules, tooMuch, toNoPerson, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, rules, tooMuch, toNoPerson, nextYear, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
         _ -> fail "the case has three members"
 
 -- | One more contract under the rules of the association.
@@ -154,6 +161,13 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
     it "has received 440 €" $ \(d, told) -> do
         answer <- ask d "stock" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
         [at ["owns"] row | row <- rowsAt ["rows"] answer, at ["resource_type", "name"] row == "Euro"] `shouldBe` [n 440]
+
+    it "keeps the fees of 2026 when the rate of full time is 0.5 from 1 January 2027, and makes Ada's fee of 2027 300 €" $ \(d, told) -> do
+        void $ write d "set_figure" ["on" .= told.fullTime, "name" =: "Rate", "value" .= n 0.5, "since" =: "2027-01-01"]
+        map (\(fee, _, _) -> fee) <$> followed d told [] `shouldReturn` [n 240, n 180, n 120]
+        contract <- oneMore d told
+        promised <- news d "agree_exchange" (["contract" .= contract] <> told.nextYear)
+        for (drop 1 promised) (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 300]
 
     it "follows the rate of full time for those who have it, with nothing else to touch" $ \(d, told) -> do
         -- the case names no other rate for full time: 0.5 is chosen here, last, so that no other example sees it
