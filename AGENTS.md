@@ -68,7 +68,7 @@ its reason, `docs/glossary.md` defines the REA notions,
 - `store/` — central event store and message router. WS server on **8081**. The only service others connect to.
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
-- `dumb/` — default processor: marks as `Processed` every message no other capability handles, so that each `Requested` message gets its answer. Pure WS client of store.
+- `dumb/` — default processor: marks as `Processed` every fact that is not about identifiers, so that each `Requested` message gets its answer. Pure WS client of store.
 - `gateway/` — the transport of the API: one registry of operations, served over MCP and HTTP. A library for now; its executable comes in the next change.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
@@ -130,8 +130,7 @@ Each process boots by folding its whole file into an in-memory `State`.
 
 **Message model** (`message/src/`): `Message = Metadata + Payload`. `Metadata`
 carries `uuid`, `when`, `flow` (`Requested | Processed | Error`) and `from`, a
-*visit trail* of services (creator = head, appended at each hop — this is what
-prevents routing loops). Identity is `MessageId = (uuid, flow)`: the same uuid
+*visit trail* of services (creator = head, appended at each hop). Identity is `MessageId = (uuid, flow)`: the same uuid
 legitimately appears twice, once `Requested` and once `Processed`; every
 service deduplicates against its `Set MessageId`. `Payload` has ~45
 constructors (`{"what": …, "load": …}` in JSON) covering the seven REA
