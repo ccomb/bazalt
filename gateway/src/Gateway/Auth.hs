@@ -1,0 +1,100 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | Who may call the gateway, and for whom.
+
+The gateway does not know its users: a proxy in front of it does
+(@docs\/adr\/0012@). The proxy proves it is the proxy with one shared token,
+and names the REA agent each request is made for in a header. The header is
+believed because the token was checked first.
+-}
+module Gateway.Auth (
+    Token,
+    token,
+    bearerAuth,
+    callerHeader,
+    callerOf,
+    ErrorCode (..),
+    codeText,
+    errorFields,
+) where
+
+import Control.Monad ((<=<))
+import Data.Aeson (Object, encode, object, (.=))
+import Data.Aeson.KeyMap qualified as KM
+import Data.Bits (xor, (.|.))
+import Data.ByteString (ByteString)
+import Data.ByteString qualified as BS
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding (decodeUtf8', encodeUtf8)
+import Gateway.Operation (Caller, callerNamed)
+import Network.HTTP.Types (HeaderName, RequestHeaders, hAuthorization, hContentType, status401)
+import Network.Wai (Middleware, pathInfo, requestHeaders, responseLBS)
+
+-- | The secret the proxy shares with the gateway.
+newtype Token = Token ByteString
+
+{- | A token, unless it is blank: a blank one would let in whoever sends none.
+The blank around it is dropped: a secret read from a file ends in a newline
+that no header can carry.
+-}
+token :: Text -> Maybe Token
+token text
+    | T.null secret = Nothing
+    | otherwise = Just (Token (encodeUtf8 secret))
+  where
+    secret :: Text
+    secret = T.strip text
+
+{- | Let a request through to the API or to MCP only if it carries the token,
+as @Authorization: Bearer@. Both are guarded together: they reach the same
+operations, and a token that closed one and not the other would read as
+protection and be none. Everything else, the health check first, stays open.
+-}
+bearerAuth :: Token -> Middleware
+bearerAuth (Token expected) app req respond
+    | not guarded || authorized = app req respond
+    | otherwise = respond (responseLBS status401 [(hContentType, "application/json")] (encode unauthorized))
+  where
+    unauthorized :: Object
+    unauthorized = errorFields UnauthorizedCode "This request carries no valid token. Send the shared token as 'Authorization: Bearer <token>'."
+    guarded :: Bool
+    guarded = take 1 (pathInfo req) `elem` [["api"], ["mcp"]]
+    authorized :: Bool
+    authorized = maybe False (sameBytes expected) (BS.stripPrefix "Bearer " =<< lookup hAuthorization (requestHeaders req))
+
+-- | Whether two secrets are equal, in a time that depends on their length only and not on where they differ.
+sameBytes :: ByteString -> ByteString -> Bool
+sameBytes a b = BS.length a == BS.length b && foldl' (.|.) 0 (BS.zipWith xor a b) == 0
+
+-- | The header in which the proxy names the REA agent a request is made for.
+callerHeader :: HeaderName
+callerHeader = "X-Bazalt-Agent"
+
+{- | The agent a request is made for: none when the proxy names none. A name
+that cannot be read is said, not taken for none: the request would be written
+down as nobody's.
+-}
+callerOf :: RequestHeaders -> Either Text (Maybe Caller)
+callerOf = traverse named . lookup callerHeader
+  where
+    named :: ByteString -> Either Text Caller
+    named = maybe (Left unreadable) Right . (callerNamed <=< either (const Nothing) Just . decodeUtf8')
+    unreadable :: Text
+    unreadable = "The header X-Bazalt-Agent is blank or is not UTF-8 text. The proxy in front of the gateway must name an agent in it, or leave it out."
+
+-- | The kinds of refusal over HTTP, each under its own status.
+data ErrorCode = InvalidInputCode | NotFoundCode | RefusedCode | UnauthorizedCode
+    deriving (Bounded, Enum)
+
+-- | The code as a program reads it in the body.
+codeText :: ErrorCode -> Text
+codeText code = case code of
+    InvalidInputCode -> "invalid_input"
+    NotFoundCode -> "not_found"
+    RefusedCode -> "refused"
+    UnauthorizedCode -> "unauthorized"
+
+-- | What the body of every refusal over HTTP holds: a code a program can test and a sentence a caller can read.
+errorFields :: ErrorCode -> Text -> Object
+errorFields code message = KM.singleton "error" (object ["code" .= codeText code, "message" .= message])

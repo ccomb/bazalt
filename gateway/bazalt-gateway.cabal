@@ -1,0 +1,60 @@
+cabal-version:      3.4
+name:               bazalt-gateway
+version:            0.1.0.0
+synopsis:           One registry of operations, served over HTTP and MCP
+homepage:           https://github.com/ccomb/bazalt
+license:            Apache-2.0
+author:             Christophe Combelles
+maintainer:         ccomb@free.fr
+category:           Development
+build-type:         Simple
+
+common warnings
+    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors
+
+library
+    import:           warnings
+    exposed-modules:
+        Gateway.Auth
+        , Gateway.Engine
+        , Gateway.Mcp
+        , Gateway.Operation
+    build-depends:
+        base >=4.17
+        , aeson >= 2.1
+        , bazalt-message
+        , bytestring
+        , http-types
+        , lens
+        , openapi3
+        , text
+        , time
+        , uuid ^>=1.3
+        , wai
+    hs-source-dirs:   src
+    default-language: GHC2021
+
+test-suite bazalt-gateway-test
+    import:           warnings
+    default-language: GHC2021
+    type:             exitcode-stdio-1.0
+    hs-source-dirs:   test
+    main-is:          Main.hs
+    other-modules:
+        ProtocolSpec
+        , RegistrySpec
+        , SchemaSpec
+        , Toy
+    build-tool-depends: hspec-discover:hspec-discover
+    build-depends:
+        base >=4.16
+        , aeson
+        , bazalt-gateway
+        , bazalt-message
+        , bytestring
+        , containers
+        , hspec
+        , http-types
+        , text
+        , uuid
+        , wai

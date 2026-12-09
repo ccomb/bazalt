@@ -69,6 +69,7 @@ its reason, `docs/glossary.md` defines the REA notions,
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
 - `dumb/` — default processor: marks as `Processed` every message no other capability handles, so that each `Requested` message gets its answer. Pure WS client of store.
+- `gateway/` — the transport of the API: one registry of operations, served over MCP and HTTP. A library for now; its executable comes in the next change.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
 

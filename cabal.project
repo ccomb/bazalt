@@ -8,5 +8,11 @@ packages:
     ident
     dumb
     gen-elm
+    gateway
 
 tests: True
+
+-- openapi3 3.2.5 caps aeson below 2.3 and QuickCheck below 2.19, so adding it
+-- would take every package of the project back to older releases of both. It
+-- builds as it is with the releases the project already uses.
+allow-newer: openapi3:aeson, openapi3:QuickCheck
