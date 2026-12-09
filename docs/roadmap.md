@@ -32,12 +32,13 @@ importer first, a members' association second.
    ([ADR 0025](adr/0025-deal-as-process-and-shared-costs.md)).
 9. (Done.) Taxes, with each State as an agent
    ([ADR 0024](adr/0024-tax-law-as-contract-type.md)).
-10. What the association needs beyond the above. A scale that computes
-    the fee, a fee paid in instalments, and figures and group links that
-    hold from a day
+10. (Done.) What the association needs beyond the above: a scale that
+    computes the fee, a fee paid in instalments, figures and group links
+    that hold from a day
     ([ADR 0028](adr/0028-a-figure-holds-from-a-day.md),
-    [ADR 0029](adr/0029-an-item-is-in-a-group-from-a-day.md)) are done;
-    rounding the fee is left.
+    [ADR 0029](adr/0029-an-item-is-in-a-group-from-a-day.md)), and a fee
+    rounded by its rule
+    ([ADR 0031](adr/0031-a-computed-quantity-is-rounded-in-its-formula.md)).
 11. (Done.) The command line of the gateway
     ([ADR 0019](adr/0019-one-operation-one-tool-one-route.md)).
 12. (Done.) The
