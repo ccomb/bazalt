@@ -20,9 +20,11 @@ import ResourceType.Equivalence (Equivalence (..))
 the latest equivalence observed between the two by then, read either way.
 An equivalence said of a type holds for the types below it: the one said
 of the nearest types wins, the steps up counted alike on both sides, so
-that asking the other way round reads the same one. Two that are as near
-and give different answers are reported, never picked. Equivalences are
-not chained: dollars turn into euros only if a rate says so directly.
+that asking the other way round reads the same one. Two pairs of types as
+near that give different answers are reported, never picked, whichever was
+said last: a later day only replaces an equivalence between the same two
+types. Equivalences are not chained: dollars turn into euros only if a
+rate says so directly.
 -}
 convert :: State -> Day -> UUID -> UUID -> Rational -> Either Problem Rational
 convert s day from to quantity
@@ -30,14 +32,15 @@ convert s day from to quantity
     | otherwise = case sortOn fst candidates of
         [] -> Left (NoEquivalence from to day)
         (nearest, counted) : others
-            | any (\(rank, other) -> rank == nearest && other /= counted) others -> Left (AmbiguousEquivalence from to day)
+            | any (\(steps, other) -> steps == nearest && other /= counted) others -> Left (AmbiguousEquivalence from to day)
             | otherwise -> Right counted
   where
+    -- one candidate for each pair of types: the latest equivalence said between these two
     candidates =
-        [ ((up + up', Down since), counted)
+        [ (up + up', counted)
         | (up, a) <- zip [0 :: Int ..] (lineage s from)
         , (up', b) <- zip [0 ..] (lineage s to)
-        , (since, counted) <- take 1 (between a b)
+        , (_, counted) <- take 1 (between a b)
         ]
     -- the sort keeps the direct reading first when both were observed at the same instant
     between a b = sortOn (Down . fst) ([(since, quantity * factor) | (since, factor) <- rate a b] <> [(since, quantity / factor) | (since, factor) <- rate b a, factor /= 0])
