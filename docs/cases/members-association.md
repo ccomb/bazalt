@@ -23,7 +23,7 @@ which carries a rate. The fee is the index times the rate.
 |---|---|---|---|---|---|
 | Ada | Step 7 | 600 | Full time | 0.4 | 240 € |
 | Blaise | Step 4 | 450 | Full time | 0.4 | 180 € |
-| Chloé | Step 7 | 600 | Full time | 0.4 | 240 € |
+| Chloé | Step 7 | 600 | Part time | 0.2 | 120 € |
 
 Changing the rate of an employment type changes the fee of every member
 who has it, with nothing else to touch.
@@ -45,7 +45,7 @@ On 31 March:
 |---|---|---|---|---|
 | Ada | 240 € | 240 € | 0 € | 0 € |
 | Blaise | 180 € | 180 € | 0 € | 20 € |
-| Chloé | 240 € | 0 € | 240 € | 0 € |
+| Chloé | 120 € | 0 € | 120 € | 0 € |
 
 The association has received 440 €.
 
