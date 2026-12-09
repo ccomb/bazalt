@@ -71,7 +71,7 @@ its reason, `docs/glossary.md` defines the REA notions,
 - `ident/` — generates identifier sequences. Pure WS client of store.
 - `dumb/` — default processor: marks as `Processed` every fact that is not about identifiers, so that each `Requested` message gets its answer. Pure WS client of store.
 - `rules/` — the processor that checks: it folds the journal into the REA state and answers each request `Processed`, or `Error` with the sentence of `Rea.Rules` that says what to correct (`docs/adr/0018`). It takes the place of `dumb`: a solution runs one or the other, never both. Pure WS client of store.
-- `gateway/` — the API of the engine: one registry of operations, each served as an MCP tool and as an HTTP route, on **8082**. An interface of the store, with no journal of its own.
+- `gateway/` — the API of the engine: one registry of operations, each served as an MCP tool and as an HTTP route, on **8082**, and called from its command line. An interface of the store, with no journal of its own.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
 
@@ -88,6 +88,7 @@ elm-format --validate studio/front/src         # Elm format check; --yes formats
 <svc>/rundev.sh               # run one service against ./data/messagestore.txt
 studio/rundev.sh              # build front + back, then run studio on :8080
 gateway/rundev.sh             # run the gateway on :8082; needs BAZALT_GATEWAY_TOKEN
+cabal run -v0 gateway -- list # the operations; describe <operation>, then call <operation> '<json>'
 studio/front/rundev.sh        # Elm live-reload via elm-go on :8080
 studio/front/review.sh        # elm-review --fix-all
 gen-elm/check.sh              # generated Elm matches the Haskell types, studio compiles
@@ -214,7 +215,15 @@ request, by its identifier, in the header `X-Bazalt-Agent`: it becomes the
 `author` of the facts written. Whoever reaches the gateway with the token can
 write as any agent, so it listens on localhost unless `--host` says
 otherwise. Adding an operation is writing one value and listing it in
-`Gateway.Catalogue`: the MCP tool, the route and the OpenAPI document follow.
+`Gateway.Catalogue`: the MCP tool, the route, the OpenAPI document and the
+subcommand follow. The command line (`Gateway.Cli`) is the gateway's own
+program run for one call: `call <operation>` reads the journal from the
+store, executes the operation as a request would, prints the same JSON and
+exits; it carries no token, since it speaks to the store and not to the
+gateway that serves. Each call is an interface of its own: its commands are
+not decided after those of another call or of the gateway that serves, so
+two of them at the same moment can each replace what the other wrote, and a
+call that ends without its answer does not send again.
 An operation is one gesture of a business, said with numbers, days and
 identifiers: it writes the facts itself, and its description is all a
 language model knows of it. The modules under `Gateway/Catalogue/` gather

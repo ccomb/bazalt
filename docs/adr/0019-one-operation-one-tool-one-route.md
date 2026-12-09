@@ -51,3 +51,25 @@ since none of them is written.
 
 The operations, being pure, are tested like the rest: an invented case is
 a list of calls, and the expected views.
+
+## Amendment of 2026-12-09: the command line
+
+The command line is there: `list`, `describe <operation>` and
+`call <operation>`, subcommands of the gateway's own program, read from the
+same registry.
+
+A call does not go through the gateway that serves. It is the same program
+run for one request: it reads the journal from the store, executes the
+operation as a request would, and exits. ADR 0011 had the command line "go
+through the same gateway": it does, as code, and not as a client of the
+served one.
+
+So a call carries no token, and `--as` names the agent who asks on the
+caller's word, where the proxy in front of the served gateway names it. The
+store has no access control of its own: whoever can reach it can already
+write as any agent. The command line therefore belongs where the store can
+be reached, and the HTTP API everywhere else.
+
+Each call is an interface of its own. The gateway that serves decides its
+commands one after the other, and sends again what got no answer; a call
+does neither with what another process writes, and ends with its request.
