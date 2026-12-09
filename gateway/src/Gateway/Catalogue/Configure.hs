@@ -92,7 +92,7 @@ addType =
         )
 
 -- | What the events of a type hand over.
-data HandsOver = Rights | Control
+data HandsOver = Rights | Control | RightsBack
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed HandsOver
 
@@ -114,8 +114,10 @@ addEventType =
             , title = "Add an event type"
             , description =
                 "Add a kind of event. \"hands_over\" says what its events move from the provider to the receiver: \"rights\" when ownership changes hands \
-                \(a sale, a purchase, a payment, a service rendered), \"control\" when only the thing itself does (loading on a ship, entering a warehouse, leaving it). \
-                \What an agent owns and what it holds are counted apart from these two. \
+                \(a sale, a purchase, a payment, a service rendered), \"control\" when only the thing itself does (loading on a ship, entering a warehouse, leaving it), \
+                \\"rights_back\" when ownership goes back to who had handed it over (goods returned, a service credited by a credit note). \
+                \What an agent owns and what it holds are counted apart from the first two; what is handed back counts as owned, \
+                \and a deal takes it off its cost or its revenue instead of reading it as a sale or a purchase. \
                 \\"providers\" and \"receivers\" are identifiers of agent types: when given, only agents of that type may provide or receive. \
                 \Terms of contracts and tax rules fire on event types, so two events that are taxed or scheduled differently need two types, \
                 \usually two children of the same parent. The identifier of the new type is the \"uuid\" of the first fact written."
@@ -134,6 +136,7 @@ addEventType =
                         , qty = single
                         , transfers = case i.handsOver of
                             Rights -> EventType.Rights
+                            RightsBack -> EventType.RightsBack
                             Control -> EventType.Control
                         }
                     `namedBy` naming s (HType HType.EventType) u i.name

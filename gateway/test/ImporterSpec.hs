@@ -40,6 +40,8 @@ data Told = Told
     -- ^ One more kilo delivered to Givre et Fils for its first call, which is delivered in full.
     , otherPurée :: [Pair]
     -- ^ One kilo of kesar purée delivered for the volume Givre et Fils agreed on, which is of alphonso purée and has room left.
+    , credited :: IO ()
+    -- ^ On 18 June the keeper takes 36.00 € off the storage of the lot A-01: a credit note, entered when asked.
     }
 
 {- | A State that collects a tax under its law, and the currency it is owed
@@ -167,7 +169,11 @@ story d = do
     void $ event swissFood (soleil, glaces) apricot 1000 "2026-06-10" [(glacesOrder, 1000)] Nothing
     (carriageOrder, _) <- exchange carriageContract "2026-06-10" (promise serviceOrder (jura, soleil) roadFreight 1 "2026-06-10") (promise moneyOwed (soleil, jura) franc 300 "2026-07-10")
     void $ event swissService (jura, soleil) roadFreight 1 "2026-06-10" [(carriageOrder, 1)] Nothing
-    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée}
+    let credited = do
+            serviceCredited <- new d "add_event_type" ["name" =: "Service credited in France", "parent" .= service, "hands_over" =: "rights_back"]
+            (back, _) <- exchange storageContract "2026-06-18" (promise serviceOrder (soleil, quai) storage 1 "2026-06-18") (promise moneyOwed (quai, soleil) euro 36 "2026-07-01")
+            void $ event serviceCredited (soleil, quai) storage 1 "2026-06-18" [(back, 1)] (Just d1)
+    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
 
 {- | A line of a schedule as the case writes it: the day, the currency, the
 way and the amount. The lines of one day come in the order of the identifiers
@@ -285,3 +291,13 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         huge <- refused d "add_resource" ["name" =: "Too much", "type" .= told.euro, "quantity" .= n 1e999]
         nowhere <- refused d "record_event" ["type" .= told.euro, "provider" .= told.soleil, "receiver" .= told.quai, "resource" .= told.soleil, "quantity" .= n 1, "on" =: "2026-06-01"]
         (huge, nowhere) `shouldBe` (Just "invalid input", Just "not found")
+
+    it "takes a credit note for storage handed back to the keeper, under an event type that says so: the deal costs less and the tax goes back to the State" $ \(d, told) -> do
+        -- last, so that no other example sees the credit
+        told.credited
+        deal <- ask d "process_summary" ["process" .= told.d1, "agent" .= told.soleil, "valued_in" .= told.euro]
+        (at ["cost"] deal, at ["revenue"] deal, map (at ["value"]) (rowsAt ["given_back"] deal)) `shouldBe` (n 21492, n 16560, [n 36])
+        rowsAt ["taken_back"] deal `shouldBe` []
+        map (\field -> at ["margin", field] deal) ["bought", "unit_cost", "cost_of_sold", "margin"] `shouldBe` [n 18000, n 1.194, n 8596.80, n 7963.20]
+        towards <- ask d "position" ["agent" .= told.soleil, "towards" .= told.france]
+        [(at ["owes"] row, at ["is_owed"] row) | row <- rowsAt ["rows"] towards, at ["month"] row == "2026-06"] `shouldBe` [(n 188.70, n 249.90)]
