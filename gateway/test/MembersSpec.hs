@@ -24,6 +24,7 @@ data Told = Told
     { jardiniers :: UUID
     , fees :: [UUID]
     -- ^ The fees of Ada, Blaise and Chloé, in that order.
+    , blaisePaid :: UUID
     , fullTime :: UUID
     , plain :: Value
     -- ^ A membership promised to Ada with no quantity, by a type that computes none.
@@ -74,8 +75,8 @@ story d = do
             void $ pay d payment (ada, jardiniers) euro 100 "2026-01-15" adaFee 100
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
-            void $ pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, fullTime, plain = object ["type" .= owed, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
+            pure Told{jardiniers, fees, blaisePaid, fullTime, plain = object ["type" .= owed, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
         _ -> fail "the case has three members"
 
 -- | Record an event that fulfils one commitment for a part of what it moves.
@@ -99,6 +100,10 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
 
     it "knows on 31 March what each paid towards the fee and what is left to pay" $ \(d, told) ->
         followed d told ["as_of" =: "2026-03-31"] `shouldReturn` [(n 240, n 240, n 0), (n 180, n 180, n 0), (n 120, n 0, n 120)]
+
+    it "tells the 20 € Blaise paid in excess" $ \(d, told) -> do
+        answer <- ask d "event_follow_up" ["event" .= told.blaisePaid]
+        (at ["moved"] answer, at ["assigned"] answer, at ["unassigned"] answer) `shouldBe` (n 200, n 180, n 20)
 
     it "refuses a promise with no quantity when its type computes none" $ \(d, told) ->
         refused d "agree_exchange" ["contract" .= told.jardiniers, "agreed" =: "2026-01-05", "given" .= told.plain, "in_return" .= told.plain]
