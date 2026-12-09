@@ -67,13 +67,13 @@ bearerAuth (Token expected) app req respond
 sameBytes :: ByteString -> ByteString -> Bool
 sameBytes a b = BS.length a == BS.length b && foldl' (.|.) 0 (BS.zipWith xor a b) == 0
 
--- | The header in which the proxy names the REA agent a request is made for.
+-- | The header in which the proxy names the REA agent that makes a request.
 callerHeader :: HeaderName
 callerHeader = "X-Bazalt-Agent"
 
-{- | The agent a request is made for: none when the proxy names none. A name
-that cannot be read is said, not taken for none: the request would be written
-down as nobody's.
+{- | The agent that makes a request: none when the proxy names none. A header
+that is not the identifier of an agent is said, not taken for none: the
+request would be written down as nobody's.
 -}
 callerOf :: RequestHeaders -> Either Text (Maybe Caller)
 callerOf = traverse named . lookup callerHeader
@@ -81,7 +81,7 @@ callerOf = traverse named . lookup callerHeader
     named :: ByteString -> Either Text Caller
     named = maybe (Left unreadable) Right . (callerNamed <=< either (const Nothing) Just . decodeUtf8')
     unreadable :: Text
-    unreadable = "The header X-Bazalt-Agent is blank or is not UTF-8 text. The proxy in front of the gateway must name an agent in it, or leave it out."
+    unreadable = "The header X-Bazalt-Agent does not hold the identifier of an agent. The proxy in front of the gateway must put there the identifier of the agent that makes the request, or leave the header out."
 
 -- | The kinds of refusal over HTTP, each under its own status.
 data ErrorCode = InvalidInputCode | NotFoundCode | RefusedCode | UnauthorizedCode

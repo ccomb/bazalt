@@ -58,10 +58,10 @@ spec = do
 
         it "tells a query who asks, as it tells a command, and names no one when the proxy names no one" $ do
             app <- toyApp
-            route <- send app (asking "POST" ["api", "v1", "who_asks"] (bearer <> [("X-Bazalt-Agent", "agent-7")])) "{}"
-            tool <- rpc app [("X-Bazalt-Agent", "agent-7")] (legacy "tools/call" ["name" .= ("who_asks" :: Text), "arguments" .= object []])
+            route <- send app (asking "POST" ["api", "v1", "who_asks"] (bearer <> [("X-Bazalt-Agent", "00000000-0000-0000-0000-000000000007")])) "{}"
+            tool <- rpc app [("X-Bazalt-Agent", "00000000-0000-0000-0000-000000000007")] (legacy "tools/call" ["name" .= ("who_asks" :: Text), "arguments" .= object []])
             anonymous <- callApi app "who_asks" (object [])
-            (field ["agent"] route, toolText tool, json anonymous) `shouldBe` (Just "agent-7", Just "{\"agent\":\"agent-7\"}", Just (object []))
+            (field ["agent"] route, toolText tool, json anonymous) `shouldBe` (Just "00000000-0000-0000-0000-000000000007", Just "{\"agent\":\"00000000-0000-0000-0000-000000000007\"}", Just (object []))
 
         it "reads the state it is given" $ do
             app <- toyApp

@@ -20,11 +20,12 @@ import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef, writeI
 import Data.List ((!?))
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.UUID (UUID)
 import GHC.Generics (Generic)
 import Gateway.App (Config (..), application)
 import Gateway.Auth (token)
 import Gateway.Engine (Engine (..), inMemoryEngine)
-import Gateway.Operation (About (..), Closed (..), Context (..), NoInput (..), Operation, Outcome (..), Refusal (..), Registry, RegistryError, Server (..), ToSchema, callerText, command, derivedUuid, query, registry)
+import Gateway.Operation (About (..), Closed (..), Context (..), NoInput (..), Operation, Outcome (..), Refusal (..), Registry, RegistryError, Server (..), ToSchema, callerId, command, derivedUuid, query, registry)
 import Network.HTTP.Types (Method, RequestHeaders, ResponseHeaders, statusCode)
 import Network.Wai (Application, Request, defaultRequest, pathInfo, requestHeaders, requestMethod, responseHeaders, responseStatus, responseToStream, setRequestBodyChunks)
 import Network.Wai.Internal (ResponseReceived (..))
@@ -133,7 +134,7 @@ searchNotes =
             Right . Found . maybe id take limit $
                 [note | (place, note) <- zip [1 ..] (notes toy), place >= from, maybe True (place <=) upTo, all (`T.isInfixOf` note) terms]
 
-newtype Asker = Asker {agent :: Maybe Text}
+newtype Asker = Asker {agent :: Maybe UUID}
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Asker
 
@@ -143,9 +144,9 @@ whoAsks =
         About
             { name = "who_asks"
             , title = "Say who asks"
-            , description = "Give the agent this request is made for, as the proxy named it. The answer has no agent when the proxy named none."
+            , description = "Give the agent that makes this request, as the proxy named it. The answer has no agent when the proxy named none."
             }
-        (\context _ NoInput -> Right (Asker (callerText <$> caller context)))
+        (\context _ NoInput -> Right (Asker (callerId <$> caller context)))
 
 newtype Remove = Remove {labels :: [Text]}
     deriving stock (Generic)
