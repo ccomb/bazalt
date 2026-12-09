@@ -79,7 +79,7 @@ its reason, `docs/glossary.md` defines the REA notions,
 ./build.sh                    # build everything into build/ (cabal build all + install)
 BAZALT_OPT_LEVEL=0 ./gen-cabal-config.sh       # choose the level of the cabal commands that follow
 cabal build store             # any single package, from the root
-cabal test all                # every test suite
+cabal test all                # every test suite; the store's one runs its server on a free port
 ./lint.sh                     # hlint, then the ban on partial functions
 fourmolu --mode check $(git ls-files '*.hs')   # Haskell format check; -i formats in place
 elm-format --validate studio/front/src         # Elm format check; --yes formats in place
@@ -138,20 +138,43 @@ constructors (`{"what": …, "load": …}` in JSON) covering the seven REA
 entities (Resource, Event, Agent, Commitment, Contract, Process, Group), their
 seven `*Type` twins (self-parented hierarchies), plus identifiers, values,
 expressions, scopes, configurations, group links and reconciliations.
+A `PayloadKind` is the name of a payload constructor: it only comes from
+`kindOf` or `allKinds`, so it cannot name a payload that does not exist.
+
+**Roles**: a connection says what it is in its `InitiatedConnection`
+handshake, whose load is a `Connection {lastMessageTime, uuids, role}`. A
+`Role` is `Interface`, a place where facts are entered and shown (the
+browser, `studio/back`, a gateway), or `Processor kinds`, a capability and
+the kinds it handles (`ident` announces `Ident.Kinds.identifierKinds`, `dumb`
+every other kind of fact). The store routes on the role alone, never on a
+service name: plugging in a service changes nothing in the store's code or
+routing. Its name must still exist in the `Service` type of `message`: every
+visit trail is decoded against that closed type, so a message from a service
+it does not name is refused.
 
 **Lifecycle of one user action**: the browser wraps a payload as `Requested`
 with `from=[Front]`, writes it to IndexedDB *first*, then sends over WS →
-studio appends to its file and forwards → store appends, dedups, and routes
-(`store/src/Main.hs` `routeMessage`: identifier-related payloads → ident, the
-rest → dumb, everything → studio) → the processing service sends it back as
-`Processed` → store routes to studio → all connected browsers fold it into
-their state. `pending` in each service = seen `Requested`, not yet `Processed`.
+studio writes it to its file, passes it on to the other browsers and forwards
+it → store appends, dedups, and routes (`store/src/Routing.hs`): to every
+interface, and to the processors that handle its kind → the processor
+answers `Processed`, or `Error` with its reason → store sends the answer to
+every interface → studio → all connected browsers fold it into their state,
+or show the reason of the refusal. An interface receives every new message
+whatever its flow, a processor only requests, and nobody receives its own
+message back. `pending` in each service = the requests seen and not yet
+answered, by uuid (`Message.trackPending`); `Message.oldestFirst` gives them
+in the order they were made.
 
-**Sync on (re)connect**: a client sends `InitiatedConnection {lastMessageTime,
-uuids}`; the server replies with every message not in that uuid set, then a
-`Processed` `InitiatedConnection` as terminator. Deduplication is entirely by
-uuid set. Clients replay their still-`Requested` messages after every
-reconnect; reconnects back off exponentially.
+**Sync on (re)connect**: a client sends its `InitiatedConnection`; the server
+registers its role and replies with the journal messages it lacks (all of
+them for an interface, those of its kinds, whatever their flow, for a
+processor, which rebuilds its state from them), then a `Processed`
+`InitiatedConnection` as terminator. Deduplication is entirely by uuid set.
+The browser and the studio replay their unanswered requests after every
+reconnect, oldest first. A processor only records what the store sends
+during the sync, where a past request comes before its answer; at the
+terminator it answers the requests of its kinds still waiting, oldest first,
+then each new request as it arrives. Reconnects back off exponentially.
 
 **Elm app** (`studio/front/src/`): elm-spa routes (`Route.elm`: List/Add/Edit/View
 pages for every entity and type), elm-ui only (no HTML/CSS). All browser IO
@@ -171,13 +194,11 @@ commit the result. Never edit `generated/` by hand; only
 `studio/front/src/Ontology/Prim.elm` (instants and rationals) is hand-written.
 Bump `IDBVERSION` whenever the JSON changes.
 
-**Known gap**: the services drop `Error` messages (no branch for them in the
-store's `routeMessage` nor in `studio/back`), so a refusal does not reach the
-studio yet. The studio shows the reason of any `Error` message it receives.
-
-**Known rough edge**: routing in the store is hardcoded per payload
-constructor; `message/src/Service.hs` contains a commented-out
-`ServiceRegistry` sketch of the intended generic mechanism.
+**Known gap**: a kind must be announced by one processor only. The store
+sends a request to every processor that handles its kind and keeps every
+answer it gets, so two processors that disagree leave one request with two
+answers. `dumb` takes its kinds from the ontology, not from what the other
+connected processors announce.
 
 ## Engineering rules
 

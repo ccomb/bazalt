@@ -6,8 +6,9 @@ importer first, a members' association second.
 
 1. (Done.) A single definition of the ontology: Elm types generated from
    `message` ([ADR 0010](adr/0010-ontology-defined-once.md)).
-2. Services that announce what they handle, and refusals that reach the
-   interfaces ([ADR 0001](adr/0001-ontology-and-capabilities.md)).
+2. (Done.) Services that announce what they handle, and refusals that
+   reach the interfaces
+   ([ADR 0001](adr/0001-ontology-and-capabilities.md)).
 3. The REA state on the Haskell side, as a pure library tested by
    journals ([ADR 0017](adr/0017-views-in-the-gateway.md)).
 4. The gateway: an HTTP API and an MCP server from one registry of
