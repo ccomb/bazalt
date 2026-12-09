@@ -73,6 +73,10 @@ spec = do
             facts = [AddedProcess (Process TType.Process renewal (nth 51)), Reconciled (Reconciliation 1 alixMembership renewal)]
         Map.size (after facts).reconciliations `shouldBe` 1
         Map.size (after (facts <> [RemovedProcess renewal])).reconciliations `shouldBe` 0
+    it "drops the reconciliations of an event that is removed" $ do
+        let assigned = Reconciled (Reconciliation 1 alixMembership (nth 50))
+        Map.size (after [assigned]).reconciliations `shouldBe` 1
+        Map.size (after [assigned, RemovedEvent alixMembership]).reconciliations `shouldBe` 0
     it "drops the fulfilments of an event or of a commitment that is removed" $ do
         let paid = Fulfilled (Fulfilment (nth 60) (nth 61) 1)
         Map.size (after [paid]).fulfilments `shouldBe` 1

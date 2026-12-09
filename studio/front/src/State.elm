@@ -345,6 +345,7 @@ aggregate msg state =
         RemovedEvent uuid ->
             { commonState
                 | events = Dict.remove (Uuid.toString uuid) state.events
+                , reconciliations = Dict.filter (\_ r -> r.event /= uuid) state.reconciliations
                 , types = Dict.remove (Uuid.toString uuid) state.types
             }
 
