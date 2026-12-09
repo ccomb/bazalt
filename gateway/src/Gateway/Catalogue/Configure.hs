@@ -460,7 +460,10 @@ addCreatedCommitment =
             , description =
                 "Add to a contract type a term that makes someone owe something new each time it fires: a tax owed to a State by the seller, \
                 \the same tax owed by the State to a buyer who recovers it, a commission. Nothing is written when it fires: the commitment is computed, \
-                \shows in the schedule with its own identifier, and is fulfilled like any other. "
+                \shows in the schedule with its own identifier, and is fulfilled like any other. \
+                \A tax invoiced with what is sold has two sides, and both are entered whoever you act for: one term where the provider owes the State, \
+                \one where the State owes the receiver who recovers it. A credit note swaps the two parties, so the same two terms take the tax back \
+                \on each side; with one term only, it would take back the side nobody entered and leave the other as it was. "
                     <> whatFires
                     <> "\"type\" is the commitment type of what is created. \"provider\" and \"receiver\" say who owes and who is owed: \
                        \{\"who\": \"provider\"} or {\"who\": \"receiver\"} for the provider or the receiver of what fired the term, \

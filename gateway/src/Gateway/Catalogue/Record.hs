@@ -245,10 +245,12 @@ allocateCost =
             , title = "Split a cost between the processes whose goods it served"
             , description =
                 "Split an event that is a cost (a freight, a week of storage, an insurance: a service received) between processes, in proportion to the goods \
-                \of each process that the agent \"held_by\" had on the day \"on\". The goods are counted in the resource type \"counted_in\" (kilos to split by weight, \
+                \of each process that the agent \"held_by\" had on the day \"on\": the agent that had them in its hands, not their owner \
+                \(the carrier for a freight, the warehouse keeper for a storage). The goods are counted in the resource type \"counted_in\" (kilos to split by weight, \
                 \pallets to split by pallet), through the equivalences of that day; \"round_up\" counts a started unit as a whole one. With \"peak_until\", \
                 \each lot counts for its highest count between \"on\" and that day, both included: \"on\" is then the first day of the period. A lot belongs to the process its purchase event was recorded for. \
-                \The split is written as one fact per process, and the cost then enters the cost of each. A lot with no equivalence to the unit is reported, \
+                \The split is written as one fact per process, each for its part of the quantity of the event (0.25 of a service recorded \
+                \with a quantity of 1, for a quarter of the goods), and the cost then enters the cost of each. A lot with no equivalence to the unit is reported, \
                 \never counted as zero."
             }
         ( \_ s (i :: AllocateCost) ->
