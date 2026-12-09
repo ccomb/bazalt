@@ -1,5 +1,6 @@
 module ResourceType.Equivalence where
 
+import Control.Monad ((>=>))
 import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Data (Data)
 import Data.Time.Clock.POSIX (POSIXTime)
@@ -22,8 +23,16 @@ data Equivalence = Equivalence
     }
     deriving (Generic, Data, Show, Eq, Ord)
 
+{- | An equivalence that would make a resource type worth nothing, or less,
+or that links a type to itself, is not read.
+-}
 instance FromJSON Equivalence where
-    parseJSON = genericParseJSON taggedOptions
+    parseJSON = genericParseJSON taggedOptions >=> sound
+      where
+        sound equivalence
+            | factor equivalence <= 0 = fail "one unit of a resource type is worth more than nothing of another"
+            | from equivalence == to equivalence = fail "an equivalence links two different resource types"
+            | otherwise = pure equivalence
 
 instance ToJSON Equivalence where
     toJSON = genericToJSON taggedOptions

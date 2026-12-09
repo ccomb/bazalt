@@ -4,6 +4,7 @@ never code: the engine reads it at each replay.
 -}
 module ContractType.Term where
 
+import Control.Monad ((>=>))
 import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Data (Data)
 import Data.Time.Clock.POSIX (POSIXTime)
@@ -104,13 +105,28 @@ data Reach
       EveryExchange
     deriving (Generic, Data, Show, Eq, Ord)
 
-instance FromJSON Term where parseJSON = genericParseJSON taggedOptions
+-- | A term that ends before it starts holds on no day: it is not read.
+instance FromJSON Term where
+    parseJSON = genericParseJSON taggedOptions >=> sound
+      where
+        sound term
+            | any (< since term) (ended term) = fail "a term cannot end before it starts"
+            | otherwise = pure term
+
 instance ToJSON Term where toJSON = genericToJSON taggedOptions
 instance FromJSON Trigger where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Trigger where toJSON = genericToJSON taggedOptions
 instance FromJSON Effect where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Effect where toJSON = genericToJSON taggedOptions
-instance FromJSON Share where parseJSON = genericParseJSON taggedOptions
+
+-- | Nothing can be rounded to a step of zero or less: such a share is not read.
+instance FromJSON Share where
+    parseJSON = genericParseJSON taggedOptions >=> sound
+      where
+        sound share
+            | roundTo share > 0 = pure share
+            | otherwise = fail "a share is rounded to a step above zero"
+
 instance ToJSON Share where toJSON = genericToJSON taggedOptions
 instance FromJSON Amount where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Amount where toJSON = genericToJSON taggedOptions
@@ -120,7 +136,18 @@ instance FromJSON Creation where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Creation where toJSON = genericToJSON taggedOptions
 instance FromJSON Party where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Party where toJSON = genericToJSON taggedOptions
-instance FromJSON DueStep where parseJSON = genericParseJSON taggedOptions
+
+-- | A day of the month that no month has would never come: such a step is not read.
+instance FromJSON DueStep where
+    parseJSON = genericParseJSON taggedOptions >=> sound
+      where
+        sound step = case step of
+            AddDays _ -> pure step
+            EndOfMonth -> pure step
+            NextDayOfMonth day
+                | day >= 1 && day <= 31 -> pure step
+                | otherwise -> fail "a day of the month goes from 1 to 31"
+
 instance ToJSON DueStep where toJSON = genericToJSON taggedOptions
 instance FromJSON Reach where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Reach where toJSON = genericToJSON taggedOptions

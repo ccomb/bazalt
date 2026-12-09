@@ -117,6 +117,7 @@ test-suite bazalt-message-test
         , KindSpec
         , PendingSpec
         , RoundTripSpec
+        , SoundSpec
     build-tool-depends: hspec-discover:hspec-discover
     build-depends:
         base >=4.16
