@@ -50,8 +50,8 @@ about =
         , serverVersion = "0.1.0"
         , instructions =
             "Bazalt keeps the journal of an organization as REA facts: resources, events, agents, commitments, contracts, \
-            \processes and groups, each with its types. Read with the list and view operations, write with the operations \
-            \that record facts. Every fact written is dated and kept; a mistake is corrected by another fact, never erased."
+            \processes and groups, each with its types. Each tool is one operation: some read the state of the journal, \
+            \the others write facts to it. Every fact written is dated and kept; a mistake is corrected by another fact, never erased."
         }
 
 main :: IO ()
