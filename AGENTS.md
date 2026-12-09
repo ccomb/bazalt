@@ -180,6 +180,7 @@ constructor; `message/src/Service.hs` contains a commented-out
 
 ### Formatting
 - Haskell is formatted with `fourmolu` (0.19.0.1, style in `fourmolu.yaml`) and linted with `hlint` (3.5, baselines in `.hlint.yaml`). Don't hand-format.
+- Run `git config core.hooksPath .githooks` once per clone: each commit then formats its staged Haskell files with `fourmolu`.
 - Elm is formatted with `elm-format` (devDependency in `studio/front`).
 
 ### Commits & PRs
