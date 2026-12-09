@@ -31,7 +31,7 @@ who has it, with nothing else to touch.
 ## The year 2026
 
 On 5 January the association grants each of the three a membership for
-2026, in return for the fee.
+2026, in return for the fee, to be paid by 31 March.
 
 - Ada pays 100 € on 15 January and 140 € on 10 March.
 - Blaise pays 200 € on 20 January: 20 € more than he owes.

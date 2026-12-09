@@ -162,7 +162,8 @@ addCommitmentType =
                 \\"quantity\" is for a promise whose amount follows from a rule, not from each agreement: a fee that is the index of the member's step times \
                 \the rate of the member's kind of employment. It is a list of factors multiplied together. A factor is either {\"from\": \"number\", \"number\": 0.5}, \
                 \or {\"from\": \"figure\", \"figure\": the name given in set_figure, \"of\": \"provider\" or \"receiver\", \"group_type\": the group type of the group \
-                \that carries the figure}: the figure is read on the group of that type the provider or the receiver of the commitment is in. \
+                \that carries the figure}: the figure is read on the group of that type the provider or the receiver of the commitment is in \
+                \(the provider of a fee is the member who pays it). \
                 \agree_exchange then takes this quantity when a promise of this type gives none. Leave \"quantity\" out for an ordinary type. \
                 \The identifier of the new type is the \"uuid\" of the first fact written."
             }

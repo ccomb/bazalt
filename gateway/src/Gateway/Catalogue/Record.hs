@@ -238,7 +238,7 @@ allocateCost =
                 "Split an event that is a cost (a freight, a week of storage, an insurance: a service received) between processes, in proportion to the goods \
                 \of each process that the agent \"held_by\" had on the day \"on\". The goods are counted in the resource type \"counted_in\" (kilos to split by weight, \
                 \pallets to split by pallet), through the equivalences of that day; \"round_up\" counts a started unit as a whole one. With \"peak_until\", \
-                \each lot counts for its highest count between \"on\" and that day, both included. A lot belongs to the process its purchase event was recorded for. \
+                \each lot counts for its highest count between \"on\" and that day, both included: \"on\" is then the first day of the period. A lot belongs to the process its purchase event was recorded for. \
                 \The split is written as one fact per process, and the cost then enters the cost of each. A lot with no equivalence to the unit is reported, \
                 \never counted as zero."
             }
