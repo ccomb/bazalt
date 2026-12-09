@@ -28,6 +28,7 @@ COPY ident /srv/ident
 COPY dumb /srv/dumb
 COPY studio /srv/studio
 COPY gen-elm /srv/gen-elm
+COPY gateway /srv/gateway
 
 # The image ships: its binaries are built at the highest level.
 RUN BAZALT_OPT_LEVEL=2 ./gen-cabal-config.sh
