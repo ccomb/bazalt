@@ -16,21 +16,25 @@ importer first, a members' association second.
    [ADR 0019](adr/0019-one-operation-one-tool-one-route.md)), and the
    rules capability that checks each fact
    ([ADR 0018](adr/0018-rules-capability.md)).
-5. Contracts, commitments and their fulfilment: what is promised, called,
-   delivered, left ([ADR 0022](adr/0022-clauses-and-fulfilment.md),
+5. (Done.) Contracts, commitments and their fulfilment: what is
+   promised, called, delivered, left
+   ([ADR 0022](adr/0022-clauses-and-fulfilment.md),
    [ADR 0026](adr/0026-commitment-within-a-commitment.md)).
-6. Rights and physical control: what an agent owns, and who holds each lot
+6. (Done.) Rights and physical control: what an agent owns, and who
+   holds each lot
    ([ADR 0021](adr/0021-rights-and-control.md)).
-7. Terms that create commitments, equivalences between resource types,
-   and from them the schedule and the treasury per day and per currency
+7. (Done.) Terms that create commitments, equivalences between resource
+   types, and from them the schedule and the treasury per day and per
+   currency
    ([ADR 0023](adr/0023-terms-create-commitments.md),
    [ADR 0008](adr/0008-currency-as-resource-type.md)).
-8. Deals as processes, shared costs and margin
+8. (Done.) Deals as processes, shared costs and margin
    ([ADR 0025](adr/0025-deal-as-process-and-shared-costs.md)).
-9. Taxes, with each State as an agent
+9. (Done.) Taxes, with each State as an agent
    ([ADR 0024](adr/0024-tax-law-as-contract-type.md)).
-10. What the association needs beyond the above: a scale, rounding, a fee
-    paid in instalments.
+10. What the association needs beyond the above. A scale that computes
+    the fee and a fee paid in instalments are done; rounding the fee and
+    figures that change with time are left.
 11. The command line of the gateway.
 12. The "requirements to configuration" skill, applied to an invented
     requirements document. It relies on the

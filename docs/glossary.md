@@ -141,7 +141,9 @@ resource type.
 
 **Value**. Quantitative information computed by an **Expression** (a
 formula). Association: fee = index × rate. Page 226. State:
-done in the studio and in the `rea` library, without units.
+done in the studio, in the `rea` library and in the gateway, without
+units and without dates. The gateway calls it a figure, since it calls
+value what an event is worth.
 
 **Equivalence**. A link between two resource types, which composes with
 the others (a category). Three kinds: fixed and physical (1 tonne of

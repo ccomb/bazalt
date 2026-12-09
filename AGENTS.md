@@ -212,6 +212,11 @@ request, by its identifier, in the header `X-Bazalt-Agent`: it becomes the
 write as any agent, so it listens on localhost unless `--host` says
 otherwise. Adding an operation is writing one value and listing it in
 `Gateway.Catalogue`: the MCP tool, the route and the OpenAPI document follow.
+An operation is one gesture of a business, said with numbers, days and
+identifiers: it writes the facts itself, and its description is all a
+language model knows of it. The modules under `Gateway/Catalogue/` gather
+them by what they do; the two invented cases are entered through them in
+`gateway/test/`. `write_facts` stays for what no operation says yet.
 
 **Known gap**: the gateway cannot write while the store is out of reach: it
 refuses, where the vision wants every interface to keep the fact and send it
