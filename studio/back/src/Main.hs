@@ -1,19 +1,19 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-import Control.Concurrent (Chan, MVar, dupChan, forkIO, newChan, newMVar, putMVar, readChan, readMVar, takeMVar, threadDelay, writeChan)
-import Control.Exception (Handler (..), SomeException (SomeException), catches)
-import Control.Monad qualified as Monad (forever, unless, when)
-import Control.Monad.Fix (fix)
+import Control.Concurrent (Chan, MVar, dupChan, forkIO, killThread, modifyMVar_, newChan, newMVar, readChan, readMVar, threadDelay, writeChan)
+import Control.Exception (Handler (..), SomeException (SomeException), bracket, catches)
+import Control.Monad qualified as Monad (forever, unless)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
 import Data.ByteString qualified as BS (append)
 import Data.Function ((&))
 import Data.Map.Strict as Map (empty)
-import Data.Set as Set (Set, empty, insert)
+import Data.Set as Set (Set, empty, insert, member, notMember)
 import Data.Text qualified as T (Text, append, split, unpack)
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Data.Time.Clock.POSIX
 import Data.UUID.V4 qualified as UUID (nextRandom)
-import Message (Message (..), Pending, addVisited, appendMessage, creator, getFlow, lastVisited, loadJournal, messageId, metadata, payload, trackPending)
+import Data.Unique (Unique, newUnique)
+import Message (Message (..), Pending, addVisited, appendMessage, endOfSync, getFlow, loadJournal, messageId, oldestFirst, payload, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata (..))
@@ -24,7 +24,7 @@ import Network.Wai.Handler.WebSockets (websocketsOr)
 import Network.WebSockets (ConnectionException (..))
 import Network.WebSockets qualified as WS
 import Options.Applicative
-import Payload (Connection (..), Payload (..), Role (Interface))
+import Payload (Connection (..), Payload (..), Role (Interface), announced)
 import Service (Service (..))
 
 -- dir, port, file
@@ -37,13 +37,24 @@ type Port = Int
 data State = State
     { pending :: Pending
     , uuids :: Set MessageId
-    , syncing :: Bool
+    , journal :: [Message]
+    -- ^ every message of the journal file, newest first
     }
     deriving (Show)
 
-type StateMV = MVar State
+-- | Who handed a message to the studio: the store, or one of the browsers.
+data Origin = FromStore | FromBrowser Unique
+    deriving (Eq)
 
-type MessagesMV = MVar [Message]
+-- | What the threads of the studio share.
+data Hub = Hub
+    { journalPath :: FilePath
+    , stateMV :: MVar State
+    , bus :: Chan (Origin, Message)
+    -- ^ every accepted message, duplicated for each browser
+    , toStore :: Chan (Origin, Message)
+    -- ^ the same messages, kept while the store is away
+    }
 
 myself :: Service
 myself = Studio
@@ -53,7 +64,7 @@ emptyState =
     State
         { pending = Map.empty
         , Main.uuids = Set.empty
-        , syncing = True
+        , journal = []
         }
 
 options :: Parser Options
@@ -72,200 +83,80 @@ contentType filename = case reverse $ T.split (== '.') filename of
     "js" : _ -> "javascript"
     _ -> "raw"
 
-serverApp :: MVar [Message] -> FilePath -> Chan Message -> WS.ServerApp
-serverApp msgsMV msgPath chan pending_conn = do
-    clientMV <- newMVar Nothing
-    browserChan <- dupChan chan -- channel to the browser application, dedicated to a connection
-    -- accept a new connexion
+send :: WS.Connection -> Message -> IO ()
+send conn = WS.sendTextData conn . JSON.encode
+
+{- | Take in a message the studio has not seen yet: write it to the journal,
+remember it, and hand it to the threads that pass it on. A message already
+seen is dropped, so nothing is written or passed on twice.
+-}
+accept :: Hub -> Origin -> Message -> IO ()
+accept hub origin msg = modifyMVar_ (stateMV hub) $ \state ->
+    if messageId msg `Set.member` Main.uuids state
+        then pure state
+        else do
+            appendMessage (journalPath hub) msg
+            writeChan (bus hub) (origin, msg)
+            pure $! update state msg
+
+-- | Serve one browser: pass on to it what the others and the store bring, and take in what it sends.
+serverApp :: Hub -> WS.ServerApp
+serverApp hub pending_conn = do
+    browserChan <- dupChan (bus hub)
     conn <- WS.acceptRequest pending_conn
-    -- increment the client number
+    me <- newUnique
     putStrLn "New browser connected"
+    let passOn = Monad.forever $ do
+            (origin, msg) <- readChan browserChan
+            Monad.unless (origin == FromBrowser me) $ send conn (addVisited myself msg)
+        takeIn msg = case announced (payload msg) of
+            Just connection -> do
+                -- send back the messages the browser lacks, oldest first
+                state <- readMVar (stateMV hub)
+                let missing = reverse $ filter ((`Set.notMember` Payload.uuids connection) . messageId) (journal state)
+                mapM_ (send conn . addVisited myself) missing
+                putStrLn $ "Sent the " ++ show (length missing) ++ " missing messages to the browser"
+                send conn (endOfSync myself msg connection)
+            Nothing -> case getFlow msg of
+                Requested -> accept hub (FromBrowser me) msg
+                Processed -> answerFromBrowser
+                Error _ -> answerFromBrowser
+        answerFromBrowser = putStrLn "Ignored an answer coming from a browser: a browser only asks"
+    bracket (forkIO passOn) killThread . const . WS.withPingThread conn 30 (return ()) . Monad.forever $
+        WS.receiveData conn >>= either undecodable takeIn . JSON.eitherDecode
 
-    _ <- do
-        -- SERVER WORKER THREAD (one per client thread)
-        -- wait for new message coming from other connected browsers through the chan
-        -- and send them to the currently connected browser
-        putStrLn "Starting client worker thread"
-        forkIO $
-            fix
-                ( \loop -> do
-                    msg <- readChan browserChan
-                    putStrLn $ "SERVER WORKER THREAD got this msg from the chan:\n" ++ show msg
-                    client <- readMVar clientMV
-                    putStrLn $ "Connected client: " ++ show client -- display the client name instead
-                    case getFlow msg of
-                        Requested -> case creator msg of
-                            Just Front ->
-                                Monad.when (lastVisited msg == Just Store) $
-                                    (WS.sendTextData conn . JSON.encode) (addVisited myself msg)
-                            _ -> return ()
-                        Processed -> case creator msg of
-                            Just Dumb -> do
-                                putStrLn $ "Sending to " ++ show client
-                                (WS.sendTextData conn . JSON.encode) (addVisited myself msg)
-                            Just Ident -> do
-                                putStrLn $ "Sending to " ++ show client
-                                (WS.sendTextData conn . JSON.encode) (addVisited myself msg)
-                            _ -> return ()
-                        _ -> return ()
-                    loop
-                )
-
-    -- SERVER MAIN THREAD
-    -- handle message coming through websocket from the currently connected browser
-    WS.withPingThread conn 30 (return ()) $
-        Monad.forever $
-            do
-                message <- WS.receiveDataMessage conn
-                putStrLn $ "SERVER MAIN THREAD got this msg from browsers:\n" ++ show message
-                case JSON.eitherDecode
-                    ( case message of
-                        WS.Text bs _ -> WS.fromLazyByteString bs
-                        WS.Binary bs -> WS.fromLazyByteString bs
-                    ) of
-                    Right msg -> do
-                        let from = creator msg
-                        case payload msg of
-                            InitiatedConnection connection -> do
-                                -- if the message is a InitiatedConnection, get the uuid list from it,
-                                -- and send back all the missing messages
-                                -- get the name of the connected client
-                                _ <- takeMVar clientMV
-                                putMVar clientMV from
-                                putStrLn $ "Connected client: " ++ show from -- right place to do auth?
-                                let remoteUuids = Payload.uuids connection
-                                putStrLn $ "remoteUuids = " ++ show remoteUuids
-                                esevs <- readMVar msgsMV
-                                putStrLn "Started syncing to browsers"
-                                -- putStrLn "event store ="
-                                -- print esevs
-                                putStrLn "remote UUIDS = "
-                                print remoteUuids
-                                let msgs = filter (\m -> messageId m `notElem` remoteUuids) (reverse esevs)
-                                mapM_ (WS.sendTextData conn . JSON.encode . (if creator msg == Just myself then id else addVisited myself)) msgs
-                                putStrLn $ "Sent all missing " ++ show (length msgs) ++ " messages to browsers:\n" ++ show msgs
-                                -- send the InitiatedConnection terminaison to signal the sync is over
-                                (WS.sendTextData conn . JSON.encode) $
-                                    Message
-                                        (Metadata{uuid = uuid $ metadata msg, Metadata.when = when $ metadata msg, Metadata.from = [myself], Metadata.flow = Processed})
-                                        (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Set.empty, role = role connection}))
-                            _ -> do
-                                case flow (metadata msg) of
-                                    Requested -> case from of
-                                        Just Front -> do
-                                            -- write to the chan, write on file, add to the msg list
-                                            writeChan browserChan msg
-                                            appendMessage msgPath msg
-                                            msgs <- takeMVar msgsMV
-                                            putMVar msgsMV (msg : msgs)
-                                        _ -> return ()
-                                    _ -> return ()
-                    Left err -> putStrLn $ "Error decoding incoming message:\n" ++ err
-
-clientApp :: FilePath -> Chan Message -> MessagesMV -> StateMV -> WS.ClientApp ()
-clientApp msgPath storeChan msgsMV stateMV conn = do
+-- | Stay connected to the store: send it what the browsers bring, and take in what it sends.
+clientApp :: Hub -> WS.ClientApp ()
+clientApp hub conn = do
     putStrLn "Connected!"
-    -- Just reconnected, first send an InitiatedConnection to the store
     newUuid <- UUID.nextRandom
     currentTime <- getPOSIXTime
-    state <- readMVar stateMV
-    -- send an initiatedConnection
-    let initiatedConnection =
-            Message
-                (Metadata{uuid = newUuid, Metadata.when = currentTime, from = [myself], flow = Requested})
-                (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Interface}))
-    _ <- WS.sendTextData conn $ JSON.encode initiatedConnection
-    putStrLn "Just reconnected, send the pending messages to the Store"
-    print $ pending state
-    mapM_ (WS.sendTextData conn . JSON.encode . addVisited myself) (pending state)
-    -- fork a thread to send back data from the channel to the central store
-    -- CLIENT WORKER THREAD
-    _ <- forkIO $ do
-        Monad.forever $ do
-            msg <- readChan storeChan -- here we get all messages from all browsers
-            putStrLn $ "CLIENT WORKER THREAD got this msg from the chan:\n" ++ show msg
-            case flow (metadata msg) of
-                Requested -> case creator msg of
-                    Just Front -> do
-                        case lastVisited msg of
-                            Just Front -> do
-                                putStrLn "Forwarding to the store"
-                                WS.sendTextData conn $ JSON.encode $ addVisited myself msg
-                            _ -> return ()
-                    _ -> return ()
-                _ -> return ()
+    state <- readMVar (stateMV hub)
+    send conn $
+        Message
+            (Metadata{uuid = newUuid, Metadata.when = currentTime, from = [myself], flow = Requested})
+            (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Interface}))
+    -- a request without its answer may never have reached the store: send them
+    -- again, in the order they were made
+    mapM_ (send conn . addVisited myself) (oldestFirst (pending state))
+    let forward = Monad.forever $ do
+            (origin, msg) <- readChan (toStore hub)
+            Monad.unless (origin == FromStore) $ send conn (addVisited myself msg)
+        takeIn msg = case announced (payload msg) of
+            Just _ -> putStrLn "Finished syncing from Store"
+            Nothing -> accept hub FromStore msg
+    bracket (forkIO forward) killThread . const . Monad.forever $
+        WS.receiveData conn >>= either undecodable takeIn . JSON.eitherDecode
 
-    -- CLIENT MAIN THREAD
-    -- loop on the handling of messages incoming from Store
-    Monad.forever $ do
-        putStrLn "Waiting for messages coming from the store"
-        message <- WS.receiveDataMessage conn
-        putStrLn $ "CLIENT MAIN THREAD received msg through websocket from the Store:\n" ++ show message
-        case JSON.eitherDecode
-            ( case message of
-                WS.Text bs _ -> WS.fromLazyByteString bs
-                WS.Binary bs -> WS.fromLazyByteString bs
-            ) of
-            Right msg -> do
-                st <- readMVar stateMV
-                case flow (metadata msg) of
-                    Requested -> case creator msg of
-                        Just Front -> Monad.unless (messageId msg `elem` Main.uuids st) $ do
-                            -- add the msg in the msg list and write it
-                            appendMessage msgPath msg
-                            msgs <- takeMVar msgsMV
-                            putMVar msgsMV (msg : msgs)
-                            -- Add it or remove to the pending list (if relevant) and keep the uuid
-                            st' <- takeMVar stateMV
-                            putMVar stateMV $! update st' msg
-                            putStrLn "updated state"
-                            -- send msg to the worker thread and to other connected clients
-                            Monad.unless (syncing st) $ do
-                                putStrLn "Writing to the chan"
-                                writeChan storeChan msg
-                        _ -> return ()
-                    Processed -> do
-                        -- putStrLn $ "STATE = " ++ show st
-                        case payload msg of
-                            InitiatedConnection _ -> do
-                                st'' <- takeMVar stateMV
-                                putMVar stateMV $! st''{syncing = False}
-                                putStrLn "Finished syncing from Store"
-                            _ -> Monad.unless (messageId msg `elem` Main.uuids st) $ do
-                                case creator msg of
-                                    Just Dumb -> do
-                                        -- add the msg in the msg list and write it
-                                        appendMessage msgPath msg
-                                        msgs <- takeMVar msgsMV
-                                        putMVar msgsMV (msg : msgs)
-                                        -- Add it or remove to the pending list (if relevant) and keep the uuid
-                                        st'' <- takeMVar stateMV
-                                        putMVar stateMV $! update st'' msg
-                                        Monad.unless (syncing st'') $ do
-                                            putStrLn "Writing to the chan"
-                                            writeChan storeChan msg
-                                        putStrLn "updated state"
-                                    Just Ident -> do
-                                        -- add the msg in the msg list and write it
-                                        appendMessage msgPath msg
-                                        msgs <- takeMVar msgsMV
-                                        putMVar msgsMV (msg : msgs)
-                                        -- Add it or remove to the pending list (if relevant) and keep the uuid
-                                        st'' <- takeMVar stateMV
-                                        putMVar stateMV $! update st'' msg
-                                        Monad.unless (syncing st'') $ do
-                                            putStrLn "Writing to the chan"
-                                            writeChan storeChan msg
-                                        putStrLn "updated state"
-                                    _ -> return ()
-                    _ -> return ()
-            Left err -> putStrLn $ "Error decoding incoming message:\n" ++ err
+undecodable :: String -> IO ()
+undecodable err = putStrLn $ "Error decoding incoming message:\n" ++ err
 
 update :: State -> Message -> State
 update state msg =
     state
         { pending = trackPending msg (pending state)
         , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
+        , journal = msg : journal state
         }
 
 httpApp :: Options -> Wai.Application
@@ -287,46 +178,41 @@ httpApp (Options d _ _ _ _ _) request respond = do
 maxWait :: Int
 maxWait = 10
 
-reconnectClient :: Int -> POSIXTime -> Host -> Port -> FilePath -> Chan Message -> MessagesMV -> StateMV -> IO ()
-reconnectClient waitTime previousTime host port msgPath storeChan msgsMV stateMV = do
+reconnectClient :: Int -> POSIXTime -> Host -> Port -> Hub -> IO ()
+reconnectClient waitTime previousTime host port hub = do
     putStrLn $ "Waiting " ++ show waitTime ++ " seconds"
     threadDelay $ waitTime * 1000000
     putStrLn $ "Connecting to Store at ws://" ++ host ++ ":" ++ show port ++ "..."
     catches
-        (WS.runClient host port "/" (clientApp msgPath storeChan msgsMV stateMV))
+        (WS.runClient host port "/" (clientApp hub))
         [ Handler
             ( \(e :: ConnectionException) -> do
                 print e
-                reconnectClient 1 previousTime host port msgPath storeChan msgsMV stateMV
+                reconnectClient 1 previousTime host port hub
             )
         , Handler
             ( \(SomeException e) -> do
                 print e
                 disconnectTime <- getPOSIXTime
                 let newWaitTime = if fromEnum (disconnectTime - previousTime) >= (1000000000000 * (maxWait + 1)) then 1 else min maxWait $ waitTime + 1
-                reconnectClient newWaitTime disconnectTime host port msgPath storeChan msgsMV stateMV
+                reconnectClient newWaitTime disconnectTime host port hub
             )
         ]
 
 serve :: Options -> IO ()
 serve (Options d host port msgPath storeHost storePort) = do
-    chan <- newChan -- main channel, that will be duplicated once for the browsers, and one for the store
-    -- Reconstruct the state
     putStrLn "Reconstructing the State..."
     msgs <- loadJournal msgPath
-    msgsMV <- newMVar (reverse msgs) -- newest first, like every message added later
-    stateMV <- newMVar emptyState -- shared application state
-    state <- takeMVar stateMV
-    let newState = foldl update state msgs -- TODO foldr or strict foldl ?
-    putMVar stateMV newState
-    putStrLn $ "Computed State:" ++ show newState
+    let state = foldl update emptyState msgs -- TODO foldr or strict foldl ?
+    putStrLn $ "Computed State:" ++ show state
+    busChan <- newChan
+    hub <- Hub msgPath <$> newMVar state <*> pure busChan <*> dupChan busChan
     -- keep connection to the Store
     firstTime <- getPOSIXTime
-    storeChan <- dupChan chan -- output channel to the central message store
-    _ <- forkIO $ reconnectClient 1 firstTime storeHost storePort msgPath storeChan msgsMV stateMV
+    _ <- forkIO $ reconnectClient 1 firstTime storeHost storePort hub
     putStrLn $! "Bazalt Studio, serving on http://" ++ show host ++ ":" ++ show port ++ "/"
     -- listen for client browsers
-    Warp.run port $ websocketsOr WS.defaultConnectionOptions (serverApp msgsMV msgPath chan) $ httpApp (Options d host port msgPath storeHost storePort)
+    Warp.run port $ websocketsOr WS.defaultConnectionOptions (serverApp hub) $ httpApp (Options d host port msgPath storeHost storePort)
 
 main :: IO ()
 main =

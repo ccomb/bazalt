@@ -15,6 +15,7 @@ import Data.List qualified as List
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe)
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8)
 import Data.Text.IO qualified as IO (appendFile)
@@ -28,7 +29,7 @@ import Json (taggedOptions)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata, flow, from, uuid, when)
-import Payload (Payload (..))
+import Payload (Connection (..), Payload (..))
 import Service (Service)
 import System.Directory (doesFileExist)
 import System.Exit (exitFailure)
@@ -74,9 +75,6 @@ addVisited origin (Message m p) = Message m{from = from m ++ [origin]} p
 dropLastVisited :: Message -> Message
 dropLastVisited (Message m p) = Message m{from = reverse $ drop 1 $ reverse $ from m} p
 
-lastVisited :: Message -> Maybe Service
-lastVisited = listToMaybe . reverse . from . metadata
-
 -- | The requests still waiting for their answer, by the uuid they share with it.
 type Pending = Map UUID Message
 
@@ -95,6 +93,13 @@ trackPending msg = case getFlow msg of
     Error _ -> Map.delete request
   where
     request = uuid (metadata msg)
+
+{- | The answer that ends a sync: the handshake, marked 'Processed' by the
+service that answered it, without the list of messages the client holds.
+-}
+endOfSync :: Service -> Message -> Connection -> Message
+endOfSync by (Message m _) connection =
+    Message m{from = [by], flow = Processed} (InitiatedConnection connection{uuids = Set.empty})
 
 appendMessage :: FilePath -> Message -> IO ()
 appendMessage f msg = do
