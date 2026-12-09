@@ -463,7 +463,8 @@ dispatch model payload =
 
 dispatchMany : Model -> List Payload -> Effect Msg msg
 dispatchMany model payloads =
-    -- dispatch several messages
+    -- dispatch several messages, each dated one millisecond after the one before:
+    -- replayed oldest first after an outage, they then reach the store in the order of the action
     Effect.fromSharedCmd <|
         Task.perform StoreMessagesToSend <|
             Task.map
@@ -475,7 +476,7 @@ dispatchMany model payloads =
                     uuidMerger <|
                         List.reverse <|
                             List.foldl (uuidAggregator newSeed) [] <|
-                                List.map (Message { uuid = newUuid, when = time, from = [ Front ], flow = Requested, author = Nothing }) payloads
+                                List.indexedMap (\rank -> Message { uuid = newUuid, when = millisToPosix (posixToMillis time + rank), from = [ Front ], flow = Requested, author = Nothing }) payloads
                 )
                 Time.now
 
