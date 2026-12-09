@@ -4,7 +4,7 @@ Date: 2026-12-09. Status: accepted. Applies [ADR 0013](0013-composable-contracts
 
 ## Context
 
-"30 % on order, 70 % 45 days after shipment." "30 days, then the 10th of
+"30 % on order, 70 % 45 days after shipment." "30 days, then the 15th of
 the month." "5.5 % of tax on each delivery." In each case something
 happens (an order is placed, a container is loaded) and a promise follows
 from it, whose amount and date come from a rule agreed beforehand.

@@ -4,8 +4,8 @@ Date: 2026-12-09. Status: accepted. Amends [ADR 0016](0016-invoice-as-identified
 
 ## Context
 
-An importer in France sells 9,450 € of purée at 5.5 %: the customer owes
-him 9,969.75 €, and he owes 519.75 € to the State. He receives a storage
+An importer in France sells 10,350 € of purée at 5.5 %: the customer owes
+him 10,919.25 €, and he owes 569.25 € to the State. He receives a storage
 invoice of 342 € at 20 %: he owes 410.40 € to the warehouse keeper, and
 the State owes him 68.40 €. He buys 3,300 € of purée in Italy: no tax on
 the invoice, but he owes 181.50 € to the State and the State owes him the
