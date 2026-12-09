@@ -17,14 +17,16 @@ RUN apt-get update \
     && npm install -g elm@latest-${ELM_VERSION} uglify-js \
     && cabal update
 
-COPY cabal.project /srv/
+COPY cabal.project versions.env gen-cabal-config.sh /srv/
 COPY message /srv/message
 COPY store /srv/store
 COPY ident /srv/ident
 COPY dumb /srv/dumb
 COPY studio /srv/studio
 
-RUN cabal build all -O --ghc-options="-Wall"
+# The image ships: its binaries are built at the highest level.
+RUN BAZALT_OPT_LEVEL=2 ./gen-cabal-config.sh
+RUN cabal build all
 RUN cabal install studio store ident dumb --installdir=build --install-method=copy
 
 RUN cd studio/front && ./build.sh -o
