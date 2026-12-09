@@ -15,7 +15,7 @@ if which cabal-cache >/dev/null 2>&1 && [ -f ./dist-newstyle/cache/plan.json ]; 
 fi
 
 cabal build all
-cabal install studio store ident dumb --installdir=build --overwrite-policy=always --install-method=copy
+cabal install studio store ident dumb gateway --installdir=build --overwrite-policy=always --install-method=copy
 
 if which cabal-cache >/dev/null 2>&1; then
     cabal-cache sync-to-archive --threads 4 --archive-uri s3://cabal-store.prelab.fr --host-name-override=s3.fr-par.scw.cloud --host-port-override=443 --host-ssl-override=True --region fr-par
