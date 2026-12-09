@@ -19,6 +19,7 @@ The ontology, in `message/`, guarantees that neither a user nor an AI agent can 
 ## Architecture
 
 - `message/` — shared Haskell library: the REA ontology (Resource, Event, Agent, Commitment, Contract, Process, Group, and their type hierarchies), its JSON codecs, and the message envelope.
+- `rea/` — pure Haskell library: rebuilds the REA state from the journal and answers questions about it (who is in a scope, what a formula is worth, how an item is named), as the studio does in the browser.
 - `store/` — central event store and orchestrator (WebSocket server on port 8081).
 - `studio/` — the configuration tool, enough to try a solution: `back/` (Haskell, serves the SPA and relays browser ↔ store on port 8080) and `front/` (Elm SPA doing event sourcing in the browser via IndexedDB).
 - `ident/` — identifier capability (invoice, contract or quote numbers). `dumb/` — default capability, answering every message no other one handles.
