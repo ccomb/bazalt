@@ -66,7 +66,7 @@ exeval s c allVals expr =
                         |> Maybe.withDefault (Err "No result")
 
         Unary unary ->
-            Result.map (U.eval unary.uop) (exeval s c allVals unary.expr)
+            exeval s c allVals unary.expr |> Result.andThen (U.eval unary.uop)
 
         Binary binary ->
             -- the error is displayed only for the 1st eval even if both fail

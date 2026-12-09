@@ -8,10 +8,12 @@ import Data.Map.Strict qualified as Map
 import Data.Time.Calendar (fromGregorian)
 import Data.UUID (UUID)
 import EventType.EventType (EventType (..))
+import Expression (Expression (Unary))
+import Expression.Unary (Operator (Round))
 import Group.Link qualified as GroupLink
-import Importer (fulfils)
+import Importer (fulfils, instant, nth, of_)
 import Members
-import Payload (Payload (Grouped, Ungrouped))
+import Payload (Payload (AddedCommitment, Grouped, Ungrouped))
 import Rea.Balance (Balance (..), Stocked (..), balances)
 import Rea.Due (Way (..))
 import Rea.Eval (EvalError (NoResult))
@@ -58,6 +60,11 @@ spec = do
             fees (writtenFirst rateOf2027 [feeOf2027]) `shouldBe` [Right 240, Right 180, Right 120, Right 300]
         it "lets the rate of 2026 be corrected: the fees of 2026 follow, the one of 2027 does not" $
             fees (membersWith [rateOf2027, feeOf2027, figure fullTime "Rate" "0.45"]) `shouldBe` [Right 270, Right (405 / 2), Right 120, Right 300]
+        it "rounds to the euro a fee whose formula says so: 202.50 € is 203 €" $ do
+            -- the case rounds no fee: the rule is chosen here
+            let roundedFee = nth 970
+                toTheEuro = Members.promise roundedFee feeOwed (blaise, jardiniers) (Unary (Round 1) fee) (of_ euro) (instant 3 31)
+            feeIn (membersWith [figure fullTime "Rate" "0.45", AddedCommitment toTheEuro]) roundedFee `shouldBe` Right 203
         it "leaves without a quantity a fee agreed before any rate of the member's employment type holds, and reports it" $ do
             let s = membersWith doraJoins
             feeIn s doraEarlyFee `shouldBe` Left (NoQuantity doraEarlyFee NoResult)
