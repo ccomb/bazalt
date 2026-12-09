@@ -1,0 +1,206 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | The case of the fruit importer (@docs/cases/fruit-importer.md@), entered
+through the operations as a client would, from an empty journal: the views
+then give the figures of the case.
+-}
+module ImporterSpec (spec) where
+
+import Control.Monad (void)
+import Data.Aeson (Value (..), object, toJSON, (.=))
+import Data.Foldable (for_, toList)
+import Data.Scientific (Scientific)
+import Data.Text (Text)
+import Data.Traversable (for)
+import Data.UUID (UUID)
+import Desk
+import Test.Hspec
+
+-- | What the story leaves to ask the views about.
+data Told = Told
+    { soleil :: UUID
+    , quai :: UUID
+    , france :: UUID
+    , euro :: UUID
+    , pallet :: UUID
+    , givreVolume :: UUID
+    , d1 :: UUID
+    , d2 :: UUID
+    , terms :: UUID
+    , ordered :: UUID
+    }
+
+-- | The case, entered in the order it is told.
+story :: Desk -> IO Told
+story d = do
+    -- who
+    company <- new d "add_type" ["kind" =: "agent_type", "name" =: "Company"]
+    stateType <- new d "add_type" ["kind" =: "agent_type", "name" =: "State"]
+    [soleil, ratna, verger, givre, ocean, quai] <-
+        for ["Soleil Import", "Ratna Orchards", "Verger du Piémont", "Givre et Fils", "Océan Transit", "Entrepôts du Quai"] $ \name ->
+            new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= company]
+    france <- new d "add_item" ["kind" =: "agent", "name" =: "French State", "type" .= stateType]
+    -- what is counted
+    [euro, dollar, alphonso, kesar, apricot, pallet, seaFreight, storage, insurance, kilo] <-
+        for ["Euro", "US dollar", "Alphonso mango purée", "Kesar mango purée", "Apricot purée", "Pallet", "Sea freight", "Storage", "Insurance", "Kilo"] $ \name ->
+            new d "add_type" ["kind" =: "resource_type", "name" =: name]
+    lotA <- new d "add_resource" ["name" =: "A-01", "type" .= alphonso, "quantity" .= n 18000]
+    lotK <- new d "add_resource" ["name" =: "K-01", "type" .= kesar, "quantity" .= n 2000]
+    for_ [(dollar, euro, 0.92, "2026-03-02"), (dollar, euro, 0.90, "2026-03-20"), (dollar, euro, 0.91, "2026-05-04"), (pallet, alphonso, 900, "2026-01-01"), (pallet, kesar, 900, "2026-01-01"), (alphonso, kilo, 1, "2026-01-01"), (kesar, kilo, 1, "2026-01-01")] $ \(from, to, factor, since) ->
+        write d "define_equivalence" ["from" .= from, "to" .= to, "factor" .= n factor, "since" =: since]
+    -- what can happen and be promised
+    rights <- new d "add_event_type" ["name" =: "Hand-over of rights", "hands_over" =: "rights"]
+    goods <- new d "add_event_type" ["name" =: "Hand-over of goods", "hands_over" =: "control"]
+    [boughtAbroad, foodSold, service, boughtInUnion, freightCarried, payment] <-
+        for ["Goods bought abroad", "Food sold in France", "Service in France", "Goods bought in the Union", "Freight carried", "Payment"] $ \name ->
+            new d "add_event_type" ["name" =: name, "parent" .= rights, "hands_over" =: "rights"]
+    [goodsOrder, moneyOwed, volume, call, serviceOrder, taxOwed] <-
+        for ["Order of goods", "Money owed", "Volume", "Call", "Order of a service", "Tax owed"] $ \name ->
+            new d "add_commitment_type" ["name" =: name]
+    -- the terms
+    let cents = ["round_to" .= n 0.01]
+    purchaseTerms <- new d "add_contract_type" ["name" =: "30 % on order, 70 % 45 days after shipment", "reach" =: "own_contracts"]
+    void $ write d "add_payment_term" (["contract_type" .= purchaseTerms, "on" .= fires "committed" goodsOrder, "ratio" .= n 0.3, "base" =: "before_additions", "due" .= ([] :: [Value])] <> cents)
+    void $ write d "add_payment_term" (["contract_type" .= purchaseTerms, "on" .= fires "fulfilled" boughtAbroad, "ratio" .= n 0.7, "base" =: "before_additions", "due" .= [addDays 45]] <> cents)
+    saleTerms <- new d "add_contract_type" ["name" =: "30 days after delivery, then the 15th", "reach" =: "own_contracts"]
+    void $ write d "add_payment_term" (["contract_type" .= saleTerms, "on" .= fires "fulfilled" foodSold, "ratio" .= n 1, "base" =: "with_additions", "due" .= [addDays 30, nextDayOfMonth 15]] <> cents)
+    plainTerms <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
+    taxLaw <- new d "add_contract_type" ["name" =: "French tax law", "reach" =: "every_exchange"]
+    let tax kind rate provider receiver =
+            void $ write d "add_created_commitment" (["contract_type" .= taxLaw, "on" .= fires "fulfilled" kind, "type" .= taxOwed, "provider" .= provider, "receiver" .= receiver, "ratio" .= n rate, "base" =: "before_additions", "due" .= [endOfMonth, addDays 20]] <> cents)
+    for_ [(foodSold, 0.055), (service, 0.2)] $ \(kind, rate) -> do
+        void $ write d "add_price_addition" (["contract_type" .= taxLaw, "on" .= fires "fulfilled" kind, "ratio" .= n rate] <> cents)
+        tax kind rate (the "provider") (named france)
+        tax kind rate (named france) (the "receiver")
+    tax boughtInUnion 0.055 (the "receiver") (named france)
+    tax boughtInUnion 0.055 (named france) (the "receiver")
+    -- the contracts and the deals
+    purchaseContract <- new d "add_item" ["kind" =: "contract", "name" =: "Purchase from Ratna Orchards", "type" .= purchaseTerms]
+    saleContract <- new d "add_item" ["kind" =: "contract", "name" =: "Season of Givre et Fils", "type" .= saleTerms]
+    [freightContract, storageContract, apricotContract] <-
+        for ["Freight of the container", "Storage of May", "Purchase from Verger du Piémont"] $ \name ->
+            new d "add_item" ["kind" =: "contract", "name" =: name, "type" .= plainTerms]
+    deal <- new d "add_type" ["kind" =: "process_type", "name" =: "Deal"]
+    d1 <- new d "add_item" ["kind" =: "process", "name" =: "D1", "type" .= deal]
+    d2 <- new d "add_item" ["kind" =: "process", "name" =: "D2", "type" .= deal]
+    let exchange :: UUID -> Text -> Value -> Value -> IO (UUID, UUID)
+        exchange contract agreed given back =
+            news d "agree_exchange" ["contract" .= contract, "agreed" =: agreed, "given" .= given, "in_return" .= back] >>= \case
+                [one, other] -> pure (one, other)
+                _ -> fail "an exchange is two commitments"
+        event :: UUID -> (UUID, UUID) -> UUID -> Scientific -> Text -> [(UUID, Scientific)] -> Maybe UUID -> IO UUID
+        event kind parties resource quantity on fulfils process =
+            new d "record_event" $
+                ["type" .= kind, "provider" .= fst parties, "receiver" .= snd parties, "resource" .= resource, "quantity" .= n quantity, "on" =: on]
+                    <> ["fulfils" .= [object ["commitment" .= c, "quantity" .= n q] | (c, q) <- fulfils]]
+                    <> ["process" .= p | p <- toList process]
+        move :: (UUID, UUID) -> UUID -> Scientific -> Text -> IO ()
+        move parties resource quantity on = void (event goods parties resource quantity on [] Nothing)
+    -- the purchase
+    (orderA, owedA) <- exchange purchaseContract "2026-03-02" (promise goodsOrder (ratna, soleil) alphonso 18000 "2026-03-20") (promise moneyOwed (soleil, ratna) dollar 21600 "2026-05-04")
+    (orderK, owedK) <- exchange purchaseContract "2026-03-02" (promise goodsOrder (ratna, soleil) kesar 2000 "2026-03-20") (promise moneyOwed (soleil, ratna) dollar 3000 "2026-05-04")
+    void $ event payment (soleil, ratna) dollar 7380 "2026-03-03" [(owedA, 6480), (owedK, 900)] Nothing
+    void $ event boughtAbroad (ratna, soleil) lotA 18000 "2026-03-20" [(orderA, 18000)] (Just d1)
+    void $ event boughtAbroad (ratna, soleil) lotK 2000 "2026-03-20" [(orderK, 2000)] (Just d2)
+    move (ratna, ocean) lotA 18000 "2026-03-20"
+    move (ratna, ocean) lotK 2000 "2026-03-20"
+    void $ event payment (soleil, ratna) dollar 17220 "2026-05-04" [(owedA, 15120), (owedK, 2100)] Nothing
+    -- the freight
+    (freightOrder, freightOwed) <- exchange freightContract "2026-03-20" (promise serviceOrder (ocean, soleil) seaFreight 1 "2026-03-25") (promise moneyOwed (soleil, ocean) euro 2000 "2026-04-24")
+    freightDone <- event freightCarried (ocean, soleil) seaFreight 1 "2026-03-25" [(freightOrder, 1)] Nothing
+    void $ write d "allocate_cost" ["event" .= freightDone, "held_by" .= ocean, "counted_in" .= kilo, "round_up" .= False, "on" =: "2026-03-25"]
+    void $ event payment (soleil, ocean) euro 2000 "2026-04-24" [(freightOwed, 2000)] Nothing
+    move (ocean, quai) lotA 18000 "2026-04-30"
+    move (ocean, quai) lotK 2000 "2026-04-30"
+    -- the sale
+    (givreVolume, givreOwes) <- exchange saleContract "2026-04-15" (promise volume (soleil, givre) alphonso 9000 "2026-09-30") (promise moneyOwed (givre, soleil) euro 20700 "2026-09-30")
+    for_ [(4500, "2026-04-28", "2026-05-06"), (2700, "2026-05-12", "2026-05-20")] $ \(quantity, agreed, due) -> do
+        called <- new d "add_call" ["within" .= givreVolume, "type" .= call, "quantity" .= n quantity, "agreed" =: agreed, "due" =: due]
+        void $ event foodSold (soleil, givre) lotA quantity due [(called, quantity)] (Just d1)
+        move (quai, givre) lotA quantity due
+    void $ event payment (givre, soleil) euro 10919.25 "2026-06-12" [(givreOwes, 10919.25)] Nothing
+    -- the storage invoice
+    let monday day = ["on" =: day]
+    for_ [(storage, 23, 92, monday "2026-05-04"), (storage, 18, 72, monday "2026-05-11"), (storage, 18, 72, monday "2026-05-18"), (storage, 15, 60, monday "2026-05-25"), (insurance, 23, 46, ["on" =: "2026-05-01", "peak_until" =: "2026-05-31"])] $ \(kind, pallets, amount, counted) -> do
+        (ordered, _) <- exchange storageContract "2026-06-01" (promise serviceOrder (quai, soleil) kind pallets "2026-06-01") (promise moneyOwed (soleil, quai) euro amount "2026-07-01")
+        done <- event service (quai, soleil) kind pallets "2026-06-01" [(ordered, pallets)] Nothing
+        void $ write d "allocate_cost" (["event" .= done, "held_by" .= quai, "counted_in" .= pallet, "round_up" .= True] <> counted)
+    -- the purchase in another country of the Union
+    (apricotOrder, _) <- exchange apricotContract "2026-06-03" (promise goodsOrder (verger, soleil) apricot 3000 "2026-06-03") (promise moneyOwed (soleil, verger) euro 3300 "2026-07-03")
+    void $ event boughtInUnion (verger, soleil) apricot 3000 "2026-06-03" [(apricotOrder, 3000)] Nothing
+    pure Told{soleil, quai, france, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder}
+
+-- | A line of a schedule as the case writes it: the day, the currency, the way and the amount.
+cash :: Value -> [(Value, Value, Value, Value)]
+cash answer =
+    [ (at ["due"] line, currency, at ["way"] line, at ["amount"] line)
+    | line <- rowsAt ["lines"] answer
+    , let currency = at ["resource_type", "name"] line
+    , currency `elem` ["Euro", "US dollar"]
+    ]
+
+spec :: Spec
+spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit importer, entered through the operations" $ do
+    it "names what it added" $ \(d, _) -> do
+        listed <- ask d "list_items" ["kind" =: "agent"]
+        map (at ["name"]) (rowsAt ["items"] listed) `shouldContain` ["Soleil Import"]
+
+    it "gives what falls due per day and per currency" $ \(d, told) -> do
+        answer <- ask d "agent_schedule" ["agent" .= told.soleil]
+        at ["problems"] answer `shouldBe` toJSON ([] :: [Text])
+        cash answer
+            `shouldBe` [ ("2026-03-02", "US dollar", "provides", n 7380)
+                       , ("2026-04-24", "Euro", "provides", n 2000)
+                       , ("2026-05-04", "US dollar", "provides", n 17220)
+                       , ("2026-06-15", "Euro", "receives", n 10919.25)
+                       , ("2026-06-20", "Euro", "provides", n 910.80)
+                       , ("2026-07-01", "Euro", "provides", n 410.40)
+                       , ("2026-07-03", "Euro", "provides", n 3300)
+                       , ("2026-07-15", "Euro", "receives", n 6551.55)
+                       , ("2026-07-20", "Euro", "provides", n 181.50)
+                       , ("2026-07-20", "Euro", "receives", n 249.90)
+                       , ("2026-09-30", "Euro", "receives", n 4140)
+                       ]
+
+    it "leaves on 16 June every line from 20 June on still to come" $ \(d, told) -> do
+        answer <- ask d "agent_schedule" ["agent" .= told.soleil, "as_of" =: "2026-06-16"]
+        take 1 [at ["due"] line | line <- rowsAt ["lines"] answer, at ["left"] line /= n 0, at ["resource_type", "name"] line == "Euro"] `shouldBe` ["2026-06-20"]
+
+    it "follows the volume of the customer: four fifths called, 1,800 kg left to call" $ \(d, told) -> do
+        answer <- ask d "follow_up" ["commitment" .= told.givreVolume]
+        (at ["promised"] answer, at ["called"] answer, at ["fulfilled"] answer, at ["left_to_call"] answer, at ["called_share"] answer) `shouldBe` (n 9000, n 7200, n 7200, n 1800, n 0.8)
+
+    it "tells what the importer owns on 31 May, and that it holds none of it" $ \(d, told) -> do
+        answer <- ask d "stock" ["agent" .= told.soleil, "as_of" =: "2026-05-31"]
+        [(at ["resource", "name"] row, at ["owns"] row, at ["holds"] row) | row <- rowsAt ["rows"] answer, at ["resource"] row /= Null]
+            `shouldMatchList` [("A-01", n 10800, n 0), ("K-01", n 2000, n 0)]
+
+    it "counts in pallets what the warehouse keeper holds, a started pallet being a pallet" $ \(d, told) -> do
+        answer <- ask d "stock" ["agent" .= told.quai, "as_of" =: "2026-05-31", "counted_in" .= told.pallet, "round_up" .= True]
+        [(at ["resource", "name"] row, at ["holds"] row) | row <- rowsAt ["rows"] answer, at ["resource"] row /= Null]
+            `shouldMatchList` [("A-01", n 12), ("K-01", n 3)]
+
+    it "gives the position towards the State, month by month" $ \(d, told) -> do
+        answer <- ask d "position" ["agent" .= told.soleil, "towards" .= told.france]
+        [(at ["month"] row, at ["owes"] row, at ["is_owed"] row, at ["balance"] row) | row <- rowsAt ["rows"] answer]
+            `shouldBe` [("2026-05", n 910.80, n 0, n (-910.80)), ("2026-06", n 181.50, n 249.90, n 68.40)]
+
+    it "sums up the first deal: its cost, what was sold and the margin" $ \(d, told) -> do
+        answer <- ask d "process_summary" ["process" .= told.d1, "agent" .= told.soleil, "valued_in" .= told.euro]
+        (at ["cost"] answer, at ["revenue"] answer) `shouldBe` (n 21528, n 16560)
+        map (\field -> at ["margin", field] answer) ["bought", "unit_cost", "sold_quantity", "cost_of_sold", "margin"] `shouldBe` [n 18000, n 1.196, n 7200, n 8611.20, n 7948.80]
+
+    it "sums up the second deal, of which nothing is sold yet" $ \(d, told) -> do
+        answer <- ask d "process_summary" ["process" .= told.d2, "agent" .= told.soleil, "valued_in" .= told.euro]
+        (at ["cost"] answer, at ["margin"] answer, at ["no_margin"] answer /= Null) `shouldBe` (n 2954, Null, True)
+
+    it "refuses a step to a day that is in no month" $ \(d, told) ->
+        refused d "add_payment_term" ["contract_type" .= told.terms, "on" .= fires "committed" told.ordered, "ratio" .= n 1, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= [nextDayOfMonth 40]]
+            `shouldReturn` Just "invalid input"
+
+    it "refuses a number too large to be a quantity, and an event of something that does not exist" $ \(d, told) -> do
+        huge <- refused d "add_resource" ["name" =: "Too much", "type" .= told.euro, "quantity" .= n 1e999]
+        nowhere <- refused d "record_event" ["type" .= told.euro, "provider" .= told.soleil, "receiver" .= told.quai, "resource" .= told.soleil, "quantity" .= n 1, "on" =: "2026-06-01"]
+        (huge, nowhere) `shouldBe` (Just "invalid input", Just "not found")

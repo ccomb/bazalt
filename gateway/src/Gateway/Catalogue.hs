@@ -8,7 +8,6 @@ value; listing it in 'catalogue' is all it takes to serve it.
 -}
 module Gateway.Catalogue (
     catalogue,
-    Kind (..),
 ) where
 
 import Configuration.Zone (Zone (SmallcardZone))
@@ -20,52 +19,17 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.UUID (UUID)
 import GHC.Generics (Generic)
+import Gateway.Catalogue.Common (Kind, kindType)
+import Gateway.Catalogue.Configure (configuring)
+import Gateway.Catalogue.Record (recording)
+import Gateway.Catalogue.View (viewing)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, command, query, registry)
-import Hierarchy.Type qualified as HType
 import Rea.Name (display)
 import Rea.State (Entry (..), State (..))
-import Type (Type (..))
-import Typed.Type qualified as TType
 
 -- | Every operation of Bazalt.
 catalogue :: Either RegistryError (Registry State)
-catalogue = registry [listItems, writeFacts]
-
--- | The kinds of items the state holds: the seven REA entities and their types.
-data Kind
-    = Resource
-    | Event
-    | Agent
-    | Commitment
-    | Contract
-    | Process
-    | Group
-    | ResourceType
-    | EventType
-    | AgentType
-    | CommitmentType
-    | ContractType
-    | ProcessType
-    | GroupType
-    deriving stock (Generic, Eq, Show)
-    deriving (FromJSON, ToJSON, ToSchema) via Closed Kind
-
-kindType :: Kind -> Type
-kindType kind = case kind of
-    Resource -> TType TType.Resource
-    Event -> TType TType.Event
-    Agent -> TType TType.Agent
-    Commitment -> TType TType.Commitment
-    Contract -> TType TType.Contract
-    Process -> TType TType.Process
-    Group -> TType TType.Group
-    ResourceType -> HType HType.ResourceType
-    EventType -> HType HType.EventType
-    AgentType -> HType HType.AgentType
-    CommitmentType -> HType HType.CommitmentType
-    ContractType -> HType HType.ContractType
-    ProcessType -> HType HType.ProcessType
-    GroupType -> HType HType.GroupType
+catalogue = registry ([listItems] <> configuring <> recording <> viewing <> [writeFacts])
 
 newtype ListItems = ListItems {kind :: Kind}
     deriving stock (Generic)

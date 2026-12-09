@@ -1,0 +1,460 @@
+{-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | The operations that read: what falls due, what is fulfilled, what each
+agent owns and holds, what two agents owe each other, and what a process cost
+and brought in. Each can be asked as of a past day, and each names what it
+could not compute instead of counting it as zero.
+-}
+module Gateway.Catalogue.View (
+    viewing,
+) where
+
+import Control.Monad (guard)
+import Data.Aeson (FromJSON, ToJSON)
+import Data.Bifunctor (first)
+import Data.Either (partitionEithers)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
+import Data.Scientific (Scientific)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Time.Calendar (Day)
+import Data.UUID (UUID)
+import GHC.Generics (Generic)
+import Gateway.Catalogue.Common (Ref, agentKind, found, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
+import Gateway.Operation (About (..), Closed (..), Operation, ToSchema, query)
+import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
+import Rea.Due qualified as Due
+import Rea.Equivalence (convert)
+import Rea.Exchange (FollowUp (..), followUp, links)
+import Rea.Position (Position (..), positions)
+import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summary)
+import Rea.Schedule (Row (..), Schedule (..), schedule)
+import Rea.Schedule qualified as Schedule (Origin (..))
+import Rea.State (State (..))
+
+viewing :: [Operation State]
+viewing = [scheduleView, agentSchedule, followUpView, stock, positionView, processSummary]
+
+asOfHelp :: Text
+asOfHelp = "\"as_of\" is a past day: the answer is then what was known at the end of that day, with today's configuration. "
+
+-- ---------------------------------------------------------------------------
+-- What falls due
+-- ---------------------------------------------------------------------------
+
+data AskSchedule = AskSchedule
+    { agent :: Maybe UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskSchedule
+
+-- | Where the due date of a row comes from.
+data Why = ByTerm | OnItsDate | CreatedByTerm
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed Why
+
+data DueRow = DueRow
+    { due :: Day
+    , provider :: Ref
+    , receiver :: Ref
+    , resourceType :: Ref
+    , amount :: Scientific
+    , settled :: Scientific
+    , left :: Scientific
+    , commitment :: UUID
+    , why :: Why
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed DueRow
+
+data DueRows = DueRows
+    { rows :: [DueRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed DueRows
+
+scheduleView :: Operation State
+scheduleView =
+    query
+        About
+            { name = "schedule"
+            , title = "List what falls due, commitment by commitment"
+            , description =
+                "List every due date, oldest first: who owes how much of what to whom on which day, how much of it is already \"settled\" by events \
+                \and how much is \"left\". A commitment split by payment terms gives one row per instalment; taxes and other commitments created by terms \
+                \have their own rows. \"commitment\" is the identifier an event must fulfil to settle the row. \"why\" says where the due date comes from: \
+                \\"by_term\" (a payment term), \"on_its_date\" (the date entered with the commitment), \"created_by_term\" (a commitment a term created). \
+                \With \"agent\", only the rows this agent provides or receives. "
+                    <> asOfHelp
+                    <> "\"problems\" lists what could not be computed."
+            }
+        ( \_ now (i :: AskSchedule) ->
+            let s = seenOn i.asOf now
+                book = schedule s
+                concerns row = maybe True (\who -> row.provider == who || row.receiver == who) i.agent
+             in Right DueRows{rows = map (dueRow s) (filter concerns book.rows), problems = told book.problems}
+        )
+
+dueRow :: State -> Row -> DueRow
+dueRow s row =
+    DueRow
+        { due = row.due
+        , provider = ref s agentKind row.provider
+        , receiver = ref s agentKind row.receiver
+        , resourceType = ref s resourceTypeKind row.resourceType
+        , amount = shown row.amount
+        , settled = shown row.settled
+        , left = shown (row.amount - row.settled)
+        , commitment = row.commitment
+        , why = case row.origin of
+            Schedule.ByTerm _ -> ByTerm
+            Schedule.OnItsDate -> OnItsDate
+            Schedule.CreatedBy _ _ -> CreatedByTerm
+        }
+
+data AskAgentSchedule = AskAgentSchedule
+    { agent :: UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskAgentSchedule
+
+data Way = Provides | Receives
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed Way
+
+data DueLine = DueLine
+    { due :: Day
+    , resourceType :: Ref
+    , way :: Way
+    , amount :: Scientific
+    , settled :: Scientific
+    , left :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed DueLine
+
+data DueLines = DueLines
+    { lines :: [DueLine]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed DueLines
+
+agentSchedule :: Operation State
+agentSchedule =
+    query
+        About
+            { name = "agent_schedule"
+            , title = "Total what falls due for one agent, per day and per resource type"
+            , description =
+                "The schedule as one agent sees it: for each day and each resource type (each currency, each good), what the agent \"provides\" (pays, delivers) \
+                \and what it \"receives\", added up, with how much is already \"settled\" and how much is \"left\". This is the treasury forecast of the agent \
+                \when read on its currencies. "
+                    <> asOfHelp
+                    <> "\"problems\" lists what could not be computed."
+            }
+        ( \_ now (i :: AskAgentSchedule) ->
+            let s = seenOn i.asOf now
+                book = schedule s
+                line l =
+                    DueLine
+                        { due = l.due
+                        , resourceType = ref s resourceTypeKind l.resourceType
+                        , way = case l.way of
+                            Due.Provides -> Provides
+                            Due.Receives -> Receives
+                        , amount = shown l.amount
+                        , settled = shown l.settled
+                        , left = shown (l.amount - l.settled)
+                        }
+             in Right DueLines{lines = map line (Due.seenBy i.agent book.rows), problems = told book.problems}
+        )
+
+-- ---------------------------------------------------------------------------
+-- What is fulfilled
+-- ---------------------------------------------------------------------------
+
+data AskFollowUp = AskFollowUp
+    { commitment :: UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskFollowUp
+
+data Followed = Followed
+    { promised :: Scientific
+    , called :: Scientific
+    , fulfilled :: Scientific
+    , leftToCall :: Scientific
+    , leftToFulfil :: Scientific
+    , calledShare :: Maybe Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed Followed
+
+followUpView :: Operation State
+followUpView =
+    query
+        About
+            { name = "follow_up"
+            , title = "Follow how far a commitment is called and fulfilled"
+            , description =
+                "For one commitment: how much was \"promised\", how much of it was \"called\" by commitments made within it (the calls on a volume), \
+                \how much is \"fulfilled\" by events (on the commitment itself or on its calls), and what is left of each. \"called_share\" is called over promised \
+                \(0.8 when 80 % of a volume has been called): compare it with the threshold at which a warning is wanted. It is absent when nothing is promised. "
+                    <> asOfHelp
+            }
+        ( \_ now (i :: AskFollowUp) -> do
+            let s = seenOn i.asOf now
+            known <- found "commitment" s.commitments i.commitment
+            follow <- first unprocessable (followUp s (links s) known)
+            pure
+                Followed
+                    { promised = shown follow.promise
+                    , called = shown follow.called
+                    , fulfilled = shown follow.fulfilled
+                    , leftToCall = shown (follow.promise - follow.called)
+                    , leftToFulfil = shown (follow.promise - follow.fulfilled)
+                    , calledShare = shown (follow.called / follow.promise) <$ guard (follow.promise /= 0)
+                    }
+        )
+
+-- ---------------------------------------------------------------------------
+-- What is owned and held
+-- ---------------------------------------------------------------------------
+
+data AskStock = AskStock
+    { agent :: Maybe UUID
+    , countedIn :: Maybe UUID
+    , roundUp :: Maybe Bool
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskStock
+
+data StockRow = StockRow
+    { agent :: Ref
+    , resource :: Maybe Ref
+    , resourceType :: Ref
+    , countedIn :: Ref
+    , owns :: Scientific
+    , holds :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed StockRow
+
+data StockRows = StockRows
+    { rows :: [StockRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed StockRows
+
+stock :: Operation State
+stock =
+    query
+        About
+            { name = "stock"
+            , title = "List what each agent owns and what it holds"
+            , description =
+                "For each agent and each thing counted: what the agent \"owns\" (the rights it received minus those it handed over) and what it \"holds\" \
+                \(the things that came into its hands minus those that left). Goods in a warehouse are owned by one agent and held by another. \
+                \A resource followed on its own, such as a lot, has its own row with \"resource\"; what is only counted has a row per resource type. \
+                \Money shows the same way: what an agent received minus what it paid. \
+                \A service received shows as owned too, since no fact says it was used up. Rows where both figures are zero are left out. \
+                \With \"agent\", only the rows of that agent. With \"counted_in\", the figures are converted into that resource type through the equivalences \
+                \of the day (kilos into pallets); \"round_up\" then counts a started unit as a whole one. A row that cannot be converted is reported in \"problems\" \
+                \and left out, never shown as zero. "
+                    <> asOfHelp
+            }
+        ( \context now (i :: AskStock) ->
+            let s = seenOn i.asOf now
+                day = fromMaybe (today context) i.asOf
+                (uncounted, held) = balances s
+                wanted ((who, _), balance) = maybe True (== who) i.agent && (balance.rights /= 0 || balance.control /= 0)
+                rounded x = if i.roundUp == Just True then fromInteger (ceiling x) else x
+                counted what x = maybe (Right x) (\unit -> rounded <$> convert s day (unitOf what) unit x) i.countedIn
+                row ((who, what), balance) = do
+                    owns <- counted what balance.rights
+                    holds <- counted what balance.control
+                    pure
+                        StockRow
+                            { agent = ref s agentKind who
+                            , resource = lotOf s what
+                            , resourceType = ref s resourceTypeKind (unitOf what)
+                            , countedIn = ref s resourceTypeKind (fromMaybe (unitOf what) i.countedIn)
+                            , owns = shown owns
+                            , holds = shown holds
+                            }
+                (unconverted, rows) = partitionEithers (map row (filter wanted (Map.toList held)))
+             in Right StockRows{rows, problems = told (uncounted <> unconverted)}
+        )
+
+-- | The resource of what is stocked, when it is one followed on its own.
+lotOf :: State -> Stocked -> Maybe Ref
+lotOf s what = case what of
+    Lot resource _ -> Just (ref s resourceKind resource)
+    Kind _ -> Nothing
+
+-- ---------------------------------------------------------------------------
+-- What two agents owe each other
+-- ---------------------------------------------------------------------------
+
+data AskPosition = AskPosition
+    { agent :: UUID
+    , towards :: UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskPosition
+
+data PositionRow = PositionRow
+    { month :: Text
+    , resourceType :: Ref
+    , owes :: Scientific
+    , isOwed :: Scientific
+    , balance :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed PositionRow
+
+data PositionRows = PositionRows
+    { rows :: [PositionRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed PositionRows
+
+positionView :: Operation State
+positionView =
+    query
+        About
+            { name = "position"
+            , title = "Total what terms make an agent owe another, month by month"
+            , description =
+                "For the commitments that terms created between \"agent\" and the agent \"towards\" (a State for its taxes): per month in which they arose \
+                \and per resource type, what the agent \"owes\", what it \"is_owed\", and the \"balance\" (is owed minus owes: negative when the agent has to pay). \
+                \For a tax this is the tax due, the tax recoverable and the position of the month. \
+                \A commitment arises on the day of what fired its term: the day of the event for a term fired when fulfilled, the day of the agreement \
+                \for one fired when committed. The day it falls due plays no part. "
+                    <> asOfHelp
+                    <> "\"problems\" lists what could not be computed."
+            }
+        ( \_ now (i :: AskPosition) ->
+            let s = seenOn i.asOf now
+                (unknown, held) = positions s i.agent i.towards
+                row ((month, resourceType), position) =
+                    PositionRow
+                        { month = T.pack (show month)
+                        , resourceType = ref s resourceTypeKind resourceType
+                        , owes = shown position.owes
+                        , isOwed = shown position.isOwed
+                        , balance = shown (position.isOwed - position.owes)
+                        }
+             in Right PositionRows{rows = map row (Map.toList held), problems = told unknown}
+        )
+
+-- ---------------------------------------------------------------------------
+-- What a process cost and brought in
+-- ---------------------------------------------------------------------------
+
+data AskProcess = AskProcess
+    { process :: UUID
+    , agent :: UUID
+    , valuedIn :: UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskProcess
+
+data PieceRow = PieceRow
+    { event :: UUID
+    , on :: Day
+    , resource :: Maybe Ref
+    , resourceType :: Ref
+    , quantity :: Scientific
+    , value :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed PieceRow
+
+data MarginRow = MarginRow
+    { resource :: Maybe Ref
+    , resourceType :: Ref
+    , bought :: Scientific
+    , unitCost :: Scientific
+    , soldQuantity :: Scientific
+    , costOfSold :: Scientific
+    , margin :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed MarginRow
+
+data ProcessSummary = ProcessSummary
+    { received :: [PieceRow]
+    , provided :: [PieceRow]
+    , cost :: Scientific
+    , revenue :: Scientific
+    , margin :: Maybe MarginRow
+    , noMargin :: Maybe Text
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed ProcessSummary
+
+processSummary :: Operation State
+processSummary =
+    query
+        About
+            { name = "process_summary"
+            , title = "Sum up what a process cost and brought in"
+            , description =
+                "For one process (a deal, a project) seen by one \"agent\": the parts of events the agent \"received\" through it (purchases, and the shares \
+                \of costs split by allocate_cost) and those it \"provided\" (sales), each with its value, then the total \"cost\" and \"revenue\". \
+                \The quantity of a share of a cost is the part of the event given to this process (0.9 of a freight). \
+                \Every value is converted into the resource type \"valued_in\" (a currency) at the rate of the day of its event. \
+                \When one thing was bought and sold, \"margin\" gives the quantity bought, the cost per unit, the quantity sold, the cost of what was sold \
+                \and the margin; otherwise \"no_margin\" says why there is none. "
+                    <> asOfHelp
+                    <> "A value that cannot be computed (an event that fulfils nothing, a missing rate) refuses the whole answer and names what is missing."
+            }
+        ( \_ now (i :: AskProcess) -> do
+            let s = seenOn i.asOf now
+            total <- first unprocessable (summary s i.agent i.valuedIn i.process)
+            let (margin, noMargin) = case total.sold of
+                    NothingProvided -> (Nothing, Just "Nothing went out through this process yet.")
+                    SeveralProvided _ -> (Nothing, Just "Several different things went out through this process: its cost cannot be spread over one of them.")
+                    NeverReceived _ -> (Nothing, Just "What went out through this process never came in through it: there is no cost to set against it.")
+                    OtherLotsReceived _ -> (Nothing, Just "Other lots came in through this process than the one that went out: their cost is not a cost of that one. Follow each lot as a process of its own.")
+                    Sold m ->
+                        ( Just
+                            MarginRow
+                                { resource = lotOf s m.stocked
+                                , resourceType = ref s resourceTypeKind (unitOf m.stocked)
+                                , bought = shown m.bought
+                                , unitCost = shown m.unitCost
+                                , soldQuantity = shown m.quantity
+                                , costOfSold = shown m.costOfSold
+                                , margin = shown m.margin
+                                }
+                        , Nothing
+                        )
+            pure ProcessSummary{received = map (piece s) total.received, provided = map (piece s) total.provided, cost = shown total.cost, revenue = shown total.revenue, margin, noMargin}
+        )
+
+piece :: State -> Piece -> PieceRow
+piece s p =
+    PieceRow
+        { event = p.event
+        , on = p.on
+        , resource = lotOf s p.stocked
+        , resourceType = ref s resourceTypeKind (unitOf p.stocked)
+        , quantity = shown p.quantity
+        , value = shown p.value
+        }

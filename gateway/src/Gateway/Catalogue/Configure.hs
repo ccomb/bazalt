@@ -1,0 +1,497 @@
+{-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | The operations that lay down a configuration: types, the items that
+exist before anything happens, the terms of contract types and what a
+resource type is worth in another.
+-}
+module Gateway.Catalogue.Configure (
+    configuring,
+) where
+
+import Agent.Agent qualified as Agent
+import AgentType.AgentType qualified as AgentType
+import CommitmentType.CommitmentType qualified as CommitmentType
+import Contract.Contract qualified as Contract
+import ContractType.ContractType (ContractType (..))
+import ContractType.Term (Amount (Amount), Creation (Creation), DueStep, Effect (..), Party (TriggerProvider, TriggerReceiver), Share (Share), Term (Term), Trigger (..))
+import ContractType.Term qualified as Term
+import Data.Aeson (FromJSON)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+import Data.UUID (UUID)
+import EventType.EventType qualified as EventType
+import Expression (Expression (Leaf))
+import Expression.Observable (Observable (Constant))
+import GHC.Generics (Generic)
+import Gateway.Catalogue.Common (Quantity, agentKind, commitmentKind, eventKind, exact, found, instant, naming, processKind, resourceKind, resourceTypeKind)
+import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
+import Hierarchy.Type qualified as HType
+import Payload (Payload (AddedAgent, AddedAgentType, AddedCommitmentType, AddedContract, AddedContractType, AddedEventType, AddedProcess, AddedProcessType, AddedResource, AddedResourceType, DefinedEquivalence))
+import Process.Process qualified as Process
+import ProcessType.ProcessType qualified as ProcessType
+import Rea.State (State (..))
+import Resource.Resource qualified as Resource
+import ResourceType.Equivalence (Equivalence (Equivalence))
+import ResourceType.ResourceType qualified as ResourceType
+import Scope (Scope (Anything, HasType, HasUserType))
+import Type (Type (..))
+import Typed.Type qualified as TType
+
+configuring :: [Operation State]
+configuring =
+    [ addType
+    , addEventType
+    , addCommitmentType
+    , addContractType
+    , addItem
+    , addResource
+    , addPriceAddition
+    , addPaymentTerm
+    , addCreatedCommitment
+    , defineEquivalence
+    ]
+
+-- ---------------------------------------------------------------------------
+-- Types
+-- ---------------------------------------------------------------------------
+
+-- | The types that are only a name in a hierarchy.
+data Plain = AgentType | ResourceType | ProcessType
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Plain
+
+data AddType = AddType
+    { kind :: Plain
+    , name :: Text
+    , parent :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddType
+
+addType :: Operation State
+addType =
+    command
+        About
+            { name = "add_type"
+            , title = "Add an agent type, a resource type or a process type"
+            , description =
+                "Add a type that is only a name in a hierarchy. An agent type says what kind of participant an agent is (a company, a State, a person). \
+                \A resource type is anything that is counted: a currency, a good, a service, a unit such as the pallet. \
+                \A process type is a kind of activity whose costs and revenues are followed together (a deal, a project). \
+                \\"parent\" is the identifier of the broader type, when there is one. The identifier of the new type is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddType) ->
+            let u = derivedUuid context "type"
+             in Right $ case i.kind of
+                    AgentType -> AddedAgentType (AgentType.AgentType HType.AgentType u i.parent) : naming s (HType HType.AgentType) u i.name
+                    ResourceType -> AddedResourceType (ResourceType.ResourceType HType.ResourceType u i.parent) : naming s resourceTypeKind u i.name
+                    ProcessType -> AddedProcessType (ProcessType.ProcessType HType.ProcessType u i.parent mempty) : naming s (HType HType.ProcessType) u i.name
+        )
+
+-- | What the events of a type hand over.
+data HandsOver = Rights | Control
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed HandsOver
+
+data AddEventType = AddEventType
+    { name :: Text
+    , parent :: Maybe UUID
+    , handsOver :: HandsOver
+    , providers :: Maybe UUID
+    , receivers :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddEventType
+
+addEventType :: Operation State
+addEventType =
+    command
+        About
+            { name = "add_event_type"
+            , title = "Add an event type"
+            , description =
+                "Add a kind of event. \"hands_over\" says what its events move from the provider to the receiver: \"rights\" when ownership changes hands \
+                \(a sale, a purchase, a payment, a service rendered), \"control\" when only the thing itself does (loading on a ship, entering a warehouse, leaving it). \
+                \What an agent owns and what it holds are counted apart from these two. \
+                \\"providers\" and \"receivers\" are identifiers of agent types: when given, only agents of that type may provide or receive. \
+                \Terms of contracts and tax rules fire on event types, so two events that are taxed or scheduled differently need two types, \
+                \usually two children of the same parent. The identifier of the new type is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddEventType) ->
+            let u = derivedUuid context "event type"
+             in Right $
+                    AddedEventType
+                        EventType.EventType
+                            { what = HType.EventType
+                            , uuid = u
+                            , parent = i.parent
+                            , providers = among i.providers
+                            , receivers = among i.receivers
+                            , resources = Anything
+                            , createResource = False
+                            , qty = one
+                            , transfers = case i.handsOver of
+                                Rights -> EventType.Rights
+                                Control -> EventType.Control
+                            }
+                        : naming s (HType HType.EventType) u i.name
+        )
+
+data AddCommitmentType = AddCommitmentType
+    { name :: Text
+    , parent :: Maybe UUID
+    , providers :: Maybe UUID
+    , receivers :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddCommitmentType
+
+addCommitmentType :: Operation State
+addCommitmentType =
+    command
+        About
+            { name = "add_commitment_type"
+            , title = "Add a commitment type"
+            , description =
+                "Add a kind of promise: an order of goods, money owed, a volume agreed for a season, a call on such a volume, a tax owed. \
+                \\"providers\" and \"receivers\" are identifiers of agent types: when given, only agents of that type may promise or be promised. \
+                \Terms of contracts can fire when a commitment of a type is agreed. The identifier of the new type is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddCommitmentType) ->
+            let u = derivedUuid context "commitment type"
+             in Right (AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything one) : naming s (HType HType.CommitmentType) u i.name)
+        )
+
+-- | The agents of a type, or every agent.
+among :: Maybe UUID -> Scope
+among = maybe (HasType agentKind) (HasUserType agentKind)
+
+-- | The quantity a type proposes for its events and commitments.
+one :: Expression
+one = Leaf (Constant "1")
+
+-- | How far the terms of a contract type reach.
+data Reach = OwnContracts | EveryExchange
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Reach
+
+data AddContractType = AddContractType
+    { name :: Text
+    , parent :: Maybe UUID
+    , reach :: Reach
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddContractType
+
+addContractType :: Operation State
+addContractType =
+    command
+        About
+            { name = "add_contract_type"
+            , title = "Add a contract type"
+            , description =
+                "Add a kind of contract, which carries terms: payment terms, price additions, commitments such as taxes. It starts with no term; add them with \
+                \add_payment_term, add_price_addition and add_created_commitment. \"reach\" says where its terms apply: \"own_contracts\" for the contracts of this type \
+                \(the general terms of sale of a company), \"every_exchange\" for every exchange of the journal whatever its contract (a tax law). \
+                \The identifier of the new type is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddContractType) ->
+            let u = derivedUuid context "contract type"
+                reach = case i.reach of
+                    OwnContracts -> Term.OwnContracts
+                    EveryExchange -> Term.EveryExchange
+             in Right (AddedContractType (ContractType HType.ContractType u i.parent [] reach) : naming s (HType HType.ContractType) u i.name)
+        )
+
+-- ---------------------------------------------------------------------------
+-- Items
+-- ---------------------------------------------------------------------------
+
+-- | The items that are only a name and a type.
+data Whole = Agent | Contract | Process
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Whole
+
+data AddItem = AddItem
+    { kind :: Whole
+    , name :: Text
+    , type_ :: UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddItem
+
+addItem :: Operation State
+addItem =
+    command
+        About
+            { name = "add_item"
+            , title = "Add an agent, a contract or a process"
+            , description =
+                "Add an agent (a company, a State, a person: anyone who provides or receives), a contract (an agreement whose commitments are its clauses, \
+                \and whose type carries its terms) or a process (one activity whose costs and revenues are followed together: one deal, one project). \
+                \\"type\" is the identifier of its type, of the matching kind. The identifier of the new item is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddItem) ->
+            let u = derivedUuid context "item"
+             in Right $ case i.kind of
+                    Agent -> AddedAgent (Agent.Agent TType.Agent u i.type_) : naming s agentKind u i.name
+                    Contract -> AddedContract (Contract.Contract TType.Contract u i.type_) : naming s (TType TType.Contract) u i.name
+                    Process -> AddedProcess (Process.Process TType.Process u i.type_) : naming s processKind u i.name
+        )
+
+data AddResource = AddResource
+    { name :: Text
+    , type_ :: UUID
+    , quantity :: Quantity
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddResource
+
+addResource :: Operation State
+addResource =
+    command
+        About
+            { name = "add_resource"
+            , title = "Add a resource told apart from the others of its type"
+            , description =
+                "Add one resource that must be followed on its own: a lot, a batch, a machine. \"type\" is the identifier of its resource type and \"quantity\" \
+                \how much of that type it is made of (a lot of 18000 kg). What is only counted, like money, needs no resource: events and commitments name its type. \
+                \The identifier of the new resource is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddResource) ->
+            let u = derivedUuid context "resource"
+             in Right (AddedResource (Resource.Resource TType.Resource u i.type_ (exact i.quantity)) : naming s resourceKind u i.name)
+        )
+
+-- ---------------------------------------------------------------------------
+-- Terms
+-- ---------------------------------------------------------------------------
+
+-- | When a term fires.
+data Moment = Committed | Fulfilled
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Moment
+
+-- | What fires a term: a commitment of a type agreed, or an event of a type fulfilling a commitment.
+data Fires = Fires
+    { when :: Moment
+    , type_ :: UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Fires
+
+trigger :: Fires -> Trigger
+trigger fires = case fires.when of
+    Committed -> WhenCommitted (HasUserType commitmentKind fires.type_)
+    Fulfilled -> WhenFulfilled (HasUserType eventKind fires.type_)
+
+-- | One step from a day to a due date.
+data StepKind = AddDays | EndOfMonth | NextDayOfMonth
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed StepKind
+
+data Step = Step
+    { step :: StepKind
+    , count :: Maybe Int
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Step
+
+dueStep :: Step -> Either Refusal DueStep
+dueStep s = case s.step of
+    AddDays -> Term.AddDays <$> counted
+    NextDayOfMonth -> counted >>= \day -> if day >= 1 && day <= 31 then Right (Term.NextDayOfMonth day) else Left (InvalidInput "The \"count\" of a \"next_day_of_month\" step is a day of the month, from 1 to 31.")
+    EndOfMonth -> maybe (Right Term.EndOfMonth) (const (Left (InvalidInput "An \"end_of_month\" step takes no \"count\"."))) s.count
+  where
+    counted = maybe (Left (InvalidInput "An \"add_days\" or \"next_day_of_month\" step needs a \"count\".")) Right s.count
+
+-- | Who provides or receives what a term creates.
+data Side = Provider | Receiver | Named
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Side
+
+data Who = Who
+    { who :: Side
+    , agent :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Who
+
+party :: Who -> Either Refusal Party
+party w = case (w.who, w.agent) of
+    (Provider, Nothing) -> Right TriggerProvider
+    (Receiver, Nothing) -> Right TriggerReceiver
+    (Named, Just named) -> Right (Term.Named named)
+    (Named, Nothing) -> Left (InvalidInput "A party that is \"named\" needs the identifier of its \"agent\".")
+    (Provider, Just _) -> Left (InvalidInput "A party that is the \"provider\" of what fired the term takes no \"agent\".")
+    (Receiver, Just _) -> Left (InvalidInput "A party that is the \"receiver\" of what fired the term takes no \"agent\".")
+
+-- | What an amount is a share of.
+data Base = BeforeAdditions | WithAdditions
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Base
+
+valueBase :: Base -> Term.Base
+valueBase = \case
+    BeforeAdditions -> Term.BeforeAdditions
+    WithAdditions -> Term.WithAdditions
+
+-- | The days between which a term holds.
+data Holds = Holds
+    { since :: Maybe Day
+    , ended :: Maybe Day
+    }
+
+{- | The contract type with one more term. A term with no first day holds
+from the beginning of the journal.
+-}
+withTerm :: Context -> State -> UUID -> Fires -> Holds -> Effect -> Either Refusal [Payload]
+withTerm context s contractType fires holds effect = do
+    known <- found "contract type" s.contractTypes contractType
+    let term = Term (derivedUuid context "term") (trigger fires) (maybe 0 instant holds.since) (instant <$> holds.ended) effect
+    pure [AddedContractType known{terms = known.terms <> [term]}]
+
+whatFires :: Text
+whatFires =
+    "\"on\" says what fires the term: {\"when\": \"committed\", \"type\": a commitment type} when a commitment of that type is agreed, \
+    \or {\"when\": \"fulfilled\", \"type\": an event type} when an event of that type fulfils a commitment. \
+    \The term holds for what happens from \"since\" (from the beginning when absent) until \"ended\" (for ever when absent). "
+
+howDue :: Text
+howDue =
+    "\"due\" is the list of steps from the day the term fires to the due date, applied in order: {\"step\": \"add_days\", \"count\": 30}, \
+    \{\"step\": \"end_of_month\"}, {\"step\": \"next_day_of_month\", \"count\": 15}. An empty list makes it due the day the term fires. "
+
+data AddPriceAddition = AddPriceAddition
+    { contractType :: UUID
+    , on :: Fires
+    , ratio :: Quantity
+    , roundTo :: Quantity
+    , since :: Maybe Day
+    , ended :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddPriceAddition
+
+addPriceAddition :: Operation State
+addPriceAddition =
+    command
+        About
+            { name = "add_price_addition"
+            , title = "Add a term that adds to the price"
+            , description =
+                "Add to a contract type a term that raises what is owed in return for what fired it: a tax invoiced on top of the price. "
+                    <> whatFires
+                    <> "\"ratio\" is the share added (0.055 for 5.5 %) and \"round_to\" the step the addition is rounded to (0.01 for a cent)."
+            }
+        (\context s (i :: AddPriceAddition) -> withTerm context s i.contractType i.on (Holds i.since i.ended) (AddsToPrice (Share (exact i.ratio) (exact i.roundTo))))
+
+data AddPaymentTerm = AddPaymentTerm
+    { contractType :: UUID
+    , on :: Fires
+    , ratio :: Quantity
+    , roundTo :: Quantity
+    , base :: Base
+    , due :: [Step]
+    , since :: Maybe Day
+    , ended :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddPaymentTerm
+
+addPaymentTerm :: Operation State
+addPaymentTerm =
+    command
+        About
+            { name = "add_payment_term"
+            , title = "Add a term that says when a part of what is owed falls due"
+            , description =
+                "Add to a contract type a term that gives a due date to a share of what is owed in return for what fired it. \
+                \\"30 % on order, 70 % 45 days after shipment\" is two terms: one fired when the order is committed with ratio 0.3 and no step, \
+                \one fired when the shipment event fulfils the order with ratio 0.7 and the step add_days 45. "
+                    <> whatFires
+                    <> "\"ratio\" is the share of the value of what fired the term, rounded to \"round_to\". \"base\" says whether that value is taken \
+                       \\"before_additions\" or \"with_additions\" (with the taxes added to the price). "
+                    <> howDue
+                    <> "What no term gives a due date to falls due on the date of the commitment itself."
+            }
+        ( \context s (i :: AddPaymentTerm) -> do
+            steps <- traverse dueStep i.due
+            withTerm context s i.contractType i.on (Holds i.since i.ended) (Schedules (Amount (Share (exact i.ratio) (exact i.roundTo)) (valueBase i.base) steps))
+        )
+
+data AddCreatedCommitment = AddCreatedCommitment
+    { contractType :: UUID
+    , on :: Fires
+    , type_ :: UUID
+    , provider :: Who
+    , receiver :: Who
+    , ratio :: Quantity
+    , roundTo :: Quantity
+    , base :: Base
+    , due :: [Step]
+    , expressedIn :: Maybe UUID
+    , since :: Maybe Day
+    , ended :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddCreatedCommitment
+
+addCreatedCommitment :: Operation State
+addCreatedCommitment =
+    command
+        About
+            { name = "add_created_commitment"
+            , title = "Add a term that creates a commitment"
+            , description =
+                "Add to a contract type a term that makes someone owe something new each time it fires: a tax owed to a State by the seller, \
+                \the same tax owed by the State to a buyer who recovers it, a commission. Nothing is written when it fires: the commitment is computed, \
+                \shows in the schedule with its own identifier, and is fulfilled like any other. "
+                    <> whatFires
+                    <> "\"type\" is the commitment type of what is created. \"provider\" and \"receiver\" say who owes and who is owed: \
+                       \{\"who\": \"provider\"} or {\"who\": \"receiver\"} for the provider or the receiver of what fired the term, \
+                       \{\"who\": \"named\", \"agent\": an agent} for a fixed agent such as a State. \
+                       \\"ratio\" is the share of the value of what fired the term, rounded to \"round_to\", and \"base\" says whether that value is taken \
+                       \\"before_additions\" or \"with_additions\". "
+                    <> howDue
+                    <> "\"expressed_in\" is a resource type to convert the amount into at the rate of the day (a tax owed in the currency of the State); \
+                       \when absent the amount stays in the resource type of the value."
+            }
+        ( \context s (i :: AddCreatedCommitment) -> do
+            steps <- traverse dueStep i.due
+            provider <- party i.provider
+            receiver <- party i.receiver
+            let amount = Amount (Share (exact i.ratio) (exact i.roundTo)) (valueBase i.base) steps
+            withTerm context s i.contractType i.on (Holds i.since i.ended) (Creates (Creation i.type_ provider receiver amount i.expressedIn))
+        )
+
+-- ---------------------------------------------------------------------------
+-- Equivalences
+-- ---------------------------------------------------------------------------
+
+data DefineEquivalence = DefineEquivalence
+    { from :: UUID
+    , to :: UUID
+    , factor :: Quantity
+    , since :: Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed DefineEquivalence
+
+defineEquivalence :: Operation State
+defineEquivalence =
+    command
+        About
+            { name = "define_equivalence"
+            , title = "Say what a resource type is worth in another"
+            , description =
+                "Record that, from the day \"since\" on, 1 of the resource type \"from\" is worth \"factor\" of the resource type \"to\": \
+                \an exchange rate (1 dollar is worth 0.92 euro), a physical equivalence (1 pallet is 900 kg of a purée, 1 kg of a purée is 1 kilo). \
+                \It holds until a later one between the same two types, and is read both ways. Costs in another currency, counts in pallets \
+                \and the split of a cost by weight all need the equivalence of their day: a missing one is reported, never counted as zero."
+            }
+        (\_ _ (i :: DefineEquivalence) -> Right [DefinedEquivalence (Equivalence i.from i.to (exact i.factor) (instant i.since))])

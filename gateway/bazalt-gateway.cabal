@@ -18,6 +18,10 @@ library
         Gateway.App
         , Gateway.Auth
         , Gateway.Catalogue
+        , Gateway.Catalogue.Common
+        , Gateway.Catalogue.Configure
+        , Gateway.Catalogue.Record
+        , Gateway.Catalogue.View
         , Gateway.Engine
         , Gateway.Http
         , Gateway.Mcp
@@ -33,6 +37,7 @@ library
         , http-types
         , lens
         , openapi3
+        , scientific
         , stm
         , text
         , time
@@ -68,7 +73,9 @@ test-suite bazalt-gateway-test
         AuthSpec
         , CatalogueSpec
         , CommandSpec
+        , Desk
         , DispatchSpec
+        , ImporterSpec
         , OpenApiSpec
         , ProtocolSpec
         , RegistrySpec
@@ -87,6 +94,7 @@ test-suite bazalt-gateway-test
         , hspec
         , http-types
         , network
+        , scientific
         , text
         , uuid
         , wai
