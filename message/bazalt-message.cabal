@@ -32,6 +32,7 @@ library
         , Configuration.Zone.Fragment
         , Contract.Contract
         , ContractType.ContractType
+        , ContractType.Term
         , Event.Event
         , EventType.EventType
         , Expression

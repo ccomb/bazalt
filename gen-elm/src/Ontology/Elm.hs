@@ -25,6 +25,7 @@ import Configuration.Zone qualified
 import Configuration.Zone.Fragment qualified
 import Contract.Contract qualified
 import ContractType.ContractType qualified
+import ContractType.Term qualified
 import Data.Aeson qualified as Aeson
 import Data.Char (toLower)
 import Data.Proxy (Proxy (..))
@@ -143,6 +144,16 @@ definitions =
             , jsonDefinitions @Value.Value.Value
             , jsonDefinitions @Value.ValueType.ValueType
             , jsonDefinitions @Commitment.Fulfilment.Fulfilment
+            , jsonDefinitions @ContractType.Term.Term
+            , jsonDefinitions @ContractType.Term.Trigger
+            , jsonDefinitions @ContractType.Term.Effect
+            , jsonDefinitions @ContractType.Term.Amount
+            , jsonDefinitions @ContractType.Term.Share
+            , jsonDefinitions @ContractType.Term.Base
+            , jsonDefinitions @ContractType.Term.Creation
+            , jsonDefinitions @ContractType.Term.Party
+            , jsonDefinitions @ContractType.Term.DueStep
+            , jsonDefinitions @ContractType.Term.Reach
             , jsonDefinitions @EventType.EventType.Transfer
             ]
 
@@ -352,6 +363,26 @@ deriving anyclass instance SOP.Generic Value.ValueType.ValueType
 deriving anyclass instance SOP.HasDatatypeInfo Value.ValueType.ValueType
 deriving anyclass instance SOP.Generic Commitment.Fulfilment.Fulfilment
 deriving anyclass instance SOP.HasDatatypeInfo Commitment.Fulfilment.Fulfilment
+deriving anyclass instance SOP.Generic ContractType.Term.Term
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Term
+deriving anyclass instance SOP.Generic ContractType.Term.Trigger
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Trigger
+deriving anyclass instance SOP.Generic ContractType.Term.Effect
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Effect
+deriving anyclass instance SOP.Generic ContractType.Term.Amount
+deriving anyclass instance SOP.Generic ContractType.Term.Share
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Amount
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Share
+deriving anyclass instance SOP.Generic ContractType.Term.Base
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Base
+deriving anyclass instance SOP.Generic ContractType.Term.Creation
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Creation
+deriving anyclass instance SOP.Generic ContractType.Term.Party
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Party
+deriving anyclass instance SOP.Generic ContractType.Term.DueStep
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.DueStep
+deriving anyclass instance SOP.Generic ContractType.Term.Reach
+deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Reach
 deriving anyclass instance SOP.Generic EventType.EventType.Transfer
 deriving anyclass instance SOP.HasDatatypeInfo EventType.EventType.Transfer
 
@@ -538,6 +569,36 @@ deriving via Tagged Value.ValueType.ValueType instance HasElmEncoder Aeson.Value
 deriving via Tagged Commitment.Fulfilment.Fulfilment instance HasElmType Commitment.Fulfilment.Fulfilment
 deriving via Tagged Commitment.Fulfilment.Fulfilment instance HasElmDecoder Aeson.Value Commitment.Fulfilment.Fulfilment
 deriving via Tagged Commitment.Fulfilment.Fulfilment instance HasElmEncoder Aeson.Value Commitment.Fulfilment.Fulfilment
+deriving via Tagged ContractType.Term.Term instance HasElmType ContractType.Term.Term
+deriving via Tagged ContractType.Term.Term instance HasElmDecoder Aeson.Value ContractType.Term.Term
+deriving via Tagged ContractType.Term.Term instance HasElmEncoder Aeson.Value ContractType.Term.Term
+deriving via Tagged ContractType.Term.Trigger instance HasElmType ContractType.Term.Trigger
+deriving via Tagged ContractType.Term.Trigger instance HasElmDecoder Aeson.Value ContractType.Term.Trigger
+deriving via Tagged ContractType.Term.Trigger instance HasElmEncoder Aeson.Value ContractType.Term.Trigger
+deriving via Tagged ContractType.Term.Effect instance HasElmType ContractType.Term.Effect
+deriving via Tagged ContractType.Term.Effect instance HasElmDecoder Aeson.Value ContractType.Term.Effect
+deriving via Tagged ContractType.Term.Effect instance HasElmEncoder Aeson.Value ContractType.Term.Effect
+deriving via Tagged ContractType.Term.Amount instance HasElmType ContractType.Term.Amount
+deriving via Tagged ContractType.Term.Share instance HasElmType ContractType.Term.Share
+deriving via Tagged ContractType.Term.Amount instance HasElmDecoder Aeson.Value ContractType.Term.Amount
+deriving via Tagged ContractType.Term.Share instance HasElmDecoder Aeson.Value ContractType.Term.Share
+deriving via Tagged ContractType.Term.Amount instance HasElmEncoder Aeson.Value ContractType.Term.Amount
+deriving via Tagged ContractType.Term.Share instance HasElmEncoder Aeson.Value ContractType.Term.Share
+deriving via Tagged ContractType.Term.Base instance HasElmType ContractType.Term.Base
+deriving via Tagged ContractType.Term.Base instance HasElmDecoder Aeson.Value ContractType.Term.Base
+deriving via Tagged ContractType.Term.Base instance HasElmEncoder Aeson.Value ContractType.Term.Base
+deriving via Tagged ContractType.Term.Creation instance HasElmType ContractType.Term.Creation
+deriving via Tagged ContractType.Term.Creation instance HasElmDecoder Aeson.Value ContractType.Term.Creation
+deriving via Tagged ContractType.Term.Creation instance HasElmEncoder Aeson.Value ContractType.Term.Creation
+deriving via Tagged ContractType.Term.Party instance HasElmType ContractType.Term.Party
+deriving via Tagged ContractType.Term.Party instance HasElmDecoder Aeson.Value ContractType.Term.Party
+deriving via Tagged ContractType.Term.Party instance HasElmEncoder Aeson.Value ContractType.Term.Party
+deriving via Tagged ContractType.Term.DueStep instance HasElmType ContractType.Term.DueStep
+deriving via Tagged ContractType.Term.DueStep instance HasElmDecoder Aeson.Value ContractType.Term.DueStep
+deriving via Tagged ContractType.Term.DueStep instance HasElmEncoder Aeson.Value ContractType.Term.DueStep
+deriving via Tagged ContractType.Term.Reach instance HasElmType ContractType.Term.Reach
+deriving via Tagged ContractType.Term.Reach instance HasElmDecoder Aeson.Value ContractType.Term.Reach
+deriving via Tagged ContractType.Term.Reach instance HasElmEncoder Aeson.Value ContractType.Term.Reach
 deriving via Tagged EventType.EventType.Transfer instance HasElmType EventType.EventType.Transfer
 deriving via Tagged EventType.EventType.Transfer instance HasElmDecoder Aeson.Value EventType.EventType.Transfer
 deriving via Tagged EventType.EventType.Transfer instance HasElmEncoder Aeson.Value EventType.EventType.Transfer

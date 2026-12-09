@@ -14,6 +14,7 @@ import Configuration.Zone (Zone)
 import Configuration.Zone.Fragment qualified as Zone
 import Contract.Contract (Contract)
 import ContractType.ContractType (ContractType)
+import ContractType.Term (Amount, Base, Creation, DueStep, Effect, Party, Reach, Share, Term, Trigger)
 import Data.Bits ((.&.), (.|.))
 import Data.Foldable (toList)
 import Data.Ratio ((%))
@@ -170,6 +171,16 @@ instance Arbitrary ProcessTypeLink where arbitrary = genericArbitraryU
 instance Arbitrary Reconciliation where arbitrary = genericArbitraryU
 instance Arbitrary Fulfilment where arbitrary = genericArbitraryU
 instance Arbitrary Transfer where arbitrary = genericArbitraryU
+instance Arbitrary Term where arbitrary = genericArbitraryU
+instance Arbitrary Trigger where arbitrary = genericArbitraryU
+instance Arbitrary Effect where arbitrary = genericArbitraryU
+instance Arbitrary Amount where arbitrary = genericArbitraryU
+instance Arbitrary Share where arbitrary = genericArbitraryU
+instance Arbitrary Base where arbitrary = genericArbitraryU
+instance Arbitrary Creation where arbitrary = genericArbitraryU
+instance Arbitrary Party where arbitrary = genericArbitraryU
+instance Arbitrary DueStep where arbitrary = genericArbitraryU
+instance Arbitrary Reach where arbitrary = genericArbitraryU
 instance Arbitrary Resource where arbitrary = genericArbitraryU
 instance Arbitrary ResourceLink where arbitrary = genericArbitraryU
 instance Arbitrary ResourceType where arbitrary = genericArbitraryU
