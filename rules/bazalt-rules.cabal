@@ -1,0 +1,37 @@
+cabal-version:      3.4
+name:               bazalt-rules
+version:            0.1.0.0
+synopsis: Bazalt capability that checks each fact against the journal before it is accepted
+license:            Apache-2.0
+author:             Christophe Combelles
+maintainer:         ccomb@free.fr
+
+source-repository head
+    type: git
+    location: https://github.com/ccomb/bazalt
+
+common warnings
+    -- No optimization level here: a flag in this file would win over the
+    -- project file, and the level follows what the build is for (see
+    -- gen-cabal-config.sh).
+    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors
+
+common rtsdefaults
+    ghc-options: -threaded -rtsopts -with-rtsopts=-N
+
+executable rules
+    import:           warnings, rtsdefaults
+    main-is:          Main.hs
+    hs-source-dirs:   src
+    build-depends:
+        base >= 4.17
+        , aeson >= 2.1
+        , containers
+        , bazalt-message
+        , bazalt-rea
+        , optparse-applicative
+        , time
+        , uuid
+        , websockets
+
+    default-language: GHC2021

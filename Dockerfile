@@ -26,6 +26,7 @@ COPY rea /srv/rea
 COPY store /srv/store
 COPY ident /srv/ident
 COPY dumb /srv/dumb
+COPY rules /srv/rules
 COPY studio /srv/studio
 COPY gen-elm /srv/gen-elm
 COPY gateway /srv/gateway
@@ -33,7 +34,7 @@ COPY gateway /srv/gateway
 # The image ships: its binaries are built at the highest level.
 RUN BAZALT_OPT_LEVEL=2 ./gen-cabal-config.sh
 RUN cabal build all
-RUN cabal install studio store ident dumb gateway --installdir=build --install-method=copy
+RUN cabal install studio store ident dumb rules gateway --installdir=build --install-method=copy
 
 RUN cd studio/front && ./build.sh -o
 
@@ -51,12 +52,13 @@ RUN apt-get update \
         zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /srv/studio/data /srv/store/data /srv/ident/data /srv/dumb/data
+RUN mkdir -p /srv/studio/data /srv/store/data /srv/ident/data /srv/dumb/data /srv/rules/data
 COPY --from=build /srv/studio/build /srv/studio
 COPY --from=build /srv/build/studio /srv/studio/
 COPY --from=build /srv/build/store /srv/store/
 COPY --from=build /srv/build/ident /srv/ident/
 COPY --from=build /srv/build/dumb /srv/dumb/
+COPY --from=build /srv/build/rules /srv/rules/
 COPY --from=build /srv/build/gateway /srv/gateway/
 COPY entrypoint.sh /srv/
 WORKDIR /srv/
@@ -64,4 +66,5 @@ VOLUME /srv/store/data
 VOLUME /srv/studio/data
 VOLUME /srv/ident/data
 VOLUME /srv/dumb/data
+VOLUME /srv/rules/data
 ENTRYPOINT ["/srv/entrypoint.sh"]
