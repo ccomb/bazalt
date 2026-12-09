@@ -4,6 +4,7 @@ FROM haskell:${GHC_VERSION} AS build
 #########################
 
 ARG ELM_VERSION
+ARG ELM_FORMAT_VERSION
 WORKDIR /srv
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -14,7 +15,7 @@ RUN apt-get update \
         markdown \
         npm \
         rsync \
-    && npm install -g elm@latest-${ELM_VERSION} uglify-js
+    && npm install -g elm@latest-${ELM_VERSION} elm-format@${ELM_FORMAT_VERSION} uglify-js
 
 COPY update-hackage-index.sh /srv/
 RUN ./update-hackage-index.sh
@@ -25,6 +26,7 @@ COPY store /srv/store
 COPY ident /srv/ident
 COPY dumb /srv/dumb
 COPY studio /srv/studio
+COPY gen-elm /srv/gen-elm
 
 # The image ships: its binaries are built at the highest level.
 RUN BAZALT_OPT_LEVEL=2 ./gen-cabal-config.sh
