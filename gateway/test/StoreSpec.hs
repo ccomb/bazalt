@@ -69,6 +69,15 @@ spec = describe "the gateway behind the store" . around_ within $ do
                 -- each fact is dated after the one before: sorted by time, they keep their order
                 map (when . metadata) sent `shouldSatisfy` (\times -> and (zipWith (<) times (drop 1 times)))
 
+    it "lets a command decide on what was sent and has no answer yet, while a query still reads what is answered" $
+        withStore [] (const StaysSilent) $ \port asked ->
+            withGateway port $ \engine -> do
+                outcomes <- submit engine `flip` [RemovedAgent (number 1)] =<< bySeven
+                outcomes `shouldBe` [Pending]
+                sent <- asked
+                readState engine `shouldReturn` map messageId sent
+                deciding engine pure `shouldReturn` concat [messageId <$> [m, setFlow Flow.Processed m] | m <- sent]
+
     it "asks again, when the connection comes back, what had no answer" $
         withStore [] (\nth -> if nth == 1 then HangsUp else Answers Flow.Processed) $ \port asked ->
             withGateway port $ \engine -> do

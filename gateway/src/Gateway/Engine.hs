@@ -12,6 +12,7 @@ module Gateway.Engine (
     inMemoryEngine,
 ) where
 
+import Control.Concurrent.MVar (newMVar, withMVar)
 import Data.Aeson (Value, parseJSON, toJSON)
 import Data.Aeson.Types (parseEither)
 import Data.Bifunctor (first)
@@ -27,7 +28,14 @@ import Payload (Payload, factKinds, kindOf)
 -- | An engine whose state is an @s@.
 data Engine s = Engine
     { readState :: IO s
-    -- ^ The state as it is now.
+    -- ^ The state as it is now: what a query answers from.
+    , deciding :: forall a. (s -> IO a) -> IO a
+    {- ^ Run the step that decides a command and hands its messages over.
+    It is given the state the messages already handed over will make once
+    answered, and no other command decides meanwhile: a command that adds
+    to what an earlier one wrote does not lose it, whether that one is
+    still without an answer or was sent at the same moment.
+    -}
     , submit :: forall t. (Traversable t) => Context -> t Payload -> IO (t Outcome)
     {- ^ Hand over the messages of one command, and say what became of each.
     The answer has the shape of what was handed over, whatever the engine
@@ -44,11 +52,9 @@ data Answer
 
 -- | Run an operation on an input: a query on the state as it is, a command by handing its messages to the engine.
 execute :: Engine s -> Context -> Operation s -> Value -> IO (Either Refusal Answer)
-execute engine context operation input = do
-    state <- readState engine
-    case run operation of
-        Query answer -> pure (Output <$> answer context state input)
-        Command decide -> traverse written (decide context state input >>= traverse sound)
+execute engine context operation input = case run operation of
+    Query answer -> (\state -> Output <$> answer context state input) <$> readState engine
+    Command decide -> deciding engine (\state -> traverse written (decide context state input >>= traverse sound))
   where
     written :: [Payload] -> IO Answer
     written payloads = Outcomes . zip payloads <$> submit engine context payloads
@@ -76,9 +82,11 @@ comes back refused with its reason.
 inMemoryEngine :: (Context -> s -> Payload -> Either Text s) -> s -> IO (Engine s)
 inMemoryEngine apply initial = do
     state <- newIORef initial
+    turn <- newMVar ()
     pure
         Engine
             { readState = readIORef state
+            , deciding = \decide -> withMVar turn (const (readIORef state >>= decide))
             , submit = \context -> traverse (atomicModifyIORef' state . step context)
             }
   where

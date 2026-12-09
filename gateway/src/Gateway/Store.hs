@@ -40,7 +40,7 @@ import Data.UUID (UUID)
 import Data.UUID.V4 (nextRandom)
 import Gateway.Engine (Engine (..))
 import Gateway.Operation (Context (..), Outcome (..), callerId, derivedUuid)
-import Message (Message (Message), Pending, getFlow, messageId, metadata, oldestFirst, payload, trackPending)
+import Message (Message (Message), Pending, getFlow, messageId, metadata, oldestFirst, payload, setFlow, trackPending)
 import MessageFlow qualified as Flow
 import MessageId (MessageId)
 import Metadata (Metadata (..))
@@ -98,11 +98,13 @@ data Link s = Link
     , wire :: MVar (Maybe WS.Connection)
     -- ^ The open connection, if any. Holding it is what puts writes in order.
     , step :: Message -> s -> s
+    , turn :: MVar ()
+    -- ^ Held by the command that is deciding and sending: one at a time.
     }
 
 -- | A link not connected yet, from the fold of one message and the state before any.
 newLink :: (Message -> s -> s) -> s -> IO (Link s)
-newLink fold start = Link <$> newTVarIO (emptyWorld start) <*> newMVar Nothing <*> pure fold
+newLink fold start = Link <$> newTVarIO (emptyWorld start) <*> newMVar Nothing <*> pure fold <*> newMVar ()
 
 -- | Return once the store has sent its whole journal.
 waitForSync :: Link s -> IO ()
@@ -172,9 +174,13 @@ storeEngine :: Store -> Link s -> Engine s
 storeEngine store link =
     Engine
         { readState = state <$> readTVarIO (world link)
+        , deciding = \decide -> withMVar (turn link) (const (readTVarIO (world link) >>= decide . expected))
         , submit = \context -> fmap snd . mapAccumM (hand context) (0, Waiting)
         }
   where
+    -- The state once every request still without an answer is processed.
+    expected held = foldl' (\s request -> step link (setFlow Flow.Processed request) s) (state held) (oldestFirst (pending held))
+
     hand :: Context -> (Int, Course) -> Payload -> IO ((Int, Course), Outcome)
     hand context (position, course) fact = case course of
         Waiting -> next <$> deliver (timeout (patience store) . answerTo) request

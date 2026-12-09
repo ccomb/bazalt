@@ -180,7 +180,7 @@ toyApp = fst <$> toyGateway
 
 -- | An engine that takes every message and never says what became of it.
 silent :: Engine Toy
-silent = Engine{readState = pure start, submit = \_ -> traverse (const (pure Pending))}
+silent = Engine{readState = pure start, deciding = (pure start >>=), submit = \_ -> traverse (const (pure Pending))}
 
 -- | The gateway over the toy registry on the given engine, behind the token @secret@.
 serving :: Engine Toy -> IO Application
