@@ -40,8 +40,9 @@ importer first, a members' association second.
     rounding the fee is left.
 11. (Done.) The command line of the gateway
     ([ADR 0019](adr/0019-one-operation-one-tool-one-route.md)).
-12. The "requirements to configuration" skill, applied to an invented
-    requirements document. It relies on the
+12. (Done.) The
+    ["requirements to configuration" skill](../skills/requirements-to-configuration/SKILL.md),
+    applied to an invented requirements document. It relies on the
     [business to REA glossary](business-to-rea.md) and enriches it.
 
 Then, in no fixed order: the life cycle of an entity (proposed, validated,
