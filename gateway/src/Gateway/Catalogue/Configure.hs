@@ -505,7 +505,9 @@ defineEquivalence =
                 "Record that, from the day \"since\" on, 1 of the resource type \"from\" is worth \"factor\" of the resource type \"to\": \
                 \an exchange rate (1 dollar is worth 0.92 euro), a physical equivalence (1 pallet is 900 kg of a purée, 1 kg of a purée is 1 kilo). \
                 \It holds until a later one between the same two types, and is read both ways, but two equivalences are never chained: \
-                \dollars to euros and euros to francs do not give dollars to francs. Costs in another currency, counts in pallets \
+                \dollars to euros and euros to francs do not give dollars to francs. \
+                \Said of a resource type, it holds for the types under it that have none of their own with the other type: \
+                \the pallet of 900 kg is said once, of the type that is above every purée. Costs in another currency, counts in pallets \
                 \and the split of a cost by weight all need the equivalence of their day: a missing one is reported, never counted as zero."
             }
         (\_ _ (i :: DefineEquivalence) -> Right [DefinedEquivalence (Equivalence i.from i.to (exact i.factor) (instant i.since))])

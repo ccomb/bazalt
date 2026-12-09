@@ -167,6 +167,9 @@ confused with Conversion, which is a process. See
 [ADR 0008](adr/0008-currency-as-resource-type.md). State: recorded as a
 dated fact between two resource types. The `rea` library converts at the
 rate of a day, one way or the other, without composing equivalences yet.
+An equivalence said of a type holds for the types below it that have none
+of their own with the same other type
+([ADR 0030](adr/0030-an-equivalence-holds-for-the-types-below.md)).
 An equivalence names no agent, so the price list of one seller is not
 said this way yet.
 
