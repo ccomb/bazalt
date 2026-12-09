@@ -129,14 +129,14 @@ in the browser, one append-only JSON-lines file per service
 Each process boots by folding its whole file into an in-memory `State`.
 
 **Message model** (`message/src/`): `Message = Metadata + Payload`. `Metadata`
-carries `uuid`, `when`, `flow` (`Requested | Processed | Error`) and `from`, a
+carries `uuid`, `when`, `flow` (`Requested | Processed | Error`), `author`
+(the REA agent that wrote the fact, when the interface knows it) and `from`, a
 *visit trail* of services (creator = head, appended at each hop). Identity is `MessageId = (uuid, flow)`: the same uuid
 legitimately appears twice, once `Requested` and once `Processed`; every
-service deduplicates against its `Set MessageId`. `Payload` has ~45
-constructors (`{"what": …, "load": …}` in JSON) covering the seven REA
-entities (Resource, Event, Agent, Commitment, Contract, Process, Group), their
-seven `*Type` twins (self-parented hierarchies), plus identifiers, values,
-expressions, scopes, configurations, group links and reconciliations.
+service deduplicates against its `Set MessageId`. `Payload` has one
+constructor per kind of fact (`{"what": …, "load": …}` in JSON): the seven
+REA entities, their seven `*Type` twins (self-parented hierarchies), and what
+describes or links them. The list is `message/src/Payload.hs`.
 A `PayloadKind` is the name of a payload constructor: it only comes from
 `kindOf` or `allKinds`, so it cannot name a payload that does not exist.
 
