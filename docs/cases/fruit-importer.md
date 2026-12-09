@@ -53,8 +53,8 @@ fall due 45 days later, on 4 May: 15,120 $ and 2,100 $. Soleil Import pays
 
 On 25 March, Océan Transit invoices 2,000 € for the container, with no
 tax, payable at 30 days: 24 April. The container carried 20,000 kg, of
-which 18,000 kg for deal D1. By weight, the freight is 1,800 € for D1 and
-200 € for D2. Soleil Import pays the invoice on 24 April.
+which 18,000 kg for deal D1. By weight, a kilo of one purée counting as a
+kilo of another, the freight is 1,800 € for D1 and 200 € for D2. Soleil Import pays the invoice on 24 April.
 
 On 30 April the container arrives. Entrepôts du Quai now holds both lots:
 20 pallets of A-01 and 3 pallets of K-01. It invoices storage from the
@@ -63,9 +63,12 @@ first count that follows, on Monday 4 May.
 ## The sale
 
 On 15 April, Givre et Fils agrees to take 9,000 kg of alphonso purée over
-the season for 20,700 €, that is 2.30 € per kg, payable "30 days after
-delivery, then the 15th of the month". Sales of purée in France bear a tax
-of 5.5 %, owed to the State at the end of the month plus 20 days.
+the season, which ends on 30 September, for 20,700 €, that is 2.30 € per
+kg, payable "30 days after delivery, then the 15th of the month". Sales of
+purée in France bear a tax of 5.5 %. Every tax of this case belongs to the
+month of the delivery or of the invoice that bears it, and is settled with
+the State at the end of that month plus 20 days, whether Soleil Import owes
+it or recovers it.
 
 | Called | Delivered on | Value | Tax | Owed by the customer | Due on |
 |---|---|---|---|---|---|
