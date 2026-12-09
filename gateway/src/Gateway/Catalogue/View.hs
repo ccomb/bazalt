@@ -29,7 +29,8 @@ import Gateway.Operation (About (..), Closed (..), Operation, ToSchema, query)
 import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
 import Rea.Due qualified as Due
 import Rea.Equivalence (convert)
-import Rea.Exchange (FollowUp (..), followUp, links)
+import Rea.Exchange (FollowUp (..), assignedOf, followUp, links)
+import Rea.Exchange qualified as Exchange
 import Rea.Position (Position (..), positions)
 import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summary)
 import Rea.Schedule (Row (..), Schedule (..), schedule)
@@ -37,7 +38,7 @@ import Rea.Schedule qualified as Schedule (Origin (..))
 import Rea.State (State (..))
 
 viewing :: [Operation State]
-viewing = [scheduleView, agentSchedule, followUpView, stock, positionView, processSummary]
+viewing = [scheduleView, agentSchedule, followUpView, eventFollowUp, stock, positionView, processSummary]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer is then what was known at the end of that day, with today's configuration. "
@@ -224,6 +225,40 @@ followUpView =
                     , leftToFulfil = shown (follow.promise - follow.fulfilled)
                     , calledShare = shown (follow.called / follow.promise) <$ guard (follow.promise /= 0)
                     }
+        )
+
+data AskAssigned = AskAssigned
+    { event :: UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskAssigned
+
+data Assigned = Assigned
+    { moved :: Scientific
+    , assigned :: Scientific
+    , unassigned :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed Assigned
+
+eventFollowUp :: Operation State
+eventFollowUp =
+    query
+        About
+            { name = "event_follow_up"
+            , title = "Follow how much of an event answers promises"
+            , description =
+                "For one event: how much it \"moved\", how much of that is \"assigned\" to the commitments it fulfils, and what is left \"unassigned\". \
+                \A payment of 200 that fulfils a fee of 180 leaves 20 unassigned: paid in excess, or in advance of a promise not yet made. "
+                    <> asOfHelp
+            }
+        ( \_ now (i :: AskAssigned) -> do
+            let s = seenOn i.asOf now
+            known <- found "event" s.events i.event
+            whole <- first unprocessable (Exchange.moved s known)
+            let answered = assignedOf (links s) known
+            pure Assigned{moved = shown whole, assigned = shown answered, unassigned = shown (whole - answered)}
         )
 
 -- ---------------------------------------------------------------------------

@@ -21,6 +21,7 @@ module Rea.Exchange (
     FollowUp (..),
     followUp,
     fulfilledOf,
+    assignedOf,
     valueOf,
 ) where
 
@@ -165,6 +166,10 @@ followUp s l = go Set.empty
 fulfilledOf :: State -> Links -> UUID -> Either Problem Rational
 fulfilledOf s l u = sum <$> traverse (\f -> f.qty <$ lookupEvent s f.event) (Map.findWithDefault [] u l.fulfilling)
 
+-- | How much of what an event moved fulfils commitments.
+assignedOf :: Links -> Event -> Rational
+assignedOf l e = sum (map (.qty) (Map.findWithDefault [] e.uuid l.fulfilledBy))
+
 {- | What an event is worth, before any addition to the price: what is
 promised in return for the part it fulfils of each commitment, counted in
 the resource type of that return. An event that fulfils commitments for
@@ -176,7 +181,7 @@ valueOf s l e = case Map.findWithDefault [] e.uuid l.fulfilledBy of
     [] -> Left (NoValue e.uuid)
     fulfilments -> do
         whole <- moved s e
-        let assigned = sum (map (.qty) fulfilments)
+        let assigned = assignedOf l e
         unless (assigned == whole) (Left (NotWhollyAssigned e.uuid whole assigned))
         traverse part fulfilments
   where
