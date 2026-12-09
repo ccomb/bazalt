@@ -107,18 +107,21 @@ appendMessage f msg = do
     IO.appendFile f $! decodeUtf8 (toStrict $ JSON.encode msg) `T.append` "\n"
     putStrLn "Message stored"
 
-{- | Why a journal cannot be replayed. A service never starts on a partial
-journal: it would rebuild a state that silently misses facts.
+{- | Why a service cannot start on a journal. It never starts on a partial
+journal: it would rebuild a state that silently misses facts. Nor on one it
+cannot open to append to: it would lose each fact it receives.
 -}
 data JournalError
     = Unreadable FilePath T.Text
     | BadLine FilePath Int T.Text
+    | Unwritable FilePath T.Text
     deriving (Eq, Show)
 
 describeJournalError :: JournalError -> T.Text
 describeJournalError = \case
     Unreadable f err -> T.pack f <> ": unreadable journal: " <> err
     BadLine f n err -> T.pack f <> ", line " <> T.pack (show n) <> ": " <> err
+    Unwritable f err -> T.pack f <> ": this journal cannot be written: " <> err
 
 -- | Read the whole journal. A missing file is an empty journal.
 readMessages :: FilePath -> IO (Either JournalError [Message])
@@ -133,9 +136,18 @@ parseJournal f = traverse decodeLine . zip [1 ..] . BS.lines
   where
     decodeLine (n, l) = first (BadLine f n . T.pack) $ JSON.eitherDecodeStrict l
 
--- | Read the journal at boot, or stop the service, naming the faulty line.
+{- | Whether the journal can be opened to append to it: its folder exists and
+the file may be written. A missing file is created, empty. A full disk is
+not seen here.
+-}
+writable :: FilePath -> IO (Either JournalError ())
+writable f = first (Unwritable f . T.pack . show) <$> try @IOException (IO.appendFile f T.empty)
+
+{- | Read the journal at boot, or stop the service, naming the faulty line
+or saying that the journal cannot be written.
+-}
 loadJournal :: FilePath -> IO [Message]
-loadJournal f = readMessages f >>= either (\err -> TIO.hPutStrLn stderr (describeJournalError err) >> exitFailure) pure
+loadJournal f = liftA2 (<*) (readMessages f) (writable f) >>= either (\err -> TIO.hPutStrLn stderr (describeJournalError err) >> exitFailure) pure
 
 getFragments :: Message -> [Fragment]
 getFragments (Message _ p) = case p of

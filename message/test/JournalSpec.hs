@@ -5,7 +5,7 @@ module JournalSpec (spec) where
 import Data.Aeson (encode)
 import Data.ByteString.Lazy.Char8 qualified as BL
 import Data.UUID (nil)
-import Message (JournalError (..), Message (..), readMessages)
+import Message (JournalError (..), Message (..), readMessages, writable)
 import MessageFlow (MessageFlow (Requested))
 import Metadata (Metadata (..))
 import Payload (Payload (RemovedAgent))
@@ -28,3 +28,16 @@ spec = describe "Journal" $ do
         withSystemTempDirectory "journal" $ \dir -> do
             r <- readMessages (dir </> "absent.txt")
             r `shouldBe` Right []
+    it "says that a journal in a missing folder cannot be written" $
+        withSystemTempDirectory "journal" $ \dir -> do
+            r <- writable (dir </> "absent" </> "messagestore.txt")
+            r `shouldSatisfy` \case
+                Left (Unwritable _ _) -> True
+                Left (Unreadable _ _) -> False
+                Left (BadLine{}) -> False
+                Right () -> False
+    it "finds writable a journal that does not exist yet, and leaves it empty" $
+        withSystemTempDirectory "journal" $ \dir -> do
+            let path = dir </> "messagestore.txt"
+            writable path >>= (`shouldBe` Right ())
+            readMessages path >>= (`shouldBe` Right [])
