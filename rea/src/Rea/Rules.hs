@@ -169,7 +169,7 @@ check s fact = case fact of
     AddedResource x -> its (TType TType.Resource) x.uuid *> known s (HType HType.ResourceType) x.type_
     RemovedResource u -> gone (TType TType.Resource) u (flowing s (TType TType.Resource) u)
     AddedEvent x -> its (TType TType.Event) x.uuid *> checkEvent s x
-    -- what it fulfils and the processes it belongs to are said with the event, and leave with it
+    -- what it fulfils and the processes it belongs to leave with it
     RemovedEvent u -> known s (TType TType.Event) u *> keepsCreated s fact
     AddedAgent x -> its (TType TType.Agent) x.uuid *> known s (HType HType.AgentType) x.type_
     RemovedAgent u -> gone (TType TType.Agent) u ([m.uuid | m <- movements s, u `elem` [m.provider, m.receiver]] <> termsNaming s (TType TType.Agent) u)

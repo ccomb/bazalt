@@ -25,6 +25,7 @@ data Told = Told
     , fees :: [UUID]
     -- ^ The fees of Ada, Blaise and Chloé, in that order.
     , blaisePaid :: UUID
+    , blaiseFee :: UUID
     , fullTime :: UUID
     , unsaid :: UUID -> Value
     -- ^ A membership promised to Ada with no quantity, by a commitment type.
@@ -101,7 +102,7 @@ story d = do
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
             blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, chloe, step4, newStep, rules, tooMuch, toNoPerson, nextYear, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            pure Told{jardiniers, fees, blaisePaid, blaiseFee, fullTime, owed, blaise, step7, chloe, step4, newStep, rules, tooMuch, toNoPerson, nextYear, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
         _ -> fail "the case has three members"
 
 -- | One more contract under the rules of the association.
@@ -203,5 +204,27 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         map (at ["what"] . toJSON) corrected `shouldBe` ["Ungrouped", "Grouped", "Ungrouped"]
         -- the index 700 of step 9 times the rate 0.2 of part time
         chloeFee d told `shouldReturn` [n 140]
+
+    it "assigns to Blaise's fee, now 300 €, the 20 € of his payment that fulfilled nothing" $ \(d, told) -> do
+        let whole part = ["event" .= told.blaisePaid, "fulfils" .= [object ["commitment" .= told.blaiseFee, "quantity" .= n part]]]
+        -- the fee cannot be fulfilled beyond its 300 €
+        refused d "assign_event" (whole 320) `shouldReturn` Just "unprocessable"
+        -- 200 € takes the place of the 180 € said when the payment was recorded
+        void $ write d "assign_event" (whole 200)
+        blaise d told `shouldReturn` (n 300, n 200, n 100)
+        paid <- ask d "event_follow_up" ["event" .= told.blaisePaid]
+        (at ["moved"] paid, at ["assigned"] paid, at ["unassigned"] paid) `shouldBe` (n 200, n 200, n 0)
+
+    it "takes back what a payment fulfils, and refuses when it fulfils nothing of that fee" $ \(d, told) -> do
+        let pair = ["event" .= told.blaisePaid, "commitment" .= told.blaiseFee]
+        void $ write d "unassign_event" pair
+        blaise d told `shouldReturn` (n 300, n 0, n 300)
+        refused d "unassign_event" pair `shouldReturn` Just "not found"
+        refused d "assign_event" ["event" .= told.blaiseFee, "fulfils" .= ([] :: [Value])] `shouldReturn` Just "not found"
+
+    it "refuses to assign a payment to nothing, or for nothing" $ \(d, told) -> do
+        refused d "assign_event" ["event" .= told.blaisePaid, "fulfils" .= ([] :: [Value])] `shouldReturn` Just "invalid input"
+        refused d "assign_event" ["event" .= told.blaisePaid, "fulfils" .= [object ["commitment" .= told.blaiseFee, "quantity" .= n 0]]] `shouldReturn` Just "invalid input"
   where
+    blaise d told = (\answer -> (at ["promised"] answer, at ["fulfilled"] answer, at ["left_to_fulfil"] answer)) <$> ask d "follow_up" ["commitment" .= told.blaiseFee]
     chloeFee d told = for (drop 2 told.fees) (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c])

@@ -61,6 +61,11 @@ On 31 March:
 
 The association has received 440 €.
 
+The 20 € Blaise paid in excess fulfil nothing. With the rate of full time
+corrected to 0.45, his fee becomes 202.50 €, and the association assigns
+his whole payment to it: 200 € paid towards the fee, 2.50 € left to pay,
+nothing in excess.
+
 ## What must be refused
 
 - A payment assigned to a fee for more than what is left to pay on it.
