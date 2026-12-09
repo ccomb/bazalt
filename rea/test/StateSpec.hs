@@ -19,6 +19,7 @@ import MessageFlow (MessageFlow (..))
 import Payload (Payload (..))
 import Process.Process (Process (Process))
 import Process.Reconcile (Reconciliation (Reconciliation))
+import Rea.Hierarchy (groupsOf)
 import Rea.State (ConfigKey (..), Entry (..), FieldKey (..), LinkKey (..), apply, empty, record, replay, scopeKey)
 import Rea.State qualified as State
 import ResourceType.Equivalence (Equivalence (Equivalence))
@@ -37,7 +38,7 @@ spec = do
         Map.keys association.resourceTypes `shouldBe` [euro, membership]
         Map.keys association.eventTypes `shouldBe` [membershipEvents]
         Map.keys association.events `shouldBe` [alixMembership]
-        Map.keys association.grouped `shouldBe` [LinkKey alix partTime, LinkKey alix step3]
+        Map.keys association.grouped `shouldBe` [LinkKey alix partTime 0, LinkKey alix step3 0]
         Map.size association.identifierTypes `shouldBe` 9
         Map.size association.valueTypes `shouldBe` 3
         Map.size association.values `shouldBe` 4
@@ -52,7 +53,7 @@ spec = do
         Map.keys s.agents `shouldBe` [hillWalkers]
         Map.member alix s.index `shouldBe` False
     it "takes an item out of a group on an ungrouping fact" $
-        Map.keys (after [Ungrouped (GroupLink.Link agents alix step3)]).grouped `shouldBe` [LinkKey alix partTime]
+        groupsOf (after [Ungrouped (GroupLink.Link agents alix step3 0)]) alix `shouldBe` [partTime]
     it "replaces an identifier written a second time for the same item and name" $ do
         let s = after [named agents alix "Alix B."]
         Map.lookup (FieldKey agents alix "Name") s.identifiers `shouldBe` Just (Identifier agents alix "Name" [Ident.Free "Alix B."])

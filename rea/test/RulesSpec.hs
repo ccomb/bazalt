@@ -22,6 +22,7 @@ import Data.UUID qualified as UUID
 import EventType.EventType (EventType (..), Transfer (..))
 import Flow (Flow (..))
 import Group.Group (Group (Group))
+import Group.Link qualified as GroupLink
 import GroupType.GroupType (GroupType (GroupType))
 import Hierarchy.Type qualified as HType
 import Importer
@@ -232,6 +233,14 @@ spec = do
             let granted receiver = happened extra Members.membershipGranted (Members.jardiniers, receiver) "1" (of_ Members.membership) (instant 1 5)
             check Members.members (granted Members.jardiniers) `shouldBe` Left (ReceiverOutOfScope Members.jardiniers Members.membershipGranted)
             check Members.members (granted Members.chloe) `shouldBe` Right ()
+        it "refuses to take a member out of a step from a day he is not on it" $ do
+            let out step since = Ungrouped (GroupLink.Link Members.agents Members.blaise step since)
+                moved = Members.membersWith Members.blaiseMoves
+            check moved (out Members.step7 0) `shouldBe` Left (NotInGroup Members.blaise Members.step7)
+            check moved (out Members.step7 (Members.in2027 2 28)) `shouldBe` Left (NotInGroup Members.blaise Members.step7)
+            check moved (out Members.step7 (Members.in2027 3 1)) `shouldBe` Right ()
+            check moved (out Members.step4 (Members.in2027 3 1)) `shouldBe` Left (NotInGroup Members.blaise Members.step4)
+            check moved (out Members.step4 0) `shouldBe` Right ()
 
     describe "the scopes of a type" $ do
         it "refuse a membership granted to an agent who is not a person" $ do

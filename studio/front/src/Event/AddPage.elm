@@ -13,6 +13,7 @@ import Expression.RationalInput as RationalInput exposing (RationalInput)
 import Flow
 import Group.Group as Group
 import Group.Input exposing (inputGroups)
+import Group.Link as GroupLink
 import Ident.Identifiable exposing (getIdentifiers)
 import Ident.Identifier as Identifier
 import Ident.Input exposing (inputIdentifiers)
@@ -23,7 +24,6 @@ import Ontology.Event.Event exposing (Event)
 import Ontology.EventType.EventType exposing (EventType)
 import Ontology.Expression exposing (Expression)
 import Ontology.Flow exposing (Flow(..))
-import Ontology.Group.Link exposing (Link)
 import Ontology.Hierarchy.Type as HType
 import Ontology.Ident.Identifier exposing (Identifier)
 import Ontology.Payload as Payload
@@ -473,10 +473,10 @@ update s msg model =
                                                     ++ List.map Payload.AddedValue (Dict.values model.resValues)
                                             )
                                    )
-                                ++ List.map (\uuid -> Payload.Grouped (Link (Type.TType TType.Event) e.uuid uuid)) (Dict.values <| Group.Input.added model.gsubmodel)
-                                ++ List.map (\uuid -> Payload.Ungrouped (Link (Type.TType TType.Event) e.uuid uuid)) (Dict.values <| Group.Input.removed model.gsubmodel)
-                                ++ List.map (\uuid -> Payload.Grouped (Link (Type.TType TType.Resource) (Flow.uuidOf e.flow) uuid)) (Dict.values <| Group.Input.added model.resgsubmodel)
-                                ++ List.map (\uuid -> Payload.Ungrouped (Link (Type.TType TType.Resource) (Flow.uuidOf e.flow) uuid)) (Dict.values <| Group.Input.removed model.resgsubmodel)
+                                ++ List.map (\uuid -> Payload.Grouped (GroupLink.fromStart (Type.TType TType.Event) e.uuid uuid)) (Dict.values <| Group.Input.added model.gsubmodel)
+                                ++ List.map (\uuid -> Payload.Ungrouped (GroupLink.fromStart (Type.TType TType.Event) e.uuid uuid)) (Dict.values <| Group.Input.removed model.gsubmodel)
+                                ++ List.map (\uuid -> Payload.Grouped (GroupLink.fromStart (Type.TType TType.Resource) (Flow.uuidOf e.flow) uuid)) (Dict.values <| Group.Input.added model.resgsubmodel)
+                                ++ List.map (\uuid -> Payload.Ungrouped (GroupLink.fromStart (Type.TType TType.Resource) (Flow.uuidOf e.flow) uuid)) (Dict.values <| Group.Input.removed model.resgsubmodel)
                                 ++ (if Dict.isEmpty model.processes then
                                         model.processTypes
                                             |> Dict.foldl (always (Shared.uuidAggregator model.seed)) []

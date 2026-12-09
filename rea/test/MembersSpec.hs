@@ -3,20 +3,25 @@
 
 module MembersSpec (spec) where
 
+import Association (processed)
 import Data.Map.Strict qualified as Map
+import Data.Time.Calendar (fromGregorian)
 import Data.UUID (UUID)
 import EventType.EventType (EventType (..))
+import Group.Link qualified as GroupLink
 import Importer (fulfils)
 import Members
+import Payload (Payload (Grouped, Ungrouped))
 import Rea.Balance (Balance (..), Stocked (..), balances)
 import Rea.Due (Way (..))
 import Rea.Eval (EvalError (NoResult))
 import Rea.Exchange (FollowUp (..), assignedOf, followUp, links, lookupCommitment, lookupEvent, moved, promised, valueOf)
+import Rea.Hierarchy (groupsOn)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.Scope (member)
-import Rea.State (State (eventTypes))
+import Rea.State (State (eventTypes), replay)
 import Rea.Statement (Account (Account), statement)
 import Rea.Statement qualified as Statement (Account (..))
 import Test.Hspec
@@ -61,6 +66,22 @@ spec = do
             (schedule s).problems `shouldContain` [NoQuantity doraEarlyFee NoResult]
         it "lets the rate of 2027 be corrected by naming the same day again" $
             feeIn (membersWith [rateOf2027, feeOf2027, figureFrom (in2027 1 1) fullTime "Rate" "0.6"]) adaFee2027 `shouldBe` Right 360
+    describe "Blaise, who moves from step 4 to step 7 on 1 March 2027" $ do
+        let fees s = map (feeIn s) [blaiseFee, blaiseFee2027, blaiseFee2028]
+            later = [rateOf2027] <> blaiseMoves <> blaiseLaterFees
+        it "keeps the fee of 2026 and the fee of 2027, agreed while he was on step 4: 180 € and 225 €" $
+            take 2 (fees (membersWith later)) `shouldBe` [Right 180, Right 225]
+        it "owes for 2028, agreed on 5 January 2028, the fee of step 7: 600 times 0.5, 300 €" $
+            feeIn (membersWith later) blaiseFee2028 `shouldBe` Right 300
+        it "owes the same fees when his move was written before everything else" $
+            fees (replay (map processed (blaiseMoves <> journal <> [rateOf2027] <> blaiseLaterFees))) `shouldBe` [Right 180, Right 225, Right 300]
+        it "is on one step each day: step 4 until the last day of February 2027, step 7 from 1 March" $ do
+            let s = membersWith blaiseMoves
+                steps on = filter (`elem` [step4, step7]) (groupsOn on s blaise)
+            map steps [fromGregorian 2027 2 28, fromGregorian 2027 3 1] `shouldBe` [[step4], [step7]]
+        it "moves on every day, the past included, when no day is given: the three fees follow" $
+            fees (membersWith (later <> [Ungrouped (GroupLink.Link agents blaise step4 0), Grouped (GroupLink.Link agents blaise step7 0)]))
+                `shouldBe` [Right 240, Right 300, Right 300]
     describe "the memberships granted on 5 January" $ do
         let s = asOf (day 1 5) members
             (missing, stock) = balances s

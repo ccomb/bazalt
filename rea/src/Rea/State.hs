@@ -13,6 +13,7 @@ module Rea.State (
     ScopeKey (..),
     ConfigKey (..),
     LinkKey (..),
+    Standing (..),
     ReconciliationKey (..),
     FulfilmentKey (..),
     EquivalenceKey (..),
@@ -168,8 +169,8 @@ apply = \case
     AddedValue v -> \s -> s{values = Map.insert (valueKey v) v s.values}
     Configured c -> \s -> s{configs = Map.insert (configKey c) c s.configs}
     Unconfigured c -> \s -> s{configs = Map.delete (configKey c) s.configs}
-    Grouped l -> \s -> s{grouped = Map.insert (linkKey l) l s.grouped}
-    Ungrouped l -> \s -> s{grouped = Map.delete (linkKey l) s.grouped}
+    Grouped l -> \s -> s{grouped = Map.insert (linkKey l) In s.grouped}
+    Ungrouped l -> \s -> s{grouped = Map.insert (linkKey l) Out s.grouped}
     Reconciled r -> \s -> s{reconciliations = Map.insert (reconciliationKey r) r s.reconciliations}
     Unreconciled r -> \s -> s{reconciliations = Map.delete (reconciliationKey r) s.reconciliations}
     Fulfilled f -> \s -> s{fulfilments = Map.insert (fulfilmentKey f) f s.fulfilments}

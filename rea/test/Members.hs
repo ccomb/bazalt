@@ -188,7 +188,7 @@ configuration =
                 , (partTime, employmentType, "Rate", "0.2")
                 ]
             ]
-        <> [ Grouped (GroupLink.Link agents who group)
+        <> [ Grouped (GroupLink.Link agents who group 0)
            | (who, theirs) <- [(ada, [step7, fullTime]), (blaise, [step4, fullTime]), (chloe, [step7, partTime])]
            , group <- theirs
            ]
@@ -255,8 +255,8 @@ doraJoins =
     [ AddedAgent (Agent TType.Agent dora person)
     , DefinedGroup (Group TType.Group retired employmentType Nothing people)
     , figureFrom (instant 6 1) retired "Rate" "0.1"
-    , Grouped (GroupLink.Link agents dora step7)
-    , Grouped (GroupLink.Link agents dora retired)
+    , Grouped (GroupLink.Link agents dora step7 0)
+    , Grouped (GroupLink.Link agents dora retired 0)
     , AddedCommitment (promise doraEarlyFee feeOwed (dora, jardiniers) fee (of_ euro) (instant 9 30))
     , AddedCommitment (promise doraLateFee feeOwed (dora, jardiniers) fee (of_ euro) (instant 9 30)){agreed = instant 6 5}
     ]
@@ -264,6 +264,26 @@ doraJoins =
 -- | An instant of 2027.
 in2027 :: Int -> Int -> POSIXTime
 in2027 month = startOf . fromGregorian 2027 month
+
+-- | On 1 March 2027 Blaise moves from step 4 to step 7.
+blaiseMoves :: [Payload]
+blaiseMoves =
+    [ Ungrouped (GroupLink.Link agents blaise step4 (in2027 3 1))
+    , Grouped (GroupLink.Link agents blaise step7 (in2027 3 1))
+    ]
+
+{- | The fees Blaise owes for 2027 and for 2028, each agreed on 5 January of
+its year: the first before he moves, the second after.
+-}
+blaiseFee2027, blaiseFee2028 :: UUID
+blaiseFee2027 = nth 109
+blaiseFee2028 = nth 110
+
+blaiseLaterFees :: [Payload]
+blaiseLaterFees =
+    [ AddedCommitment (promise u feeOwed (blaise, jardiniers) fee (of_ euro) agreed){agreed}
+    | (u, agreed) <- [(blaiseFee2027, in2027 1 5), (blaiseFee2028, startOf (fromGregorian 2028 1 5))]
+    ]
 
 -- | From 1 January 2027 the rate of full time is 0.5.
 rateOf2027 :: Payload

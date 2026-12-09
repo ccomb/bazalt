@@ -128,8 +128,8 @@ journal =
            , DefinedGroup (Group TType.Group step3 step Nothing (HasType agents))
            , named groups step3 "Step 3"
            , AddedValue (Value groups step3 "Index" (Leaf (Variable "Index" "600")) 0)
-           , Grouped (GroupLink.Link agents alix partTime)
-           , Grouped (GroupLink.Link agents alix step3)
+           , Grouped (GroupLink.Link agents alix partTime 0)
+           , Grouped (GroupLink.Link agents alix step3 0)
            , -- what is exchanged, and the membership itself
              AddedResourceType (ResourceType HType.ResourceType euro Nothing)
            , named resourceTypes euro "Euro"
