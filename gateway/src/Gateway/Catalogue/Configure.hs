@@ -25,7 +25,7 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import EventType.EventType qualified as EventType
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, naming, processKind, resourceKind, resourceTypeKind, single)
+import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, namedBy, naming, processKind, resourceKind, resourceTypeKind, single)
 import Gateway.Catalogue.Group (Factor, productOf)
 import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Hierarchy.Type qualified as HType
@@ -85,10 +85,10 @@ addType =
             }
         ( \context s (i :: AddType) ->
             let u = derivedUuid context "type"
-             in Right $ case i.kind of
-                    AgentType -> AddedAgentType (AgentType.AgentType HType.AgentType u i.parent) : naming s (HType HType.AgentType) u i.name
-                    ResourceType -> AddedResourceType (ResourceType.ResourceType HType.ResourceType u i.parent) : naming s resourceTypeKind u i.name
-                    ProcessType -> AddedProcessType (ProcessType.ProcessType HType.ProcessType u i.parent mempty) : naming s (HType HType.ProcessType) u i.name
+             in case i.kind of
+                    AgentType -> AddedAgentType (AgentType.AgentType HType.AgentType u i.parent) `namedBy` naming s (HType HType.AgentType) u i.name
+                    ResourceType -> AddedResourceType (ResourceType.ResourceType HType.ResourceType u i.parent) `namedBy` naming s resourceTypeKind u i.name
+                    ProcessType -> AddedProcessType (ProcessType.ProcessType HType.ProcessType u i.parent mempty) `namedBy` naming s (HType HType.ProcessType) u i.name
         )
 
 -- | What the events of a type hand over.
@@ -122,22 +122,21 @@ addEventType =
             }
         ( \context s (i :: AddEventType) ->
             let u = derivedUuid context "event type"
-             in Right $
-                    AddedEventType
-                        EventType.EventType
-                            { what = HType.EventType
-                            , uuid = u
-                            , parent = i.parent
-                            , providers = among i.providers
-                            , receivers = among i.receivers
-                            , resources = Anything
-                            , createResource = False
-                            , qty = single
-                            , transfers = case i.handsOver of
-                                Rights -> EventType.Rights
-                                Control -> EventType.Control
-                            }
-                        : naming s (HType HType.EventType) u i.name
+             in AddedEventType
+                    EventType.EventType
+                        { what = HType.EventType
+                        , uuid = u
+                        , parent = i.parent
+                        , providers = among i.providers
+                        , receivers = among i.receivers
+                        , resources = Anything
+                        , createResource = False
+                        , qty = single
+                        , transfers = case i.handsOver of
+                            Rights -> EventType.Rights
+                            Control -> EventType.Control
+                        }
+                    `namedBy` naming s (HType HType.EventType) u i.name
         )
 
 data AddCommitmentType = AddCommitmentType
@@ -170,7 +169,7 @@ addCommitmentType =
         ( \context s (i :: AddCommitmentType) -> do
             let u = derivedUuid context "commitment type"
             quantity <- maybe (Right asked) productOf i.quantity
-            pure (AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) : naming s (HType HType.CommitmentType) u i.name)
+            AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) `namedBy` naming s (HType HType.CommitmentType) u i.name
         )
 
 -- | The agents of a type, or every agent.
@@ -207,7 +206,7 @@ addContractType =
                 reach = case i.reach of
                     OwnContracts -> Term.OwnContracts
                     EveryExchange -> Term.EveryExchange
-             in Right (AddedContractType (ContractType HType.ContractType u i.parent [] reach) : naming s (HType HType.ContractType) u i.name)
+             in AddedContractType (ContractType HType.ContractType u i.parent [] reach) `namedBy` naming s (HType HType.ContractType) u i.name
         )
 
 -- ---------------------------------------------------------------------------
@@ -240,10 +239,10 @@ addItem =
             }
         ( \context s (i :: AddItem) ->
             let u = derivedUuid context "item"
-             in Right $ case i.kind of
-                    Agent -> AddedAgent (Agent.Agent TType.Agent u i.type_) : naming s agentKind u i.name
-                    Contract -> AddedContract (Contract.Contract TType.Contract u i.type_) : naming s (TType TType.Contract) u i.name
-                    Process -> AddedProcess (Process.Process TType.Process u i.type_) : naming s processKind u i.name
+             in case i.kind of
+                    Agent -> AddedAgent (Agent.Agent TType.Agent u i.type_) `namedBy` naming s agentKind u i.name
+                    Contract -> AddedContract (Contract.Contract TType.Contract u i.type_) `namedBy` naming s (TType TType.Contract) u i.name
+                    Process -> AddedProcess (Process.Process TType.Process u i.type_) `namedBy` naming s processKind u i.name
         )
 
 data AddResource = AddResource
@@ -267,7 +266,7 @@ addResource =
             }
         ( \context s (i :: AddResource) ->
             let u = derivedUuid context "resource"
-             in Right (AddedResource (Resource.Resource TType.Resource u i.type_ (exact i.quantity)) : naming s resourceKind u i.name)
+             in AddedResource (Resource.Resource TType.Resource u i.type_ (exact i.quantity)) `namedBy` naming s resourceKind u i.name
         )
 
 -- ---------------------------------------------------------------------------
