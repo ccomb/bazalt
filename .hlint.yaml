@@ -1,6 +1,8 @@
 # HLint configuration for Bazalt.
 #
-# Run locally with: hlint message store ident dumb studio/back
+# Run locally with ./lint.sh, which also runs the ban on partial functions.
+# That ban has its own file, .hlint-partials.yaml, because it does not reach
+# the test suites and hlint reads one configuration per invocation.
 #
 # A hygiene pass either *fixes* a hint or *baselines* it here with a one-line
 # reason, when the suggested rewrite conflicts with a stronger rule (code

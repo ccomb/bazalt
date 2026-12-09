@@ -208,9 +208,10 @@ elmName suffix = Name.Qualified ("Ontology" : T.splitOn "." (T.pack (SOP.moduleN
   where
     info = SOP.datatypeInfo (Proxy @a)
     typeName = T.pack (SOP.datatypeName info)
+    (initial, rest) = T.splitAt 1 typeName
     name
         | T.null suffix = typeName
-        | otherwise = T.cons (toLower (T.head typeName)) (T.tail typeName) <> suffix
+        | otherwise = T.map toLower initial <> rest <> suffix
 
 deriving anyclass instance SOP.Generic Agent.Agent.Agent
 deriving anyclass instance SOP.HasDatatypeInfo Agent.Agent.Agent
