@@ -134,7 +134,9 @@ an item of its own.
 invoice. Association: the fee due. Page 194.
 State: set aside. The balance due is computed, and an invoice is an
 identified group of events and commitments
-([ADR 0016](adr/0016-invoice-as-identified-group.md)).
+([ADR 0016](adr/0016-invoice-as-identified-group.md)). The statement of an
+agent adds it up per partner: what is promised, settled and left, and what
+was handed over beyond any promise.
 
 **Reconciliation**. Matching events that balance each other. Association:
 assigning a payment to a membership. Page 201. State: the word exists in
