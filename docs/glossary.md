@@ -150,8 +150,10 @@ resource type.
 **Value**. Quantitative information computed by an **Expression** (a
 formula). Association: fee = index × rate. Page 226. State:
 done in the studio, in the `rea` library and in the gateway, without
-units and without dates. The gateway calls it a figure, since it calls
-value what an event is worth.
+units. A value holds from a day, and a quantity reads the values of the day
+it was agreed on ([ADR 0028](adr/0028-a-figure-holds-from-a-day.md)); the
+studio only knows the latest one. The gateway calls it a figure, since it
+calls value what an event is worth.
 
 **Equivalence**. A link between two resource types, which composes with
 the others (a category). Three kinds: fixed and physical (1 tonne of
