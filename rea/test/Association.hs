@@ -16,7 +16,7 @@ import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Data.Word (Word32)
 import Event.Event (Event (..))
-import EventType.EventType (EventType (..))
+import EventType.EventType (EventType (..), Transfer (Rights))
 import Expression (Expression (..))
 import Expression.Binary qualified as B
 import Expression.Deeplink (DeepLink (..))
@@ -145,6 +145,7 @@ journal =
                     , resources = IsItem resourceTypes membership
                     , createResource = False
                     , qty = Leaf (Constant "1")
+                    , transfers = Rights
                     }
            , named eventTypes membershipEvents "Membership"
            , AddedValueType (ValueType "Fee" fee (HasUserType events membershipEvents) True)

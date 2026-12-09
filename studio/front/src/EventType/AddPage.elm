@@ -13,7 +13,7 @@ import Ident.Identifiable exposing (getIdentifiers)
 import Ident.Identifier as Identifier
 import Ident.Input exposing (inputIdentifiers)
 import Ontology.Configuration exposing (Configuration(..))
-import Ontology.EventType.EventType exposing (EventType)
+import Ontology.EventType.EventType exposing (EventType, Transfer(..))
 import Ontology.Group.Link exposing (Link)
 import Ontology.Hierarchy.Type as HType
 import Ontology.Ident.Identifier exposing (Identifier)
@@ -67,6 +67,7 @@ type alias Model =
     , hadMenu : Bool
     , isMenu : Bool
     , createResource : Bool
+    , transfers : Transfer
     }
 
 
@@ -89,6 +90,7 @@ type Msg
     | InputIdentifier Identifier
     | InputIsMenu Bool
     | InputCreateResource Bool
+    | InputHandsOverControl Bool
     | GroupMsg Group.Input.Msg
     | InputValue Value
     | Button Step.Msg
@@ -145,6 +147,7 @@ init s f =
             , gsubmodel = initgroups
             , isMenu = True
             , createResource = False
+            , transfers = Rights
             , hadMenu = True
             , warning = ""
             , step = Step.Step StepType
@@ -209,6 +212,7 @@ init s f =
                     , hadMenu = hadMenu
                     , isMenu = hadMenu
                     , createResource = Maybe.map .createResource et |> Maybe.withDefault False
+                    , transfers = Maybe.map .transfers et |> Maybe.withDefault Rights
                   }
                 , Effect.batch
                     [ closeMenu f s.menu
@@ -262,6 +266,18 @@ update s msg model =
 
         InputCreateResource createResource ->
             ( { model | createResource = createResource }, Effect.none )
+
+        InputHandsOverControl control ->
+            ( { model
+                | transfers =
+                    if control then
+                        Control
+
+                    else
+                        Rights
+              }
+            , Effect.none
+            )
 
         GroupMsg submsg ->
             let
@@ -326,7 +342,7 @@ checkStep model =
 validate : Model -> Result String EventType
 validate m =
     Result.map
-        (EventType HType.EventType m.uuid m.type_ m.providers m.receivers m.resources m.createResource)
+        (\qty -> EventType HType.EventType m.uuid m.type_ m.providers m.receivers m.resources m.createResource qty m.transfers)
         (Expression.Editor.checkExpression m.editor)
 
 
@@ -381,6 +397,13 @@ viewContent model s =
                                 , icon = Input.defaultCheckbox
                                 , checked = model.createResource
                                 , label = Input.labelRight [] <| text "Create the resource with the event (for services)"
+                                }
+                            , Input.checkbox
+                                []
+                                { onChange = InputHandsOverControl
+                                , icon = Input.defaultCheckbox
+                                , checked = model.transfers == Control
+                                , label = Input.labelRight [] <| text "Hands over the resource itself, not the rights on it (transport, storage)"
                                 }
                             ]
                         ]

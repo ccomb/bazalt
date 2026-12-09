@@ -22,7 +22,7 @@ import Data.Time.Clock.POSIX (POSIXTime)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Event.Event (Event)
-import EventType.EventType (EventType)
+import EventType.EventType (EventType, Transfer)
 import Expression (Expression (..))
 import Expression.Binary qualified as B
 import Expression.Deeplink (DeepLink (..))
@@ -167,6 +167,7 @@ instance Arbitrary ProcessLink where arbitrary = genericArbitraryU
 instance Arbitrary ProcessType where arbitrary = genericArbitraryU
 instance Arbitrary ProcessTypeLink where arbitrary = genericArbitraryU
 instance Arbitrary Reconciliation where arbitrary = genericArbitraryU
+instance Arbitrary Transfer where arbitrary = genericArbitraryU
 instance Arbitrary Resource where arbitrary = genericArbitraryU
 instance Arbitrary ResourceLink where arbitrary = genericArbitraryU
 instance Arbitrary ResourceType where arbitrary = genericArbitraryU

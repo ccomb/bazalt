@@ -1,7 +1,10 @@
 module Ontology.EventType.EventType exposing
     ( EventType
+    , Transfer(..)
     , eventTypeDecoder
     , eventTypeEncoder
+    , transferDecoder
+    , transferEncoder
     )
 
 import Json.Decode
@@ -23,6 +26,7 @@ type alias EventType =
     , resources : Ontology.Scope.Scope
     , createResource : Bool
     , qty : Ontology.Expression.Expression
+    , transfers : Transfer
     }
 
 
@@ -37,6 +41,7 @@ eventTypeEncoder a =
         , ( "resources", Ontology.Scope.scopeEncoder a.resources )
         , ( "createResource", Json.Encode.bool a.createResource )
         , ( "qty", Ontology.Expression.expressionEncoder a.qty )
+        , ( "transfers", transferEncoder a.transfers )
         ]
 
 
@@ -51,3 +56,36 @@ eventTypeDecoder =
         |> Json.Decode.Pipeline.required "resources" Ontology.Scope.scopeDecoder
         |> Json.Decode.Pipeline.required "createResource" Json.Decode.bool
         |> Json.Decode.Pipeline.required "qty" Ontology.Expression.expressionDecoder
+        |> Json.Decode.Pipeline.required "transfers" transferDecoder
+
+
+type Transfer
+    = Rights
+    | Control
+
+
+transferEncoder : Transfer -> Json.Encode.Value
+transferEncoder a =
+    case a of
+        Rights ->
+            Json.Encode.string "Rights"
+
+        Control ->
+            Json.Encode.string "Control"
+
+
+transferDecoder : Json.Decode.Decoder Transfer
+transferDecoder =
+    Json.Decode.string
+        |> Json.Decode.andThen
+            (\a ->
+                case a of
+                    "Rights" ->
+                        Json.Decode.succeed Rights
+
+                    "Control" ->
+                        Json.Decode.succeed Control
+
+                    _ ->
+                        Json.Decode.fail "No matching constructor"
+            )
