@@ -235,10 +235,11 @@ them by what they do; the two invented cases are entered through them in
 before it, in the order the store received them. `docs/adr/0018` says what
 is checked; `Rea.Rules.check` has one case per kind of fact, and each reason
 to refuse is a constructor of `Refusal` with its sentence. Taking an item
-back is a bare removal, in `remove_item` as in the studio, and no operation
-and no page takes a fulfilment or an equivalence back: so an event leaves
+back is a bare removal, in `remove_item` as in the studio: an event leaves
 with what it fulfils and the processes it belongs to, and a resource type
-with its equivalences, as `Rea.State.apply` drops them. A commitment or a
+with its equivalences, as `Rea.State.apply` drops them. `unassign_event`
+takes one fulfilment back; no operation and no page takes an equivalence
+back. A commitment or a
 process stays until the events that fulfil it or belong to it are taken
 back. A correction that leaves a commitment fulfilled beyond its new promise
 is not refused: a view lists it (`docs/adr/0023`). After an outage, `rules`

@@ -16,6 +16,7 @@ import CommitmentType.CommitmentType (CommitmentType (..))
 import Data.Aeson (FromJSON)
 import Data.Bifunctor (bimap)
 import Data.Foldable (toList)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
@@ -28,11 +29,11 @@ import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSc
 import Payload (Payload (..))
 import Process.Reconcile (Reconciliation (..))
 import Rea.Process (At (..), Key (..), split)
-import Rea.State (State (..))
+import Rea.State (FulfilmentKey (..), State (..))
 import Typed.Type qualified as TType
 
 recording :: [Operation State]
-recording = [agreeExchange, addCall, recordEvent, allocateCost, removeItem]
+recording = [agreeExchange, addCall, recordEvent, assignEvent, unassignEvent, allocateCost, removeItem]
 
 -- ---------------------------------------------------------------------------
 -- What is agreed
@@ -212,7 +213,7 @@ recordEvent =
                 \over to the \"receiver\": a shipment, a delivery, a payment, a service rendered, goods entering a warehouse. \"type\" is the event type, \
                 \which says whether rights or the thing itself change hands; a delivery from a warehouse is two events, the rights from the seller and the goods \
                 \from the warehouse keeper. \"fulfils\" lists the commitments this event fulfils and for how much each, in the unit of the commitment: \
-                \one payment can settle several commitments. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
+                \one payment can settle several commitments, and what it fulfils can also be said later with assign_event. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
                 \nothing has no value. \"process\" is the process (the deal, the project) the whole event belongs to: its purchases and its sales. \
                 \A payment and a movement of goods belong to no process: the first is not a revenue, the second fulfils nothing. \
                 \A cost shared between several processes is left out here and split with allocate_cost. The \"uuid\" of the first fact written is the event's identifier."
@@ -220,10 +221,68 @@ recordEvent =
         ( \context s (i :: RecordEvent) -> do
             flow <- flowOf s i.resource
             let u = derivedUuid context "event"
+            fulfilled <- fulfilling u (fromMaybe [] i.fulfils)
             pure $
                 AddedEvent Event{what = TType.Event, uuid = u, when = instant i.on, qty = constant i.quantity, type_ = i.type_, provider = i.provider, receiver = i.receiver, flow}
-                    : [Fulfilled Fulfilment{event = u, commitment = part.commitment, qty = exact part.quantity} | part <- fromMaybe [] i.fulfils]
+                    : fulfilled
                         <> [Reconciled Reconciliation{qty = exact i.quantity, event = u, process} | process <- toList i.process]
+        )
+
+{- | The facts that say which commitments an event fulfils. A part of zero
+or less fulfils nothing, and would still tie the event to the commitment.
+-}
+fulfilling :: UUID -> [Part] -> Either Refusal [Payload]
+fulfilling event = traverse $ \part ->
+    if exact part.quantity > 0
+        then Right (Fulfilled Fulfilment{event, commitment = part.commitment, qty = exact part.quantity})
+        else Left (InvalidInput "A part that fulfils a commitment has a quantity above zero. To say that an event does not fulfil a commitment after all, use unassign_event.")
+
+data AssignEvent = AssignEvent
+    { event :: UUID
+    , fulfils :: [Part]
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AssignEvent
+
+assignEvent :: Operation State
+assignEvent =
+    command
+        About
+            { name = "assign_event"
+            , title = "Say what an event already recorded fulfils"
+            , description =
+                "Say, after the fact, which commitments an event already recorded fulfils: a payment received before anyone knew what it paid, \
+                \the part of a payment left over once a fee was corrected, a delivery matched to its order later. \"event\" is the identifier of the event \
+                \and \"fulfils\" lists the commitments with, for each, the whole quantity of this event that fulfils it, in the unit of the commitment: \
+                \it takes the place of what was said before for that event and that commitment, and leaves the other commitments of the event as they are. \
+                \A payment of 200 € of which 180 € settle a fee, then assigned for 200 € to that fee, settles it for 200 €, not for 380 €."
+            }
+        ( \_ s (i :: AssignEvent) ->
+            present s (kindType Kind.Event) i.event *> case i.fulfils of
+                [] -> Left (InvalidInput "\"fulfils\" names no commitment: nothing would be written. To take back what an event fulfils, use unassign_event.")
+                parts -> fulfilling i.event parts
+        )
+
+data UnassignEvent = UnassignEvent
+    { event :: UUID
+    , commitment :: UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed UnassignEvent
+
+unassignEvent :: Operation State
+unassignEvent =
+    command
+        About
+            { name = "unassign_event"
+            , title = "Take back what an event fulfils"
+            , description =
+                "Say that an event does not fulfil a commitment after all: a payment matched to the wrong invoice. \"event\" is the identifier of the event \
+                \and \"commitment\" the commitment it no longer fulfils. The event stays, with what else it fulfils; to give the part to another commitment, \
+                \use assign_event."
+            }
+        ( \_ s (i :: UnassignEvent) ->
+            maybe (Left (NotFound "This event does not fulfil this commitment.")) (Right . pure . Unfulfilled) (Map.lookup (FulfilmentKey i.event i.commitment) s.fulfilments)
         )
 
 data AllocateCost = AllocateCost

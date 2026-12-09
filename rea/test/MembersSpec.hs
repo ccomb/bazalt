@@ -57,7 +57,6 @@ spec = do
         it "gives the same fees when the rate of 2027 was written before the one of 2026" $
             fees (writtenFirst rateOf2027 [feeOf2027]) `shouldBe` [Right 240, Right 180, Right 120, Right 300]
         it "lets the rate of 2026 be corrected: the fees of 2026 follow, the one of 2027 does not" $
-            -- the case names no other rate for 2026: 0.45 is chosen here
             fees (membersWith [rateOf2027, feeOf2027, figure fullTime "Rate" "0.45"]) `shouldBe` [Right 270, Right (405 / 2), Right 120, Right 300]
         it "leaves without a quantity a fee agreed before any rate of the member's employment type holds, and reports it" $ do
             let s = membersWith doraJoins
@@ -128,6 +127,10 @@ spec = do
             let (problems, accounts) = statement (asOf (day 3 31) (membersWith [figure step4 "Index" "375"])) jardiniers
             filter ((== blaise) . (.partner)) accounts `shouldContain` [Account blaise euro Receives 150 150 50]
             problems `shouldBe` [Overfulfilled blaiseFee 30]
+        it "has nothing paid in excess once Blaise's whole payment is assigned to a fee corrected to 202.50 €" $ do
+            let (problems, accounts) = statement (membersWith [figure fullTime "Rate" "0.45", fulfils blaisePaid blaiseFee 200]) jardiniers
+            filter ((== blaise) . (.partner)) accounts `shouldContain` [Account blaise euro Receives (405 / 2) 200 0]
+            problems `shouldBe` []
         it "reports a payment assigned for more than it moved, which would settle more than was paid" $ do
             let (problems, accounts) = statement (membersWith [fulfils blaisePaid chloeFee 120]) jardiniers
             problems `shouldBe` [NotWhollyAssigned blaisePaid 200 300]
