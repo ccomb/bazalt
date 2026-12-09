@@ -14,7 +14,10 @@ extra-doc-files:    CHANGELOG.md
 -- extra-source-files:
 
 common warnings
-    ghc-options: -Wall -O
+    -- No optimization level here: a flag in this file would win over the
+    -- project file, and the level follows what the build is for (see
+    -- gen-cabal-config.sh).
+    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors
 
 library
     import:           warnings
@@ -75,11 +78,9 @@ library
         , bytestring
         , containers
         , directory
-        , scientific
         , time
         , text
         , uuid ^>=1.3
-        , vector
     hs-source-dirs:   src
     default-language: GHC2021
 
@@ -123,6 +124,4 @@ test-suite bazalt-message-test
         , temporary
         , hspec
         , QuickCheck
-        , text
-        , time
         , uuid
