@@ -34,6 +34,7 @@ module Rea.State (
 import Agent.Agent qualified as Agent
 import AgentType.AgentType qualified as AgentType
 import Commitment.Commitment qualified as Commitment
+import Commitment.Fulfilment qualified as Fulfilment
 import CommitmentType.CommitmentType qualified as CommitmentType
 import Contract.Contract qualified as Contract
 import ContractType.ContractType qualified as ContractType
@@ -56,6 +57,7 @@ import ProcessType.ProcessType qualified as ProcessType
 import Rea.Scope (member)
 import Rea.State.Types
 import Resource.Resource qualified as Resource
+import ResourceType.Equivalence qualified as Equivalence
 import ResourceType.ResourceType qualified as ResourceType
 import Type (Type (..))
 import Typed.Type qualified as TType
@@ -83,7 +85,12 @@ apply :: Payload -> State -> State
 apply = \case
     InitiatedConnection _ -> id
     AddedResourceType x -> enter (HType HType.ResourceType) x.uuid x.parent . \s -> s{resourceTypes = Map.insert x.uuid x s.resourceTypes}
-    RemovedResourceType u -> leave u . \s -> s{resourceTypes = Map.delete u s.resourceTypes}
+    RemovedResourceType u ->
+        leave u . \s ->
+            s
+                { resourceTypes = Map.delete u s.resourceTypes
+                , equivalences = Map.filter (\e -> e.from /= u && e.to /= u) s.equivalences
+                }
     AddedEventType x -> enter (HType HType.EventType) x.uuid x.parent . \s -> s{eventTypes = Map.insert x.uuid x s.eventTypes}
     RemovedEventType u -> leave u . \s -> s{eventTypes = Map.delete u s.eventTypes}
     AddedAgentType x -> enter (HType HType.AgentType) x.uuid x.parent . \s -> s{agentTypes = Map.insert x.uuid x s.agentTypes}
@@ -99,11 +106,21 @@ apply = \case
     AddedResource x -> enter (TType TType.Resource) x.uuid (Just x.type_) . \s -> s{resources = Map.insert x.uuid x s.resources}
     RemovedResource u -> leave u . \s -> s{resources = Map.delete u s.resources}
     AddedEvent x -> enter (TType TType.Event) x.uuid (Just x.type_) . \s -> s{events = Map.insert x.uuid x s.events}
-    RemovedEvent u -> leave u . \s -> s{events = Map.delete u s.events}
+    RemovedEvent u ->
+        leave u . \s ->
+            s
+                { events = Map.delete u s.events
+                , fulfilments = Map.filter ((/= u) . (.event)) s.fulfilments
+                }
     AddedAgent x -> enter (TType TType.Agent) x.uuid (Just x.type_) . \s -> s{agents = Map.insert x.uuid x s.agents}
     RemovedAgent u -> leave u . \s -> s{agents = Map.delete u s.agents}
     AddedCommitment x -> enter (TType TType.Commitment) x.uuid (Just x.type_) . \s -> s{commitments = Map.insert x.uuid x s.commitments}
-    RemovedCommitment u -> leave u . \s -> s{commitments = Map.delete u s.commitments}
+    RemovedCommitment u ->
+        leave u . \s ->
+            s
+                { commitments = Map.delete u s.commitments
+                , fulfilments = Map.filter ((/= u) . (.commitment)) s.fulfilments
+                }
     AddedContract x -> enter (TType TType.Contract) x.uuid (Just x.type_) . \s -> s{contracts = Map.insert x.uuid x s.contracts}
     RemovedContract u -> leave u . \s -> s{contracts = Map.delete u s.contracts}
     AddedProcess x -> enter (TType TType.Process) x.uuid (Just x.type_) . \s -> s{processes = Map.insert x.uuid x s.processes}

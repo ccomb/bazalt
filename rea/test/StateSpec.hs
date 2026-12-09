@@ -6,6 +6,7 @@ module StateSpec (spec) where
 import Agent.Agent (Agent (Agent))
 import Arbitrary ()
 import Association
+import Commitment.Fulfilment (Fulfilment (Fulfilment))
 import Configuration.Zone (Zone (..))
 import Data.List (sort)
 import Data.Map.Strict qualified as Map
@@ -20,6 +21,7 @@ import Process.Process (Process (Process))
 import Process.Reconcile (Reconciliation (Reconciliation))
 import Rea.State (ConfigKey (..), Entry (..), FieldKey (..), LinkKey (..), apply, empty, record, replay, scopeKey)
 import Rea.State qualified as State
+import ResourceType.Equivalence (Equivalence (Equivalence))
 import Scope (Scope (..))
 import Test.Hspec (Spec, it, shouldBe)
 import Test.Hspec.QuickCheck (prop)
@@ -71,6 +73,16 @@ spec = do
             facts = [AddedProcess (Process TType.Process renewal (nth 51)), Reconciled (Reconciliation 1 alixMembership renewal)]
         Map.size (after facts).reconciliations `shouldBe` 1
         Map.size (after (facts <> [RemovedProcess renewal])).reconciliations `shouldBe` 0
+    it "drops the fulfilments of an event or of a commitment that is removed" $ do
+        let paid = Fulfilled (Fulfilment (nth 60) (nth 61) 1)
+        Map.size (after [paid]).fulfilments `shouldBe` 1
+        Map.size (after [paid, RemovedEvent (nth 60)]).fulfilments `shouldBe` 0
+        Map.size (after [paid, RemovedCommitment (nth 61)]).fulfilments `shouldBe` 0
+    it "drops the equivalences of a resource type that is removed" $ do
+        let rate = DefinedEquivalence (Equivalence (nth 62) (nth 63) 2 0)
+        Map.size (after [rate]).equivalences `shouldBe` 1
+        Map.size (after [rate, RemovedResourceType (nth 62)]).equivalences `shouldBe` 0
+        Map.size (after [rate, RemovedResourceType (nth 63)]).equivalences `shouldBe` 0
     it "replays only the processed messages" $ do
         let newcomer = AddedAgent (Agent TType.Agent (nth 12) person)
             waiting = flowing Requested newcomer
