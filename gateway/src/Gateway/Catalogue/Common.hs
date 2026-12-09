@@ -26,6 +26,7 @@ module Gateway.Catalogue.Common (
     exact,
     constant,
     single,
+    asked,
     written,
     shown,
     instant,
@@ -54,7 +55,7 @@ import Data.Time.Clock.POSIX (POSIXTime)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Expression (Expression (Leaf))
-import Expression.Observable (Observable (Constant))
+import Expression.Observable (Observable (Constant, Variable))
 import Flow (Flow (..))
 import GHC.Generics (Generic)
 import Gateway.Operation (Closed (..), Context (..), Refusal (..), ToSchema)
@@ -166,6 +167,13 @@ constant = Leaf . Constant . written
 -- | The quantity a type proposes for its events and commitments when it computes none.
 single :: Expression
 single = Leaf (Constant "1")
+
+{- | The quantity of a commitment type that computes none: a number each
+promise has to give. No list of factors makes this expression, so a type that
+computes one, were it the number 1, is never taken for a type that does not.
+-}
+asked :: Expression
+asked = Leaf (Variable "Quantity" "")
 
 -- | A number of an input as the journal writes it: an integer, or a decimal with no exponent.
 written :: Quantity -> Text

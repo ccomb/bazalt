@@ -26,8 +26,10 @@ data Told = Told
     -- ^ The fees of Ada, Blaise and Chloé, in that order.
     , blaisePaid :: UUID
     , fullTime :: UUID
-    , plain :: Value
-    -- ^ A membership promised to Ada with no quantity, by a type that computes none.
+    , unsaid :: UUID -> Value
+    -- ^ A membership promised to Ada with no quantity, by a commitment type.
+    , owed :: UUID
+    -- ^ A commitment type that computes no quantity.
     }
 
 -- | A factor read on the group of a type the provider of a commitment is in.
@@ -76,7 +78,7 @@ story d = do
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
             blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, blaisePaid, fullTime, plain = object ["type" .= owed, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
         _ -> fail "the case has three members"
 
 -- | Record an event that fulfils one commitment for a part of what it moves.
@@ -106,8 +108,13 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         (at ["moved"] answer, at ["assigned"] answer, at ["unassigned"] answer) `shouldBe` (n 200, n 180, n 20)
 
     it "refuses a promise with no quantity when its type computes none" $ \(d, told) ->
-        refused d "agree_exchange" ["contract" .= told.jardiniers, "agreed" =: "2026-01-05", "given" .= told.plain, "in_return" .= told.plain]
+        refused d "agree_exchange" ["contract" .= told.jardiniers, "agreed" =: "2026-01-05", "given" .= told.unsaid told.owed, "in_return" .= told.unsaid told.owed]
             `shouldReturn` Just "unprocessable"
+
+    it "takes a rule that is the number 1 for a rule, not for the lack of one" $ \(d, told) -> do
+        gift <- new d "add_commitment_type" ["name" =: "One of it", "quantity" .= [object ["from" =: "number", "number" .= n 1]]]
+        promised <- news d "agree_exchange" ["contract" .= told.jardiniers, "agreed" =: "2026-01-05", "given" .= told.unsaid gift, "in_return" .= told.unsaid gift]
+        for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 1, n 1]
 
     it "has received 440 €" $ \(d, told) -> do
         answer <- ask d "stock" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
