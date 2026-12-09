@@ -14,8 +14,10 @@ RUN apt-get update \
         markdown \
         npm \
         rsync \
-    && npm install -g elm@latest-${ELM_VERSION} uglify-js \
-    && cabal update
+    && npm install -g elm@latest-${ELM_VERSION} uglify-js
+
+COPY update-hackage-index.sh /srv/
+RUN ./update-hackage-index.sh
 
 COPY cabal.project versions.env gen-cabal-config.sh /srv/
 COPY message /srv/message
