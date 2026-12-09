@@ -114,6 +114,12 @@ agreeExchange =
                 \A promise that gives no \"quantity\" takes the one its commitment type computes (see add_commitment_type): a fee that follows from a scale. \
                 \\"agreed\" is the day of the agreement, from which terms such as \"30 % on order\" count. The terms of the contract's type, and tax laws, \
                 \then say when parts of the return fall due and what is added to it: do not enter taxes or instalments by hand. \
+                \A credit note, or goods sent back, is the same exchange the other way round, with no negative quantity: the buyer hands back what the \
+                \credit names and the seller owes the amount of the credit in return. Record the event that hands it back with record_event, under an \
+                \event type whose \"hands_over\" is \"rights_back\" (a child of the type of the first event, so that the same taxes apply), and for \
+                \the process the cost or the sale was in: its cost or its revenue drops, and the taxes go back by themselves. \
+                \A credit that takes nothing back and only lowers a price names the resource type with a quantity of 1, never a lot: \
+                \a lot named would be counted as partly gone back. \
                 \The first fact written is the commitment given, the second the commitment in return: their \"uuid\" are what events will fulfil."
             }
         ( \context s (i :: AgreeExchange) -> do

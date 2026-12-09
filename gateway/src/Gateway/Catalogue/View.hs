@@ -444,7 +444,9 @@ data MarginRow = MarginRow
 
 data ProcessSummary = ProcessSummary
     { received :: [PieceRow]
+    , givenBack :: [PieceRow]
     , provided :: [PieceRow]
+    , takenBack :: [PieceRow]
     , cost :: Scientific
     , revenue :: Scientific
     , margin :: Maybe MarginRow
@@ -461,7 +463,10 @@ processSummary =
             , title = "Sum up what a process cost and brought in"
             , description =
                 "For one process (a deal, a project) seen by one \"agent\": the parts of events the agent \"received\" through it (purchases, and the shares \
-                \of costs split by allocate_cost) and those it \"provided\" (sales), each with its value, then the total \"cost\" and \"revenue\". \
+                \of costs split by allocate_cost) and those it \"provided\" (sales), each with its value. Events whose type hands rights back are apart: \
+                \\"given_back\" is what the agent handed back (goods returned to a supplier, what a credit note received takes off) and \"taken_back\" \
+                \what was handed back to it (goods a customer returned, what a credit note given takes off). The \"cost\" is what was received less what \
+                \was given back, the \"revenue\" what was provided less what was taken back. \
                 \The quantity of a share of a cost is the part of the event given to this process (0.9 of a freight). \
                 \Every value is converted into the resource type \"valued_in\" (a currency) at the rate of the day of its event. \
                 \When one thing was bought and sold, \"margin\" gives the quantity bought, the cost per unit, the quantity sold, the cost of what was sold \
@@ -473,9 +478,9 @@ processSummary =
             let s = seenOn i.asOf now
             total <- first unprocessable (summary s i.agent i.valuedIn i.process)
             let (margin, noMargin) = case total.sold of
-                    NothingProvided -> (Nothing, Just "Nothing went out through this process yet.")
+                    NothingProvided -> (Nothing, Just "Nothing went out through this process yet, or all of it came back.")
                     SeveralProvided _ -> (Nothing, Just "Several different things went out through this process: its cost cannot be spread over one of them.")
-                    NeverReceived _ -> (Nothing, Just "What went out through this process never came in through it: there is no cost to set against it.")
+                    NeverReceived _ -> (Nothing, Just "What went out through this process never came in through it, or went back whole: there is no cost to set against it.")
                     OtherLotsReceived _ -> (Nothing, Just "Other lots came in through this process than the one that went out: their cost is not a cost of that one. Follow each lot as a process of its own.")
                     Sold m ->
                         ( Just
@@ -490,7 +495,7 @@ processSummary =
                                 }
                         , Nothing
                         )
-            pure ProcessSummary{received = map (piece s) total.received, provided = map (piece s) total.provided, cost = shown total.cost, revenue = shown total.revenue, margin, noMargin}
+            pure ProcessSummary{received = map (piece s) total.received, givenBack = map (piece s) total.givenBack, provided = map (piece s) total.provided, takenBack = map (piece s) total.takenBack, cost = shown total.cost, revenue = shown total.revenue, margin, noMargin}
         )
 
 piece :: State -> Piece -> PieceRow
