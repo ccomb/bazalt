@@ -23,6 +23,7 @@ library
         , Gateway.Catalogue.Group
         , Gateway.Catalogue.Record
         , Gateway.Catalogue.View
+        , Gateway.Cli
         , Gateway.Engine
         , Gateway.Http
         , Gateway.Mcp
@@ -58,8 +59,10 @@ executable gateway
     default-language: GHC2021
     build-depends:
         base >=4.18
+        , aeson
         , bazalt-gateway
         , bazalt-rea
+        , bytestring
         , optparse-applicative
         , text
         , warp
@@ -73,6 +76,7 @@ test-suite bazalt-gateway-test
     other-modules:
         AuthSpec
         , CatalogueSpec
+        , CliSpec
         , CommandSpec
         , Desk
         , DispatchSpec
