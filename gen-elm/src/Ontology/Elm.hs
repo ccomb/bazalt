@@ -68,6 +68,7 @@ import Process.Process qualified
 import Process.Reconcile qualified
 import ProcessType.ProcessType qualified
 import Resource.Resource qualified
+import ResourceType.Equivalence qualified
 import ResourceType.ResourceType qualified
 import Scope qualified
 import Service qualified
@@ -155,6 +156,7 @@ definitions =
             , jsonDefinitions @ContractType.Term.DueStep
             , jsonDefinitions @ContractType.Term.Reach
             , jsonDefinitions @EventType.EventType.Transfer
+            , jsonDefinitions @ResourceType.Equivalence.Equivalence
             ]
 
 -- Primitives, whose Elm codecs are written by hand in Ontology.Prim.
@@ -385,6 +387,8 @@ deriving anyclass instance SOP.Generic ContractType.Term.Reach
 deriving anyclass instance SOP.HasDatatypeInfo ContractType.Term.Reach
 deriving anyclass instance SOP.Generic EventType.EventType.Transfer
 deriving anyclass instance SOP.HasDatatypeInfo EventType.EventType.Transfer
+deriving anyclass instance SOP.Generic ResourceType.Equivalence.Equivalence
+deriving anyclass instance SOP.HasDatatypeInfo ResourceType.Equivalence.Equivalence
 
 deriving via Tagged Agent.Agent.Agent instance HasElmType Agent.Agent.Agent
 deriving via Tagged Agent.Agent.Agent instance HasElmDecoder Aeson.Value Agent.Agent.Agent
@@ -602,6 +606,9 @@ deriving via Tagged ContractType.Term.Reach instance HasElmEncoder Aeson.Value C
 deriving via Tagged EventType.EventType.Transfer instance HasElmType EventType.EventType.Transfer
 deriving via Tagged EventType.EventType.Transfer instance HasElmDecoder Aeson.Value EventType.EventType.Transfer
 deriving via Tagged EventType.EventType.Transfer instance HasElmEncoder Aeson.Value EventType.EventType.Transfer
+deriving via Tagged ResourceType.Equivalence.Equivalence instance HasElmType ResourceType.Equivalence.Equivalence
+deriving via Tagged ResourceType.Equivalence.Equivalence instance HasElmDecoder Aeson.Value ResourceType.Equivalence.Equivalence
+deriving via Tagged ResourceType.Equivalence.Equivalence instance HasElmEncoder Aeson.Value ResourceType.Equivalence.Equivalence
 
 instance HasElmType Payload.Payload where
     elmDefinition = Just $ deriveElmTypeDefinition @Payload.Payload defaultOptions (elmName @Payload.Payload "")

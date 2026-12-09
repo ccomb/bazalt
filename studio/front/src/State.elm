@@ -463,6 +463,13 @@ aggregate msg state =
         Unfulfilled _ ->
             commonState
 
+        -- Equivalences are written through the gateway too, and not shown yet either.
+        DefinedEquivalence _ ->
+            commonState
+
+        RemovedEquivalence _ ->
+            commonState
+
 
 updatePending : Message -> Dict String Message -> Dict String Message
 updatePending msg ms =

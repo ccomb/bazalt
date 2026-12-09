@@ -44,6 +44,7 @@ import Process.Process (Process)
 import Process.Reconcile (Reconciliation)
 import ProcessType.ProcessType (ProcessType)
 import Resource.Resource (Resource)
+import ResourceType.Equivalence (Equivalence)
 import ResourceType.ResourceType (ResourceType)
 import Value.Value (Value)
 import Value.ValueType (ValueType)
@@ -94,6 +95,8 @@ data Payload
     | Unreconciled Reconciliation
     | Fulfilled Fulfilment
     | Unfulfilled Fulfilment
+    | DefinedEquivalence Equivalence
+    | RemovedEquivalence Equivalence
     deriving (Generic, Data, Show, Eq, Ord)
 
 instance FromJSON Payload where

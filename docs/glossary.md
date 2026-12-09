@@ -135,7 +135,8 @@ potato = 1000 kg of potato), dated and observed (today's euro/dollar
 rate), agreed (catalogue price). The price actually agreed for a sale is
 not an equivalence: it comes from the fulfilled commitment. Not to be
 confused with Conversion, which is a process. See
-[ADR 0008](adr/0008-currency-as-resource-type.md). State: absent.
+[ADR 0008](adr/0008-currency-as-resource-type.md). State: recorded as a
+dated fact between two resource types; no conversion computed yet.
 
 **Description**, **Note**. Free information attached to an entity. Pages
 213 and 222. State: absent.
