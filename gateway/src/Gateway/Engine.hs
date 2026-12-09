@@ -12,12 +12,15 @@ module Gateway.Engine (
     inMemoryEngine,
 ) where
 
-import Data.Aeson (Value)
+import Data.Aeson (Value, parseJSON, toJSON)
+import Data.Aeson.Types (parseEither)
+import Data.Bifunctor (first)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import Data.UUID.V4 (nextRandom)
-import Gateway.Operation (Caller, Context (..), Operation, Outcome (..), Refusal, RequestId (..), Run (..), run)
+import Gateway.Operation (Caller, Context (..), Operation, Outcome (..), Refusal (..), RequestId (..), Run (..), run)
 import Payload (Payload)
 
 -- | An engine whose state is an @s@.
@@ -44,10 +47,18 @@ execute engine context operation input = do
     state <- readState engine
     case run operation of
         Query answer -> pure (Output <$> answer context state input)
-        Command decide -> traverse written (decide context state input)
+        Command decide -> traverse written (decide context state input >>= traverse sound)
   where
     written :: [Payload] -> IO Answer
     written payloads = Outcomes . zip payloads <$> submit engine context payloads
+
+{- | A message as the journal would read it back. The decoders of @message@
+refuse some values its types let a program build, such as a rounding step of
+zero: a command that would write one is refused whole, before anything is
+written, with the reason the decoder gives.
+-}
+sound :: Payload -> Either Refusal Payload
+sound fact = first (Unprocessable . T.pack . ("The ontology refuses a fact this request would write. " <>)) (parseEither parseJSON (toJSON fact))
 
 -- | The context of a request arriving now, with an identifier of its own.
 newContext :: Maybe Caller -> IO Context
