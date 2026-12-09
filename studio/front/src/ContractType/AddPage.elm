@@ -13,7 +13,7 @@ import Ident.Identifier as Identifier
 import Ident.Input exposing (inputIdentifiers)
 import Ontology.Configuration exposing (Configuration(..))
 import Ontology.ContractType.ContractType exposing (ContractType)
-import Ontology.ContractType.Term exposing (Reach(..), Term)
+import Ontology.ContractType.Term exposing (Reach(..))
 import Ontology.Group.Link exposing (Link)
 import Ontology.Hierarchy.Type as HType
 import Ontology.Ident.Identifier exposing (Identifier)
@@ -49,10 +49,6 @@ type alias Model =
     , uuid : Uuid
     , seed : Seed
     , type_ : Maybe Uuid
-
-    -- terms are written through the gateway: the page keeps them as they are
-    , terms : List Term
-    , reach : Reach
     , identifiers : Dict String Identifier
     , values : Dict String Value
     , gsubmodel : Group.Input.Model
@@ -120,8 +116,6 @@ init s f =
             { route = f.route
             , isNew = isNew
             , type_ = Nothing
-            , terms = []
-            , reach = OwnContracts
             , uuid = newUuid
             , seed = newSeed
             , identifiers = getIdentifiers s.state hereType newUuid Nothing True
@@ -163,8 +157,6 @@ init s f =
                 in
                 ( { adding
                     | type_ = realType
-                    , terms = Dict.get (Uuid.toString uuid) s.state.contractTypes |> Maybe.map .terms |> Maybe.withDefault []
-                    , reach = Dict.get (Uuid.toString uuid) s.state.contractTypes |> Maybe.map .reach |> Maybe.withDefault OwnContracts
                     , uuid = uuid
                     , identifiers = getIdentifiers s.state hereType uuid realType False
                     , values = getValues s.state.types s.state.valueTypes s.state.values hereType uuid realType False
@@ -216,7 +208,7 @@ update s msg model =
             ( { model | gsubmodel = submodel }, Effect.fromCmd <| subcmd )
 
         Button Step.Added ->
-            case validate model of
+            case validate s model of
                 Ok t ->
                     ( model
                     , Effect.batch
@@ -259,9 +251,20 @@ checkStep =
     Ok ()
 
 
-validate : Model -> Result String ContractType
-validate m =
-    Ok <| ContractType HType.ContractType m.uuid m.type_ m.terms m.reach
+validate : Shared.Model -> Model -> Result String ContractType
+validate s m =
+    let
+        -- terms are written through the gateway: the page shows none, and
+        -- saves the ones the journal holds at that moment, as they are
+        known =
+            Dict.get (Uuid.toString m.uuid) s.state.contractTypes
+    in
+    Ok <|
+        ContractType HType.ContractType
+            m.uuid
+            m.type_
+            (known |> Maybe.map .terms |> Maybe.withDefault [])
+            (known |> Maybe.map .reach |> Maybe.withDefault OwnContracts)
 
 
 viewContent : Model -> Shared.Model -> Element Msg
