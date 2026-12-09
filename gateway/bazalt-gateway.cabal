@@ -15,8 +15,10 @@ common warnings
 library
     import:           warnings
     exposed-modules:
-        Gateway.Auth
+        Gateway.App
+        , Gateway.Auth
         , Gateway.Engine
+        , Gateway.Http
         , Gateway.Mcp
         , Gateway.Operation
     build-depends:
@@ -41,7 +43,11 @@ test-suite bazalt-gateway-test
     hs-source-dirs:   test
     main-is:          Main.hs
     other-modules:
-        ProtocolSpec
+        AuthSpec
+        , CommandSpec
+        , DispatchSpec
+        , OpenApiSpec
+        , ProtocolSpec
         , RegistrySpec
         , SchemaSpec
         , Toy

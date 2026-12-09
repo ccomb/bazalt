@@ -1,0 +1,78 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | A command decides which messages to write and the engine writes them:
+the gateway hands them over with the context of the request, and answers
+what became of each.
+-}
+module CommandSpec (spec) where
+
+import Data.Aeson (Value (..), encode, object, toJSON, (.=))
+import Data.Text (Text)
+import Data.Text qualified as T
+import Gateway.Engine (Engine (..))
+import Gateway.Operation (Context (..), callerText, derivedUuid)
+import Payload (Payload (..))
+import Test.Hspec
+import Toy
+
+removing :: [Text] -> Value
+removing labels = object ["labels" .= labels]
+
+-- | The outcome of each message a reply over HTTP tells of, in order.
+outcomes :: Reply -> Maybe [Maybe Value]
+outcomes reply = map (at ["outcome"]) <$> (fieldAs ["outcomes"] reply :: Maybe [Value])
+
+spec :: Spec
+spec = describe "a command" $ do
+    it "hands its messages to the engine, in order, with who asked and one request for all" $ do
+        (app, engine) <- toyGateway
+        reply <- send app (asking "POST" ["api", "v1", "remove_resources"] (bearer <> [("X-Bazalt-Agent", "agent-7")])) (encode (removing ["shelf", "crate"]))
+        written <- journal <$> readState engine
+        status reply `shouldBe` 200
+        map (fmap callerText . caller . fst) written `shouldBe` [Just "agent-7", Just "agent-7"]
+        map (request . fst) written `shouldBe` map (request . fst) (take 1 written <> take 1 written)
+        map snd written `shouldBe` [RemovedResource (derivedUuid asked label) | ((asked, _), label) <- zip written ["shelf", "crate"]]
+
+    it "names no one when the proxy names no one, and refuses a name it cannot read" $ do
+        (app, engine) <- toyGateway
+        anonymous <- callApi app "remove_resources" (removing ["shelf"])
+        blank <- send app (asking "POST" ["api", "v1", "remove_resources"] (bearer <> [("X-Bazalt-Agent", " ")])) (encode (removing ["crate"]))
+        written <- journal <$> readState engine
+        (status anonymous, status blank) `shouldBe` (200, 400)
+        map (caller . fst) written `shouldBe` [Nothing]
+
+    it "answers each message with its outcome" $ do
+        (app, engine) <- toyGateway
+        reply <- callApi app "remove_resources" (removing ["shelf", "crate"])
+        written <- journal <$> readState engine
+        outcomes reply `shouldBe` Just [Just "processed", Just "processed"]
+        (map (at ["payload"]) <$> fieldAs ["outcomes"] reply) `shouldBe` Just (map (Just . toJSON . snd) written)
+
+    it "answers 422 over HTTP when the engine refuses a message, saying which and why" $ do
+        (app, engine) <- toyGateway
+        reply <- callApi app "remove_resources" (removing ["shelf", "shelf"])
+        written <- journal <$> readState engine
+        (status reply, field ["error", "code"] reply) `shouldBe` (422, Just "refused")
+        outcomes reply `shouldBe` Just [Just "processed", Just "refused"]
+        (map (at ["reason"]) <$> (fieldAs ["outcomes"] reply :: Maybe [Value])) `shouldBe` Just [Nothing, Just "This message was already written."]
+        length written `shouldBe` 1
+
+    it "answers isError over MCP when the engine refuses a message, saying which and why" $ do
+        app <- toyApp
+        reply <- callTool app "remove_resources" (removing ["shelf", "shelf"])
+        field ["result", "isError"] reply `shouldBe` Just (Bool True)
+        toolText reply `shouldSatisfy` maybe False (T.isInfixOf "This message was already written.")
+        toolText reply `shouldSatisfy` maybe False (T.isInfixOf "\"outcome\":\"processed\"")
+
+    it "answers a tool's success over MCP when every message was written" $ do
+        app <- toyApp
+        reply <- callTool app "remove_resources" (removing ["shelf", "crate"])
+        field ["result", "isError"] reply `shouldBe` Just (Bool False)
+        toolText reply `shouldSatisfy` maybe False (T.isInfixOf "\"outcome\":\"processed\"")
+
+    it "answers 202 over HTTP, and no error over MCP, when the engine has not answered in time" $ do
+        app <- serving silent
+        route <- callApi app "remove_resources" (removing ["shelf"])
+        tool <- callTool app "remove_resources" (removing ["shelf"])
+        (status route, outcomes route) `shouldBe` (202, Just [Just "pending"])
+        field ["result", "isError"] tool `shouldBe` Just (Bool False)
