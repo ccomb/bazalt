@@ -18,6 +18,7 @@ import Agent.Agent qualified
 import AgentType.AgentType qualified
 import Calendar qualified
 import Commitment.Commitment qualified
+import Commitment.Fulfilment qualified
 import CommitmentType.CommitmentType qualified
 import Configuration qualified
 import Configuration.Zone qualified
@@ -141,6 +142,7 @@ definitions =
             , jsonDefinitions @Hierarchy.Type.Type
             , jsonDefinitions @Value.Value.Value
             , jsonDefinitions @Value.ValueType.ValueType
+            , jsonDefinitions @Commitment.Fulfilment.Fulfilment
             , jsonDefinitions @EventType.EventType.Transfer
             ]
 
@@ -348,6 +350,8 @@ deriving anyclass instance SOP.Generic Value.Value.Value
 deriving anyclass instance SOP.HasDatatypeInfo Value.Value.Value
 deriving anyclass instance SOP.Generic Value.ValueType.ValueType
 deriving anyclass instance SOP.HasDatatypeInfo Value.ValueType.ValueType
+deriving anyclass instance SOP.Generic Commitment.Fulfilment.Fulfilment
+deriving anyclass instance SOP.HasDatatypeInfo Commitment.Fulfilment.Fulfilment
 deriving anyclass instance SOP.Generic EventType.EventType.Transfer
 deriving anyclass instance SOP.HasDatatypeInfo EventType.EventType.Transfer
 
@@ -531,6 +535,9 @@ deriving via Tagged Value.Value.Value instance HasElmEncoder Aeson.Value Value.V
 deriving via Tagged Value.ValueType.ValueType instance HasElmType Value.ValueType.ValueType
 deriving via Tagged Value.ValueType.ValueType instance HasElmDecoder Aeson.Value Value.ValueType.ValueType
 deriving via Tagged Value.ValueType.ValueType instance HasElmEncoder Aeson.Value Value.ValueType.ValueType
+deriving via Tagged Commitment.Fulfilment.Fulfilment instance HasElmType Commitment.Fulfilment.Fulfilment
+deriving via Tagged Commitment.Fulfilment.Fulfilment instance HasElmDecoder Aeson.Value Commitment.Fulfilment.Fulfilment
+deriving via Tagged Commitment.Fulfilment.Fulfilment instance HasElmEncoder Aeson.Value Commitment.Fulfilment.Fulfilment
 deriving via Tagged EventType.EventType.Transfer instance HasElmType EventType.EventType.Transfer
 deriving via Tagged EventType.EventType.Transfer instance HasElmDecoder Aeson.Value EventType.EventType.Transfer
 deriving via Tagged EventType.EventType.Transfer instance HasElmEncoder Aeson.Value EventType.EventType.Transfer

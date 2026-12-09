@@ -16,6 +16,7 @@ import Json.Encode
 import Ontology.Agent.Agent
 import Ontology.AgentType.AgentType
 import Ontology.Commitment.Commitment
+import Ontology.Commitment.Fulfilment
 import Ontology.CommitmentType.CommitmentType
 import Ontology.Configuration
 import Ontology.Contract.Contract
@@ -87,6 +88,8 @@ type Payload
     | Ungrouped Ontology.Group.Link.Link
     | Reconciled Ontology.Process.Reconcile.Reconciliation
     | Unreconciled Ontology.Process.Reconcile.Reconciliation
+    | Fulfilled Ontology.Commitment.Fulfilment.Fulfilment
+    | Unfulfilled Ontology.Commitment.Fulfilment.Fulfilment
 
 
 payloadEncoder : Payload -> Json.Encode.Value
@@ -356,6 +359,18 @@ payloadEncoder a =
                 , ( "load", Ontology.Process.Reconcile.reconciliationEncoder b )
                 ]
 
+        Fulfilled b ->
+            Json.Encode.object
+                [ ( "what", Json.Encode.string "Fulfilled" )
+                , ( "load", Ontology.Commitment.Fulfilment.fulfilmentEncoder b )
+                ]
+
+        Unfulfilled b ->
+            Json.Encode.object
+                [ ( "what", Json.Encode.string "Unfulfilled" )
+                , ( "load", Ontology.Commitment.Fulfilment.fulfilmentEncoder b )
+                ]
+
 
 payloadDecoder : Json.Decode.Decoder Payload
 payloadDecoder =
@@ -545,6 +560,14 @@ payloadDecoder =
                     "Unreconciled" ->
                         Json.Decode.succeed Unreconciled
                             |> Json.Decode.Pipeline.required "load" Ontology.Process.Reconcile.reconciliationDecoder
+
+                    "Fulfilled" ->
+                        Json.Decode.succeed Fulfilled
+                            |> Json.Decode.Pipeline.required "load" Ontology.Commitment.Fulfilment.fulfilmentDecoder
+
+                    "Unfulfilled" ->
+                        Json.Decode.succeed Unfulfilled
+                            |> Json.Decode.Pipeline.required "load" Ontology.Commitment.Fulfilment.fulfilmentDecoder
 
                     _ ->
                         Json.Decode.fail "No matching constructor"

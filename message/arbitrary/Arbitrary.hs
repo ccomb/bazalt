@@ -7,6 +7,7 @@ import Agent.Agent (Agent)
 import AgentType.AgentType (AgentType)
 import Calendar (Month, Weekday)
 import Commitment.Commitment (Commitment)
+import Commitment.Fulfilment (Fulfilment)
 import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
 import Configuration.Zone (Zone)
@@ -167,6 +168,7 @@ instance Arbitrary ProcessLink where arbitrary = genericArbitraryU
 instance Arbitrary ProcessType where arbitrary = genericArbitraryU
 instance Arbitrary ProcessTypeLink where arbitrary = genericArbitraryU
 instance Arbitrary Reconciliation where arbitrary = genericArbitraryU
+instance Arbitrary Fulfilment where arbitrary = genericArbitraryU
 instance Arbitrary Transfer where arbitrary = genericArbitraryU
 instance Arbitrary Resource where arbitrary = genericArbitraryU
 instance Arbitrary ResourceLink where arbitrary = genericArbitraryU

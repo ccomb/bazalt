@@ -13,6 +13,7 @@ module Rea.State (
     ConfigKey (..),
     LinkKey (..),
     ReconciliationKey (..),
+    FulfilmentKey (..),
     empty,
     apply,
     record,
@@ -24,6 +25,7 @@ module Rea.State (
     configKey,
     linkKey,
     reconciliationKey,
+    fulfilmentKey,
     scopeKey,
 ) where
 
@@ -149,6 +151,8 @@ apply = \case
     Ungrouped l -> \s -> s{grouped = Map.delete (linkKey l) s.grouped}
     Reconciled r -> \s -> s{reconciliations = Map.insert (reconciliationKey r) r s.reconciliations}
     Unreconciled r -> \s -> s{reconciliations = Map.delete (reconciliationKey r) s.reconciliations}
+    Fulfilled f -> \s -> s{fulfilments = Map.insert (fulfilmentKey f) f s.fulfilments}
+    Unfulfilled f -> \s -> s{fulfilments = Map.delete (fulfilmentKey f) s.fulfilments}
 
 -- | Note the kind of an item and what is above it.
 enter :: Type -> UUID -> Maybe UUID -> State -> State
