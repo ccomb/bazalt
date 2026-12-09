@@ -1,0 +1,123 @@
+---
+name: requirements-to-configuration
+description: Turn a requirements document written in business language into a Bazalt configuration, laid down through the operations of the gateway and checked on the document's own examples. Use when an organisation must be modelled for the first time, or when a new need of one must be added.
+---
+
+# From requirements to configuration
+
+Bazalt models an organisation by configuration alone: the code never
+changes. This skill takes a requirements document, written by people who
+know their trade and not the engine, and turns it into that configuration.
+
+A worked example sits beside this file: the
+[requirements of a shared woodworking workshop](example/requirements.md),
+and [the report](example/report.md) a language model wrote after following
+the steps below on them.
+
+## What you need
+
+- A gateway you can reach: its MCP tools, its HTTP routes, or
+  `gateway list`, `gateway describe <operation>` and
+  `gateway call <operation> '<json>'`. The description of each operation
+  says when to use it and what it refuses: read it before the first call.
+- The identifier of the agent you act for: the organisation the document
+  speaks for. An empty journal has no agent yet: add the first agent type
+  and that agent before anything else, as a caller who names no agent, then
+  name it in every call after
+  ([README](../../README.md), "Talk to the engine").
+- A way to edit the files of this repository, for the last step. Without
+  one, give in your report what you would have written.
+- [`docs/business-to-rea.md`](../../docs/business-to-rea.md), which maps
+  business words to notions, and [`docs/glossary.md`](../../docs/glossary.md),
+  which defines the notions.
+
+## 1. Read, and list the words
+
+Read the whole document before any call. List, in the words of the
+document:
+
+- **who**: the organisation, its customers, suppliers, members, carriers,
+  and each State that collects a tax;
+- **what is counted**: each currency, each good, each service, and each
+  thing told apart from the others of its kind (a lot, a serial number);
+- **what is agreed**: orders, contracts, subscriptions, volumes;
+- **what happens**: deliveries, receipts, payments, returns, credits;
+- **the rules**: price lists, scales, payment terms, taxes, what is
+  refused;
+- **what they want to know**: balances, due dates, stock, margins;
+- **the examples with figures**: they are the test of the configuration.
+
+## 2. Map each word
+
+For each word, find its row in the business glossary and write one line:
+the word, the notion, the operation that lays it down.
+
+A word with no row is not forced into the nearest notion. Write it in the
+list of words not mapped, with what you would need to know, and go on with
+the rest. A special case entered through `write_facts` to make an example
+pass is a wrong answer: the gap is the finding.
+
+Three traps:
+
+- **No centre.** There is no "our company" in the engine. An event says
+  who provides and who receives; "sale" and "purchase" are what each party
+  sees.
+- **A currency is counted like a good.** "1,000 €" is the quantity 1,000
+  of the resource type euro. A rate, a catalogue price and "900 kg fill a
+  pallet" are equivalences, each with the day it holds from.
+- **Numbers that change have a day.** A rate voted for next year, a member
+  who changes category on 1 March: ask the day, and give it.
+
+## 3. Lay the configuration down, in this order
+
+Each step needs the identifiers the steps before return.
+
+1. Types of agents, then the agents, each State included.
+2. Resource types: currencies, goods, services. Then each thing told apart
+   from the others of its type, such as a lot.
+3. Equivalences between resource types.
+4. Types of groups, groups, the figures they carry, and which item is in
+   which group.
+5. Event types. Each says what it hands over: the rights on a thing, the
+   thing itself, or the rights back for a return or a credit note.
+6. Commitment types. A quantity that follows from figures is written once,
+   on the type, never typed on each commitment.
+7. Contract types and their terms: when a part falls due, what is added to
+   a price, what a term makes someone owe. A tax invoiced has two sides:
+   enter both. A term said of an event type fires for the types under it
+   too: keep out from under it what the term must not reach.
+8. A process type, then a process for each thing followed as a deal.
+
+The contracts themselves come with the facts of the next step: one for
+each agreement, of its contract type, before the exchanges agreed in it.
+
+## 4. Check on the document's examples
+
+Enter the facts of each example with figures: what is agreed, what
+happens, what fulfils what. Then ask the views, and compare each figure
+with the document.
+
+- Never compute a figure yourself: a figure you computed tests nothing.
+- A figure that differs has a cause in the configuration or in the
+  document. Find it. Never enter a number by hand to make it match.
+- An item entered wrong is taken back with `remove_item`, once nothing
+  names it any more. A figure or a group link is corrected by saying it
+  again, for the same day. A term of a contract type and an equivalence
+  have no operation that takes them back: read a term twice before adding
+  it, and if one is wrong all the same, say so in your report instead of
+  writing facts by hand.
+
+## 5. Report
+
+- The table of words, notions and operations.
+- Each example: the figure of the document, the figure of the views.
+- The words not mapped, each with its lead.
+- The rows for the glossary (step 6), when you cannot edit its file.
+- The questions for the authors of the document: a date not said, a
+  rounding not said, two readings of one sentence.
+
+## 6. Enrich the glossary
+
+Add to `docs/business-to-rea.md` each new word that found its notion, and
+each word that did not, in its last section. The next document starts from
+there.
