@@ -67,8 +67,9 @@ import Type (Type (..))
 import Value.Value qualified as Value
 import Value.ValueType qualified as ValueType
 
-{- | Everything the facts in force say, as the studio holds it
-(@State.elm@), without what only serves its screens.
+{- | Everything the facts in force say. The studio holds the same
+(@State.elm@), less the fulfilments and the equivalences, which it does not
+show yet.
 -}
 data State = State
     { resources :: Map UUID Resource
