@@ -17,6 +17,7 @@ library
     exposed-modules:
         Gateway.App
         , Gateway.Auth
+        , Gateway.Catalogue
         , Gateway.Engine
         , Gateway.Http
         , Gateway.Mcp
@@ -26,6 +27,7 @@ library
         base >=4.18
         , aeson >= 2.1
         , bazalt-message
+        , bazalt-rea
         , bytestring
         , containers
         , http-types
@@ -40,6 +42,22 @@ library
     hs-source-dirs:   src
     default-language: GHC2021
 
+common rtsdefaults
+    ghc-options: -threaded -rtsopts -with-rtsopts=-N
+
+executable gateway
+    import:           warnings, rtsdefaults
+    main-is:          Main.hs
+    hs-source-dirs:   app
+    default-language: GHC2021
+    build-depends:
+        base >=4.18
+        , bazalt-gateway
+        , bazalt-rea
+        , optparse-applicative
+        , text
+        , warp
+
 test-suite bazalt-gateway-test
     import:           warnings
     default-language: GHC2021
@@ -48,6 +66,7 @@ test-suite bazalt-gateway-test
     main-is:          Main.hs
     other-modules:
         AuthSpec
+        , CatalogueSpec
         , CommandSpec
         , DispatchSpec
         , OpenApiSpec
@@ -62,6 +81,7 @@ test-suite bazalt-gateway-test
         , aeson
         , bazalt-gateway
         , bazalt-message
+        , bazalt-rea
         , bytestring
         , containers
         , hspec
