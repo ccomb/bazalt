@@ -30,7 +30,7 @@ import Group.Group qualified as Group
 import Group.Link qualified as GroupLink
 import GroupType.GroupType qualified as GroupType
 import Hierarchy.Type qualified as HType
-import Payload (Payload (AddedGroupType, AddedValue, AddedValueType, DefinedGroup, Grouped))
+import Payload (Payload (AddedGroupType, AddedValue, AddedValueType, DefinedGroup, Grouped, Ungrouped))
 import Rea.State (Entry (..), State (..))
 import Scope (Scope (HasType, HasUserType))
 import Tree qualified
@@ -40,7 +40,7 @@ import Value.Value (Value (Value))
 import Value.ValueType (ValueType (..))
 
 grouping :: [Operation State]
-grouping = [addGroupType, addGroup, putInGroup, setFigure]
+grouping = [addGroupType, addGroup, putInGroup, takeOutOfGroup, setFigure]
 
 data AddGroupType = AddGroupType
     { name :: Text
@@ -108,12 +108,37 @@ putInGroup =
             , title = "Put an item in a group"
             , description =
                 "Say that an item is in a group: this member is on the step 7, this product is a tropical fruit. \"item\" is the identifier of any item \
-                \of the journal, \"group\" the identifier of the group."
+                \of the journal, \"group\" the identifier of the group. When the type of the group lets an item be in one group only, \
+                \the item leaves the group of that type it was in: a member put on the step 8 is no longer on the step 7."
             }
         ( \_ s (i :: PutInGroup) -> do
             entry <- found "item" s.index i.item
-            _ <- found "group" s.groups i.group
-            pure [Grouped (GroupLink.Link entry.kind i.item i.group)]
+            into <- found "group" s.groups i.group
+            kind <- found "group type" s.groupTypes into.type_
+            let left =
+                    [ Ungrouped link
+                    | kind.unique
+                    , link <- Map.elems s.grouped
+                    , link.groupable == i.item
+                    , link.group /= i.group
+                    , fmap (.type_) (Map.lookup link.group s.groups) == Just into.type_
+                    ]
+            pure (left <> [Grouped (GroupLink.Link entry.kind i.item i.group)])
+        )
+
+takeOutOfGroup :: Operation State
+takeOutOfGroup =
+    command
+        About
+            { name = "take_out_of_group"
+            , title = "Take an item out of a group"
+            , description = "Say that an item is no longer in a group it was put in. \"item\" is the identifier of the item, \"group\" the identifier of the group."
+            }
+        ( \_ s (i :: PutInGroup) -> do
+            entry <- found "item" s.index i.item
+            if any (\link -> link.groupable == i.item && link.group == i.group) (Map.elems s.grouped)
+                then Right [Ungrouped (GroupLink.Link entry.kind i.item i.group)]
+                else Left (NotFound "This item is not in this group.")
         )
 
 data SetFigure = SetFigure
