@@ -18,7 +18,8 @@ common warnings
 library
     import:           warnings
     exposed-modules:
-        Rea.Hierarchy
+        Rea.Eval
+        , Rea.Hierarchy
         , Rea.Scope
         , Rea.State
 
@@ -41,6 +42,7 @@ test-suite bazalt-rea-test
     main-is:            Main.hs
     other-modules:
         Association
+        , EvalSpec
         , ScopeSpec
         , StateSpec
 
