@@ -14,7 +14,7 @@ import Configuration.Zone (Zone)
 import Configuration.Zone.Fragment qualified as Zone
 import Contract.Contract (Contract)
 import ContractType.ContractType (ContractType)
-import ContractType.Term (Amount, Base, Creation, DueStep, Effect, Party, Reach, Share, Term, Trigger)
+import ContractType.Term (Amount, Base, Creation, DueStep (..), Effect, Party, Reach, Share (..), Term (..), Trigger)
 import Data.Bits ((.&.), (.|.))
 import Data.Foldable (toList)
 import Data.Ratio ((%))
@@ -50,7 +50,7 @@ import Process.Process (Process)
 import Process.Reconcile (Reconciliation)
 import ProcessType.ProcessType (ProcessType)
 import Resource.Resource (Resource)
-import ResourceType.Equivalence (Equivalence)
+import ResourceType.Equivalence (Equivalence (Equivalence))
 import ResourceType.ResourceType (ResourceType)
 import Scope (Scope (..))
 import Service (Service)
@@ -171,17 +171,31 @@ instance Arbitrary ProcessType where arbitrary = genericArbitraryU
 instance Arbitrary ProcessTypeLink where arbitrary = genericArbitraryU
 instance Arbitrary Reconciliation where arbitrary = genericArbitraryU
 instance Arbitrary Fulfilment where arbitrary = genericArbitraryU
-instance Arbitrary Equivalence where arbitrary = genericArbitraryU
+
+-- between two different types, for a factor above zero: the only ones that are read back
+instance Arbitrary Equivalence where
+    arbitrary = uncurry Equivalence <$> (arbitrary `suchThat` uncurry (/=)) <*> (getPositive <$> arbitrary) <*> arbitrary
+
 instance Arbitrary Transfer where arbitrary = genericArbitraryU
-instance Arbitrary Term where arbitrary = genericArbitraryU
+
+-- a term never ends before it starts
+instance Arbitrary Term where
+    arbitrary = (\term -> term{ended = max (since term) <$> ended term}) <$> genericArbitraryU
+
 instance Arbitrary Trigger where arbitrary = genericArbitraryU
 instance Arbitrary Effect where arbitrary = genericArbitraryU
 instance Arbitrary Amount where arbitrary = genericArbitraryU
-instance Arbitrary Share where arbitrary = genericArbitraryU
+
+-- rounded to a step above zero
+instance Arbitrary Share where arbitrary = Share <$> arbitrary <*> (getPositive <$> arbitrary)
+
 instance Arbitrary Base where arbitrary = genericArbitraryU
 instance Arbitrary Creation where arbitrary = genericArbitraryU
 instance Arbitrary Party where arbitrary = genericArbitraryU
-instance Arbitrary DueStep where arbitrary = genericArbitraryU
+
+-- a day of the month is one a month can have
+instance Arbitrary DueStep where arbitrary = oneof [AddDays <$> arbitrary, pure EndOfMonth, NextDayOfMonth <$> chooseInt (1, 31)]
+
 instance Arbitrary Reach where arbitrary = genericArbitraryU
 instance Arbitrary Resource where arbitrary = genericArbitraryU
 instance Arbitrary ResourceLink where arbitrary = genericArbitraryU
