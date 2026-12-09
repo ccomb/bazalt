@@ -374,7 +374,7 @@ outcomesJson written = KM.singleton "outcomes" (toJSON (map line written))
         ("outcome" .= outcomeWord outcome) : case outcome of
             Processed -> []
             Refused why -> ["reason" .= why]
-            Pending -> []
+            Pending -> ["reason" .= ("No answer came in time. The fact was sent and may still be written: do not send it again, read the state later to see what became of it." :: Text)]
 
 outcomeWord :: Outcome -> Text
 outcomeWord outcome = case outcome of
@@ -399,7 +399,7 @@ outcomesField =
                 .= closedObject
                     [ "payload" .= object ["description" .= ("The message, as the journal holds it." :: Text)]
                     , "outcome" .= object ["type" .= ("string" :: Text), "enum" .= map outcomeWord [Processed, Refused "", Pending]]
-                    , "reason" .= object ["type" .= ("string" :: Text), "description" .= ("Why the engine refused the message." :: Text)]
+                    , "reason" .= object ["type" .= ("string" :: Text), "description" .= ("Why the engine refused the message, or what to do about one that has no answer yet." :: Text)]
                     ]
                     ["payload", "outcome"]
             ]

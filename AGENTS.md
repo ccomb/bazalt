@@ -201,7 +201,8 @@ At each connection it asks the store for what it lacks and folds it with
 `Rea.State.record`; a query reads that state. A command gives facts, sent as
 `Requested` messages one at a time, each after the answer to the one before,
 and nothing is sent after a fact that was refused. A request with no answer
-in time is reported as pending, and sent again at the next connection. Before
+in time is reported as pending, the rest of its command follows without
+waiting, and what is still pending is sent again at the next connection. Before
 anything is sent, every fact of a command must survive its own JSON round
 trip (`Gateway.Engine`): the decoders of `message` refuse some values its
 types let a program build. Every request carries the token held in
