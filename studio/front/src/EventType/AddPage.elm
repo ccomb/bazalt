@@ -90,7 +90,7 @@ type Msg
     | InputIdentifier Identifier
     | InputIsMenu Bool
     | InputCreateResource Bool
-    | InputHandsOverControl Bool
+    | InputTransfers Transfer
     | GroupMsg Group.Input.Msg
     | InputValue Value
     | Button Step.Msg
@@ -267,17 +267,8 @@ update s msg model =
         InputCreateResource createResource ->
             ( { model | createResource = createResource }, Effect.none )
 
-        InputHandsOverControl control ->
-            ( { model
-                | transfers =
-                    if control then
-                        Control
-
-                    else
-                        Rights
-              }
-            , Effect.none
-            )
+        InputTransfers transfers ->
+            ( { model | transfers = transfers }, Effect.none )
 
         GroupMsg submsg ->
             let
@@ -398,12 +389,16 @@ viewContent model s =
                                 , checked = model.createResource
                                 , label = Input.labelRight [] <| text "Create the resource with the event (for services)"
                                 }
-                            , Input.checkbox
-                                []
-                                { onChange = InputHandsOverControl
-                                , icon = Input.defaultCheckbox
-                                , checked = model.transfers == Control
-                                , label = Input.labelRight [] <| text "Hands over the resource itself, not the rights on it (transport, storage)"
+                            , Input.radio
+                                [ spacing 10 ]
+                                { onChange = InputTransfers
+                                , selected = Just model.transfers
+                                , label = Input.labelAbove [] <| text "Its events hand over:"
+                                , options =
+                                    [ Input.option Rights <| text "the rights on the resource (sale, purchase, payment, service)"
+                                    , Input.option Control <| text "the resource itself, not the rights on it (transport, storage)"
+                                    , Input.option RightsBack <| text "the rights, back to who had handed them over (return, credit note)"
+                                    ]
                                 }
                             ]
                         ]

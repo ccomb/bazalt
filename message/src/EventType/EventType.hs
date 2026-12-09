@@ -25,10 +25,17 @@ data EventType = EventType
 {- | What the events of a type hand over (ADR 0021): the rights on a
 resource, or the resource itself. What an agent owns and what it holds are
 two balances.
+
+Rights handed back are rights all the same, and count in the same balance.
+The type says so because nothing else can (ADR 0027): goods returned to a
+supplier look like a sale, and goods a customer returns look like a
+purchase.
 -}
 data Transfer
     = Rights
     | Control
+    | -- | the rights, back to who had handed them over: a return, a credit note
+      RightsBack
     deriving (Generic, Data, Show, Eq, Ord)
 
 instance FromJSON Transfer where

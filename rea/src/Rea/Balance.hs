@@ -69,5 +69,6 @@ balances s = Map.fromListWith (<>) . concat <$> partitionEithers (map movement (
         let stocked = stockedBy e.flow
             handed q = case kind.transfers of
                 Rights -> Balance q 0
+                RightsBack -> Balance q 0
                 Control -> Balance 0 q
         pure [((e.provider, stocked), handed (negate quantity)), ((e.receiver, stocked), handed quantity)]
