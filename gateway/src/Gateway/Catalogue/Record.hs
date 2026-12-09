@@ -1,0 +1,274 @@
+{-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | The operations that record what is agreed and what happens: exchanges,
+calls on a volume, events with what they fulfil, and the split of a cost.
+-}
+module Gateway.Catalogue.Record (
+    recording,
+) where
+
+import Commitment.Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (..))
+import Data.Aeson (FromJSON)
+import Data.Bifunctor (bimap)
+import Data.Foldable (toList)
+import Data.Maybe (fromMaybe)
+import Data.Time.Calendar (Day)
+import Data.UUID (UUID)
+import Event.Event (Event (..))
+import GHC.Generics (Generic)
+import Gateway.Catalogue.Common (Kind, Quantity, constant, exact, flowOf, found, instant, unprocessable)
+import Gateway.Catalogue.Common qualified as Kind (Kind (..))
+import Gateway.Operation (About (..), Closed (..), Operation, Refusal, ToSchema, command, derivedUuid)
+import Payload (Payload (..))
+import Process.Reconcile (Reconciliation (..))
+import Rea.Process (At (..), Key (..), split)
+import Rea.State (State (..))
+import Typed.Type qualified as TType
+
+recording :: [Operation State]
+recording = [agreeExchange, addCall, recordEvent, allocateCost, removeItem]
+
+-- ---------------------------------------------------------------------------
+-- What is agreed
+-- ---------------------------------------------------------------------------
+
+-- | One side of an exchange: who promises what to whom, and for when.
+data Promise = Promise
+    { type_ :: UUID
+    , provider :: UUID
+    , receiver :: UUID
+    , resource :: UUID
+    , quantity :: Quantity
+    , due :: Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Promise
+
+-- | Where a commitment stands in its agreement.
+data Place = Place
+    { uuid :: UUID
+    , agreed :: Day
+    , contract :: Maybe UUID
+    , inReturnFor :: Maybe UUID
+    }
+
+committed :: State -> Place -> Promise -> Either Refusal Commitment
+committed s place promise = do
+    flow <- flowOf s promise.resource
+    pure
+        Commitment
+            { what = TType.Commitment
+            , uuid = place.uuid
+            , when = instant promise.due
+            , agreed = instant place.agreed
+            , qty = constant promise.quantity
+            , type_ = promise.type_
+            , provider = promise.provider
+            , receiver = promise.receiver
+            , flow
+            , contract = place.contract
+            , inReturnFor = place.inReturnFor
+            , within = Nothing
+            }
+
+data AgreeExchange = AgreeExchange
+    { contract :: UUID
+    , agreed :: Day
+    , given :: Promise
+    , inReturn :: Promise
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AgreeExchange
+
+agreeExchange :: Operation State
+agreeExchange =
+    command
+        About
+            { name = "agree_exchange"
+            , title = "Record an exchange agreed between two agents"
+            , description =
+                "Record the two promises of an exchange as clauses of a contract: what is \"given\" (goods, a service, a volume over a season) \
+                \and what is promised \"in_return\" (usually money). The price is the ratio of the two quantities: no price is stored. \
+                \An order, an invoice line, a subscription are all exchanges. Each promise names its commitment \"type\", its \"provider\" and \"receiver\" agents, \
+                \its \"resource\" (the identifier of a resource type, or of one resource such as a lot), its \"quantity\" and the day it is \"due\". \
+                \\"due\" is the last day to keep the promise: whatever no term and no call has given an earlier date stays due that day, \
+                \so a volume agreed for a season and its return are due at the end of the season. \
+                \\"agreed\" is the day of the agreement, from which terms such as \"30 % on order\" count. The terms of the contract's type, and tax laws, \
+                \then say when parts of the return fall due and what is added to it: do not enter taxes or instalments by hand. \
+                \The first fact written is the commitment given, the second the commitment in return: their \"uuid\" are what events will fulfil."
+            }
+        ( \context s (i :: AgreeExchange) -> do
+            let given = Place{uuid = derivedUuid context "given", agreed = i.agreed, contract = Just i.contract, inReturnFor = Nothing}
+            one <- committed s given i.given
+            other <- committed s Place{uuid = derivedUuid context "in return", agreed = i.agreed, contract = Just i.contract, inReturnFor = Just given.uuid} i.inReturn
+            pure [AddedCommitment one, AddedCommitment other]
+        )
+
+data AddCall = AddCall
+    { within :: UUID
+    , type_ :: UUID
+    , quantity :: Quantity
+    , agreed :: Day
+    , due :: Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddCall
+
+addCall :: Operation State
+addCall =
+    command
+        About
+            { name = "add_call"
+            , title = "Record a call on a commitment already agreed"
+            , description =
+                "Record that a part of a broader commitment is now asked for a given day: a customer calls 4500 kg of the 9000 kg agreed for the season. \
+                \\"within\" is the identifier of the broader commitment; the call has the same provider, receiver and resource, and is worth its share \
+                \of what was agreed in return. \"type\" is the commitment type of the call, \"quantity\" how much is called, \"agreed\" the day of the call \
+                \and \"due\" the day it is to be delivered. The call is a clause of the same contract as the volume, \
+                \so the terms of that contract fire on its delivery. The delivery then fulfils the call, not the volume. The \"uuid\" of the fact written is the call's identifier."
+            }
+        ( \context s (i :: AddCall) -> do
+            whole <- found "commitment" s.commitments i.within
+            pure
+                [ AddedCommitment
+                    Commitment
+                        { what = TType.Commitment
+                        , uuid = derivedUuid context "call"
+                        , when = instant i.due
+                        , agreed = instant i.agreed
+                        , qty = constant i.quantity
+                        , type_ = i.type_
+                        , provider = whole.provider
+                        , receiver = whole.receiver
+                        , flow = whole.flow
+                        , contract = Nothing
+                        , inReturnFor = Nothing
+                        , within = Just i.within
+                        }
+                ]
+        )
+
+-- ---------------------------------------------------------------------------
+-- What happens
+-- ---------------------------------------------------------------------------
+
+-- | A part of an event that fulfils a commitment.
+data Part = Part
+    { commitment :: UUID
+    , quantity :: Quantity
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Part
+
+data RecordEvent = RecordEvent
+    { type_ :: UUID
+    , provider :: UUID
+    , receiver :: UUID
+    , resource :: UUID
+    , quantity :: Quantity
+    , on :: Day
+    , fulfils :: Maybe [Part]
+    , process :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed RecordEvent
+
+recordEvent :: Operation State
+recordEvent =
+    command
+        About
+            { name = "record_event"
+            , title = "Record something that happened"
+            , description =
+                "Record that, on the day \"on\", the \"provider\" handed a \"quantity\" of a \"resource\" (a resource type, or one resource such as a lot) \
+                \over to the \"receiver\": a shipment, a delivery, a payment, a service rendered, goods entering a warehouse. \"type\" is the event type, \
+                \which says whether rights or the thing itself change hands; a delivery from a warehouse is two events, the rights from the seller and the goods \
+                \from the warehouse keeper. \"fulfils\" lists the commitments this event fulfils and for how much each, in the unit of the commitment: \
+                \one payment can settle several commitments. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
+                \nothing has no value. \"process\" is the process (the deal, the project) the whole event belongs to: its purchases and its sales. \
+                \A payment and a movement of goods belong to no process: the first is not a revenue, the second fulfils nothing. \
+                \A cost shared between several processes is left out here and split with allocate_cost. The \"uuid\" of the first fact written is the event's identifier."
+            }
+        ( \context s (i :: RecordEvent) -> do
+            flow <- flowOf s i.resource
+            let u = derivedUuid context "event"
+            pure $
+                AddedEvent Event{what = TType.Event, uuid = u, when = instant i.on, qty = constant i.quantity, type_ = i.type_, provider = i.provider, receiver = i.receiver, flow}
+                    : [Fulfilled Fulfilment{event = u, commitment = part.commitment, qty = exact part.quantity} | part <- fromMaybe [] i.fulfils]
+                        <> [Reconciled Reconciliation{qty = exact i.quantity, event = u, process} | process <- toList i.process]
+        )
+
+data AllocateCost = AllocateCost
+    { event :: UUID
+    , heldBy :: UUID
+    , countedIn :: UUID
+    , roundUp :: Bool
+    , on :: Day
+    , peakUntil :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AllocateCost
+
+allocateCost :: Operation State
+allocateCost =
+    command
+        About
+            { name = "allocate_cost"
+            , title = "Split a cost between the processes whose goods it served"
+            , description =
+                "Split an event that is a cost (a freight, a week of storage, an insurance: a service received) between processes, in proportion to the goods \
+                \of each process that the agent \"held_by\" had on the day \"on\". The goods are counted in the resource type \"counted_in\" (kilos to split by weight, \
+                \pallets to split by pallet), through the equivalences of that day; \"round_up\" counts a started unit as a whole one. With \"peak_until\", \
+                \each lot counts for its highest count between \"on\" and that day, both included. A lot belongs to the process its purchase event was recorded for. \
+                \The split is written as one fact per process, and the cost then enters the cost of each. A lot with no equivalence to the unit is reported, \
+                \never counted as zero."
+            }
+        ( \_ s (i :: AllocateCost) ->
+            bimap unprocessable (map Reconciled) $
+                split s Key{holder = i.heldBy, unit = i.countedIn, roundedUp = i.roundUp, at = maybe (OnDay i.on) (PeakBetween i.on) i.peakUntil} i.event
+        )
+
+-- ---------------------------------------------------------------------------
+-- What is taken back
+-- ---------------------------------------------------------------------------
+
+data RemoveItem = RemoveItem
+    { kind :: Kind
+    , id :: UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed RemoveItem
+
+removeItem :: Operation State
+removeItem =
+    command
+        About
+            { name = "remove_item"
+            , title = "Take an item back"
+            , description =
+                "Correct a mistake by a fact that takes an item out: an event recorded twice, a commitment entered wrongly, a type nobody uses. \
+                \Nothing is erased: the journal keeps the first fact and the one that takes it back. \"kind\" is the kind of the item and \"id\" its identifier."
+            }
+        (\_ _ (i :: RemoveItem) -> Right [removal i.kind i.id])
+
+-- | The fact that takes an item of a kind out of the state.
+removal :: Kind -> UUID -> Payload
+removal kind = case kind of
+    Kind.Resource -> RemovedResource
+    Kind.Event -> RemovedEvent
+    Kind.Agent -> RemovedAgent
+    Kind.Commitment -> RemovedCommitment
+    Kind.Contract -> RemovedContract
+    Kind.Process -> RemovedProcess
+    Kind.Group -> RemovedGroup
+    Kind.ResourceType -> RemovedResourceType
+    Kind.EventType -> RemovedEventType
+    Kind.AgentType -> RemovedAgentType
+    Kind.CommitmentType -> RemovedCommitmentType
+    Kind.ContractType -> RemovedContractType
+    Kind.ProcessType -> RemovedProcessType
+    Kind.GroupType -> RemovedGroupType
