@@ -43,7 +43,7 @@ viewing :: [Operation State]
 viewing = [scheduleView, agentSchedule, followUpView, eventFollowUp, stock, positionView, processSummary]
 
 asOfHelp :: Text
-asOfHelp = "\"as_of\" is a past day: the answer is then what was known at the end of that day, with today's configuration. "
+asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group changed since then counts as changed. "
 
 -- ---------------------------------------------------------------------------
 -- What falls due
