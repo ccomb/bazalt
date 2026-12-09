@@ -1,6 +1,7 @@
 # 0014. External data and computed views are capabilities
 
-Date: 2026-11-04. Status: accepted.
+Date: 2026-11-04. Status: accepted, amended by
+[ADR 0017](0017-views-in-the-gateway.md) on where views are computed.
 
 ## Decision
 
