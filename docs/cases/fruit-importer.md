@@ -12,7 +12,7 @@ it and check each figure below.
   food makers.
 - **Ratna Orchards**, in India, produces mango purée.
 - **Verger du Piémont**, in Italy, produces apricot purée.
-- **Glaces Martin**, in France, makes ice cream.
+- **Givre et Fils**, in France, makes ice cream.
 - **Océan Transit** carries containers by sea.
 - **Entrepôts du Quai**, in France, keeps goods for others.
 - The **French State** collects a tax on sales.
@@ -28,7 +28,8 @@ mango purée fill one pallet, and a started pallet is a pallet. Services:
 sea freight, storage, insurance of the stock.
 
 One dollar is worth 0.92 € on 2 March 2026, 0.90 € on 20 March and
-0.91 € on 4 May.
+0.91 € on 4 May. A rate holds from its day until the next one is observed:
+on 3 March the dollar is still worth 0.92 €.
 
 ## The purchase
 
@@ -53,14 +54,15 @@ fall due 45 days later, on 4 May: 15,120 $ and 2,100 $. Soleil Import pays
 On 25 March, Océan Transit invoices 2,000 € for the container, with no
 tax, payable at 30 days: 24 April. The container carried 20,000 kg, of
 which 18,000 kg for deal D1. By weight, the freight is 1,800 € for D1 and
-200 € for D2.
+200 € for D2. Soleil Import pays the invoice on 24 April.
 
-On 22 April the container arrives. Entrepôts du Quai now holds both lots:
-20 pallets of A-01 and 3 pallets of K-01.
+On 30 April the container arrives. Entrepôts du Quai now holds both lots:
+20 pallets of A-01 and 3 pallets of K-01. It invoices storage from the
+first count that follows, on Monday 4 May.
 
 ## The sale
 
-On 15 April, Glaces Martin agrees to take 12,000 kg of alphonso purée over
+On 15 April, Givre et Fils agrees to take 12,000 kg of alphonso purée over
 the season for 25,200 €, that is 2.10 € per kg, payable "30 days after
 delivery, then the 10th of the month". Sales of purée in France bear a tax
 of 5.5 %, owed to the State at the end of the month plus 20 days.
@@ -71,12 +73,12 @@ of 5.5 %, owed to the State at the end of the month plus 20 days.
 | 2,700 kg | 20 May | 5,670.00 € | 311.85 € | 5,981.85 € | 10 July |
 
 Each delivery is two facts: Soleil Import hands over the rights to the
-goods, and Entrepôts du Quai hands the goods themselves to Glaces Martin.
+goods, and Entrepôts du Quai hands the goods themselves to Givre et Fils.
 
 After 20 May: 12,000 kg promised, 7,200 kg called and delivered, 4,800 kg
 left to call. The customer has called 60 % of its volume.
 
-Glaces Martin pays 9,969.75 € on 9 June.
+Givre et Fils pays 9,969.75 € on 9 June.
 
 ## The stock
 
@@ -112,7 +114,7 @@ State owes it the same amount.
 
 ## What Soleil Import wants to know
 
-**The deal D1 on 31 May**, in euros:
+**The deal D1 on 30 June**, once the storage of May is invoiced, in euros:
 
 | | |
 |---|---|
@@ -132,7 +134,8 @@ State owes it the same amount.
 | May | 831.60 € | 0.00 € | owes 831.60 € |
 | June | 181.50 € | 249.90 € | is owed 68.40 € |
 
-**What it has to pay and to receive, per day and per currency:**
+**What falls due, per day and per currency**, whether or not it has been
+settled since:
 
 | Day | Dollars | Euros |
 |---|---|---|
@@ -146,12 +149,16 @@ State owes it the same amount.
 | 10 July | | receives 5,981.85 |
 | 20 July | | pays 181.50 to the State, receives 249.90 from it |
 
+On 15 June, what is still to come is every line from 20 June on: the
+earlier ones have been paid or received.
+
 ## What must be refused
 
-- A delivery to Glaces Martin of more than it called.
+- A delivery to Givre et Fils of more than it called.
 - A payment that fulfils a commitment that does not exist.
-- An event whose provider is not allowed by its type: a sale by Ratna
-  Orchards recorded as a sale by Soleil Import's customer.
+- An event whose provider is not allowed by its type: a hand-over of goods
+  out of the warehouse, recorded with Givre et Fils as the one who hands
+  them over, when that type only lets a warehouse keeper provide.
 - A split of the freight when a lot has no equivalence to the unit asked
   for: the engine says which equivalence is missing, it does not count the
   lot as zero.

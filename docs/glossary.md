@@ -117,7 +117,7 @@ the code to assign an event to a process; the book's pattern is absent.
 Page 207. State: absent.
 
 **Value**. Quantitative information computed by an **Expression** (a
-formula). Association: fee = index × coefficient × rate. Page 226. State:
+formula). Association: fee = index × rate. Page 226. State:
 done in the Elm front only, without units.
 
 **Equivalence**. A link between two resource types, which composes with
