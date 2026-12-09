@@ -1,0 +1,35 @@
+name: HLint
+
+# Runs lint.sh: the ordinary hints over every Haskell file, then the ban on
+# partial functions over everything but the tests. Needs no build. The version
+# comes from versions.env, so that a new hlint release cannot add a hint that
+# turns a pull request red without a deliberate bump.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: hlint-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  hlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the pinned versions
+        run: grep -E '^[A-Z_]+=' versions.env >> "$GITHUB_ENV"
+      # The binary hlint publishes with each release, which finds its data
+      # files beside itself.
+      - name: Install hlint
+        run: |
+          curl -sSfL "https://github.com/ndmitchell/hlint/releases/download/v$HLINT_VERSION/hlint-$HLINT_VERSION-x86_64-linux.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/hlint-$HLINT_VERSION" >> "$GITHUB_PATH"
+      - name: Lint, then refuse partial functions
+        run: ./lint.sh
