@@ -17,6 +17,7 @@ module Gateway.Catalogue.Group (
 import Data.Aeson (FromJSON)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
+import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Expression (Expression (Binary, Leaf))
 import Expression.Binary (Operator (Multiply))
@@ -24,7 +25,7 @@ import Expression.Deeplink (DeepLink (EndPoint, Link))
 import Expression.HardLink (AgentLink (AgentGroup), CommitmentLink (CommitmentProvider, CommitmentReceiver), HardLink (AgentLink, CommitmentLink))
 import Expression.Observable (Observable (ObsLink, Variable))
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, constant, found, kindType, namedBy, naming, written)
+import Gateway.Catalogue.Common (Kind, Quantity, constant, found, instant, kindType, namedBy, naming, written)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Group.Group qualified as Group
 import Group.Link qualified as GroupLink
@@ -146,6 +147,7 @@ data SetFigure = SetFigure
     { on :: UUID
     , name :: Text
     , value :: Quantity
+    , since :: Maybe Day
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed SetFigure
@@ -163,14 +165,17 @@ setFigure =
                 "Give an item a named number that formulas can read: the index 600 of a step, the rate 0.4 of a kind of employment. \
                 \\"on\" is the identifier of the item (often a group), \"name\" the name of the figure, the same on every item that carries one \
                 \(\"Index\" on each step), and \"value\" the number. \
-                \The quantity of a commitment type reads a figure by this name, so spell it there as here. Setting it again replaces it: \
-                \every quantity computed from it changes, those already agreed included."
+                \The quantity of a commitment type reads a figure by this name, so spell it there as here. \
+                \\"since\" is the day the figure holds from: a commitment reads the figures that hold on the day it was agreed, \
+                \so a rate that changes on 1 January leaves what was agreed before as it is. Without \"since\" the figure holds from the beginning, \
+                \and setting it again that way corrects it: every quantity computed from it changes, those already agreed included. \
+                \A figure set from a day is corrected by naming that same day again."
             }
         ( \_ s (i :: SetFigure) -> do
             entry <- found "item" s.index i.on
             let carriers = maybe (HasType entry.kind) (HasUserType entry.kind) entry.above
                 setup = [AddedValueType (ValueType i.name (Leaf (Variable i.name "")) carriers True) | not (any (\t -> t.name == i.name && t.scope == carriers) (Map.elems s.valueTypes))]
-            pure (setup <> [AddedValue (Value entry.kind i.on i.name (Leaf (Variable i.name (written i.value))) 0)])
+            pure (setup <> [AddedValue (Value entry.kind i.on i.name (Leaf (Variable i.name (written i.value))) (maybe 0 instant i.since))])
         )
 
 -- ---------------------------------------------------------------------------
