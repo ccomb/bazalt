@@ -43,6 +43,7 @@ module Gateway.Operation (
     Outcome (..),
     overall,
     outcomesJson,
+    outcomesField,
 
     -- * The registry
     OperationName,
@@ -383,26 +384,30 @@ outcomeWord outcome = case outcome of
 
 -- | The schema of what 'outcomesJson' writes.
 outcomesSchema :: Value
-outcomesSchema =
-    closed
-        [ "outcomes"
-            .= object
-                [ "type" .= ("array" :: Text)
-                , "description" .= ("One entry for each message the command asked to write, in order." :: Text)
-                , "items"
-                    .= closed
-                        [ "payload" .= object ["description" .= ("The message, as the journal holds it." :: Text)]
-                        , "outcome" .= object ["type" .= ("string" :: Text), "enum" .= map outcomeWord [Processed, Refused "", Pending]]
-                        , "reason" .= object ["type" .= ("string" :: Text), "description" .= ("Why the engine refused the message." :: Text)]
-                        ]
-                        ["payload", "outcome"]
-                ]
-        ]
-        ["outcomes"]
-  where
-    closed :: [(KM.Key, Value)] -> [Text] -> Value
-    closed properties required =
-        object ["type" .= ("object" :: Text), "properties" .= object properties, "required" .= required, "additionalProperties" .= False]
+outcomesSchema = closedObject [outcomesField] ["outcomes"]
+
+{- | The one field 'outcomesJson' writes, with its schema: for the schema of
+an answer that carries the outcomes beside something else.
+-}
+outcomesField :: (KM.Key, Value)
+outcomesField =
+    "outcomes"
+        .= object
+            [ "type" .= ("array" :: Text)
+            , "description" .= ("One entry for each message the command asked to write, in order." :: Text)
+            , "items"
+                .= closedObject
+                    [ "payload" .= object ["description" .= ("The message, as the journal holds it." :: Text)]
+                    , "outcome" .= object ["type" .= ("string" :: Text), "enum" .= map outcomeWord [Processed, Refused "", Pending]]
+                    , "reason" .= object ["type" .= ("string" :: Text), "description" .= ("Why the engine refused the message." :: Text)]
+                    ]
+                    ["payload", "outcome"]
+            ]
+
+-- | The schema of an object with these fields and no other, of which these are required.
+closedObject :: [(KM.Key, Value)] -> [Text] -> Value
+closedObject properties required =
+    object ["type" .= ("object" :: Text), "properties" .= object properties, "required" .= required, "additionalProperties" .= False]
 
 -- ---------------------------------------------------------------------------
 -- The registry

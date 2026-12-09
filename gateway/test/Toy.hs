@@ -21,10 +21,10 @@ import Data.List ((!?))
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Generics (Generic)
-import Gateway.Auth (bearerAuth, token)
-import Gateway.Engine (Engine, inMemoryEngine)
-import Gateway.Mcp (mcpApp)
-import Gateway.Operation (About (..), Closed (..), Context (..), NoInput (..), Operation, Refusal (..), Registry, RegistryError, Server (..), ToSchema, callerText, command, derivedUuid, query, registry)
+import Gateway.App (Config (..), application)
+import Gateway.Auth (token)
+import Gateway.Engine (Engine (..), inMemoryEngine)
+import Gateway.Operation (About (..), Closed (..), Context (..), NoInput (..), Operation, Outcome (..), Refusal (..), Registry, RegistryError, Server (..), ToSchema, callerText, command, derivedUuid, query, registry)
 import Network.HTTP.Types (Method, RequestHeaders, ResponseHeaders, statusCode)
 import Network.Wai (Application, Request, defaultRequest, pathInfo, requestHeaders, requestMethod, responseHeaders, responseStatus, responseToStream, setRequestBodyChunks)
 import Network.Wai.Internal (ResponseReceived (..))
@@ -177,12 +177,16 @@ toyGateway = do
 toyApp :: IO Application
 toyApp = fst <$> toyGateway
 
+-- | An engine that takes every message and never says what became of it.
+silent :: Engine Toy
+silent = Engine{readState = pure start, submit = \_ -> traverse (const (pure Pending))}
+
 -- | The gateway over the toy registry on the given engine, behind the token @secret@.
 serving :: Engine Toy -> IO Application
 serving engine = do
     secret <- maybe (fail "the toy token is blank") pure (token "secret")
     served <- either (fail . show) pure toyRegistry
-    pure (bearerAuth secret (mcpApp toyServer served engine))
+    pure (application Config{sharedToken = secret, server = toyServer} served engine)
 
 -- ---------------------------------------------------------------------------
 -- Calling an application without a network
@@ -220,6 +224,10 @@ asking method path hdrs = defaultRequest{requestMethod = method, pathInfo = path
 -- | The header that carries the toy token.
 bearer :: RequestHeaders
 bearer = [("Authorization", "Bearer secret")]
+
+-- | Call an operation over HTTP, as the proxy would.
+callApi :: Application -> Text -> Value -> IO Reply
+callApi app operation input = send app (asking "POST" ["api", "v1", operation] bearer) (encode input)
 
 -- | Post one JSON-RPC message to the MCP endpoint, as the proxy would, with these headers besides the token.
 rpc :: Application -> RequestHeaders -> Value -> IO Reply
