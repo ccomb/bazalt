@@ -16,7 +16,8 @@ importer first, a members' association second.
    rules capability that checks each fact
    ([ADR 0018](adr/0018-rules-capability.md)).
 5. Contracts, commitments and their fulfilment: what is promised, called,
-   delivered, left ([ADR 0022](adr/0022-clauses-call-offs-fulfilment.md)).
+   delivered, left ([ADR 0022](adr/0022-clauses-and-fulfilment.md),
+   [ADR 0026](adr/0026-commitment-within-a-commitment.md)).
 6. Rights and physical control: what an agent owns, and who holds each lot
    ([ADR 0021](adr/0021-rights-and-control.md)).
 7. Terms that create commitments, equivalences between resource types,

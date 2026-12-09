@@ -1,6 +1,8 @@
 # 0016. An invoice is an identified group, not a notion of the ontology
 
-Date: 2026-11-06. Status: accepted.
+Date: 2026-11-06. Status: accepted, amended by
+[ADR 0024](0024-tax-law-as-contract-type.md): the payment and tax
+commitments an invoice brings together are created by terms, not entered.
 
 ## Context
 

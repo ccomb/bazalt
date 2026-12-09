@@ -38,8 +38,11 @@ that takes raw messages stays available, so that anything the studio can
 write can be written through the API.
 
 The gateway is protected by one shared token. The caller is an REA agent
-([ADR 0012](0012-users-as-agents.md)): the proxy in front of Bazalt puts
-its identifier in a header.
+([ADR 0012](0012-users-as-agents.md)): the proxy in front of Bazalt
+authenticates each caller and puts its identifier in a header. The token
+is the secret of that proxy. A caller given the token itself can write
+under any name: this is acceptable only where one person runs the whole
+instance.
 
 ## Consequences
 

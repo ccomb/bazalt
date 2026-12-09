@@ -1,6 +1,6 @@
 # 0024. A tax law is a contract type whose terms apply to every exchange
 
-Date: 2026-12-09. Status: accepted.
+Date: 2026-12-09. Status: accepted. Amends [ADR 0016](0016-invoice-as-identified-group.md).
 
 ## Context
 
@@ -26,16 +26,24 @@ exchange is given by the type of its event or of its commitment (domestic
 sale at the reduced rate, service at the standard rate, purchase within
 the Union), which the scope of each term selects.
 
-For an exchange between a seller and a buyer, the terms of a law create up
-to three commitments, in the currency of the State, converted at the rate
-of the day if the exchange is in another currency:
+The price agreed between a seller and a buyer is the price before tax
+([ADR 0022](0022-clauses-and-fulfilment.md)). For a taxed exchange, the
+law has three terms:
 
-- from the buyer to the seller: the tax added to the price;
-- from the seller to the State: the tax due;
-- from the State to the buyer: the tax recoverable.
+- one **adds the tax to the price**: the buyer pays it to the seller with
+  the rest, on the dates of the payment terms;
+- one creates a commitment from the seller to the State: the tax **due**;
+- one creates a commitment from the State to the buyer: the tax
+  **recoverable**.
 
-For a purchase within the Union, only the last two exist, and both concern
-the buyer: a debt and a claim of the same amount.
+For a purchase within the Union, the seller invoices no tax and owes
+nothing. The law has two terms, and both concern the buyer: one creates a
+commitment from the buyer to the State, the other from the State to the
+buyer, for the same amount.
+
+A commitment towards or from the State is in the currency of that State,
+converted at the rate of the day of the exchange if the exchange is in
+another currency.
 
 The tax position of an agent towards a State over a period is a view: what
 he owes the State minus what the State owes him.
@@ -49,9 +57,14 @@ The same facts give the position of each participant
 ([ADR 0015](0015-flow-direction-depends-on-viewer.md)): the tax due of the
 seller and the tax recoverable of the buyer come from one delivery.
 
-These three commitments are the money side of the book's model. Its
-"government services", which make each of them a balanced exchange, can be
-added by configuration when a case needs them.
+ADR 0016 has an invoice set a payment commitment and a tax commitment.
+Both still exist, and the invoice still brings them together, but nobody
+enters them: the terms create them. Entering them by hand as well would
+count the tax twice.
+
+These commitments are the money side of the book's model. Its "government
+services", which make each of them a balanced exchange, can be added by
+configuration when a case needs them.
 
 Choosing the regime from the countries of the goods and of the customer,
 rather than by picking the type of the event, would need scopes that look

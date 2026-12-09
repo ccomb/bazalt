@@ -28,8 +28,10 @@ events: a reconciliation assigns a quantity of an event to a process.
 A deal is a process, of a type the configuration defines. The purchase,
 the sales and the costs are reconciled with it, each for its quantity.
 
-A cost is a service received: an event, with its value. A shared cost is
-reconciled with several processes, each for its share. The engine offers
+A cost is a service received, with what is owed in return for it: a pair
+of commitments and the event that fulfils one of them, which gives the
+event its value ([ADR 0022](0022-clauses-and-fulfilment.md)). A shared
+cost is reconciled with several processes, each for its share. The engine offers
 an operation that computes these shares and writes the reconciliations,
 from a key chosen by the caller:
 
@@ -51,12 +53,15 @@ week of storage, 92 €, is split 80 € and 12 € between 20 and 3 pallets.
 
 ## Consequences
 
-An invoice is taken as it is: one event per line, each split by the key
+An invoice is taken as it is: one exchange per line, each split by the key
 its line follows.
 
 The journal keeps the split that was made, which a person can read and
-correct, by cancelling a reconciliation and making another. A split is not
-redone by itself when a stock movement is corrected afterwards.
+correct, by cancelling a reconciliation and making another. A split is an
+action, like matching a payment with an invoice: it is not redone by
+itself when a stock movement is corrected afterwards. This is where it
+differs from the commitments created by terms
+([ADR 0023](0023-terms-create-commitments.md)), which are recomputed.
 
 Carrying a default key on the process type, so that shares follow the
 facts at each replay, is the next step if cases ask for it. So is the
