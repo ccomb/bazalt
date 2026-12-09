@@ -3,8 +3,8 @@
 set -e
 
 # don't forget the CHANGELOG
-export APPVERSION=18
-export IDBVERSION=51 ### IndexedDB version. Upgrade when a json format change occurs ###
+export APPVERSION=19
+export IDBVERSION=52 ### IndexedDB version. Upgrade when a json format change occurs ###
 
 # change to the dir of this script
 pushd $( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
