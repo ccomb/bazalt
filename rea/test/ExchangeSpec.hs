@@ -47,3 +47,8 @@ spec = do
                                 , ((monthOf (day 6 1), euro), Position 181.50 249.90)
                                 ]
                            )
+
+    describe "the position of the importer towards the Swiss State" $
+        it "owes 49.40 francs for June and is owed 24.30: francs only, and 25.10 to pay" $
+            positions importer soleil switzerland
+                `shouldBe` ([], Map.fromList [((monthOf (day 6 1), franc), Position 49.40 24.30)])

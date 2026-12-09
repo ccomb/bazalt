@@ -19,9 +19,9 @@ import ResourceType.ResourceType (ResourceType (ResourceType))
 import Scope (Scope (HasUserType))
 import Test.Hspec
 
--- | What an agent pays and receives in euros and dollars, per day and currency.
+-- | What an agent pays and receives in euros, dollars and francs, per day and currency.
 cash :: UUID -> [Row] -> [(Day, UUID, Way, Rational)]
-cash agent rows = [(l.due, l.resourceType, l.way, l.amount) | l <- seenBy agent rows, l.resourceType `elem` [euro, dollar]]
+cash agent rows = [(l.due, l.resourceType, l.way, l.amount) | l <- seenBy agent rows, l.resourceType `elem` [euro, dollar, franc]]
 
 spec :: Spec
 spec = do
@@ -60,9 +60,15 @@ spec = do
                            , (day 6 20, euro, Provides, 910.80)
                            , (day 7 1, euro, Provides, 410.40)
                            , (day 7 3, euro, Provides, 3300)
+                           , -- the sale delivered in Switzerland with its tax, and its carriage with its own
+                             (day 7 10, euro, Receives, 2052)
+                           , (day 7 10, franc, Provides, 324.30)
                            , (day 7 15, euro, Receives, 6551.55)
                            , (day 7 20, euro, Provides, 181.50)
                            , (day 7 20, euro, Receives, 249.90)
+                           , -- the Swiss taxes of June, in francs: 52 euros at 0.95, and 8.1 % of 300 francs
+                             (day 7 20, franc, Provides, 49.40)
+                           , (day 7 20, franc, Receives, 24.30)
                            , -- what Givre et Fils has not called yet, due with its volume
                              (day 9 30, euro, Receives, 4140)
                            ]
@@ -86,6 +92,6 @@ spec = do
             fst (positions taxed soleil france) `shouldBe` [NoEquivalence euro pound (day 3 25)]
             [(row.due, row.amount) | row <- (schedule taxed).rows, row.commitment == freightOwed] `shouldBe` [(day 4 4, 2200)]
         it "shows on 16 June that what is still to come starts on 20 June" $ do
-            let mine = [row | row <- book.rows, soleil `elem` [row.provider, row.receiver], row.resourceType `elem` [euro, dollar]]
+            let mine = [row | row <- book.rows, soleil `elem` [row.provider, row.receiver], row.resourceType `elem` [euro, dollar, franc]]
             [row.due | row <- mine, row.settled < row.amount, row.due < day 6 20] `shouldBe` []
             [row.due | row <- mine, row.settled > 0, row.due >= day 6 20] `shouldBe` []
