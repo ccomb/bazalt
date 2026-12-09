@@ -25,18 +25,25 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | volume announced by a customer | Commitment | |
 | reserved stock | Commitment that names the lot | [ADR 0022](adr/0022-clauses-and-fulfilment.md) |
 | delivery, receipt | Economic Event (outflow, inflow) | |
+| lot bought whole and sold unit by unit | Resource, named by the purchase and by each sale | the stock and the margin of its Process read it |
+| carriage of a lot | service Event received in the Process of the lot | it enters the cost per unit ([ADR 0025](adr/0025-deal-as-process-and-shared-costs.md)) |
+| freight, storage, insurance shared by several lots | service Event split between their Processes, in proportion to the goods held | same ADR; the split is computed, never typed |
 | payment, collection | Economic Event | |
 | invoice, credit note, pro forma | identified Group of events and commitments | [ADR 0016](adr/0016-invoice-as-identified-group.md) |
 | what a credit note takes off, goods sent back | Economic Event the other way round, of a type that hands rights back, with what is owed in return | [ADR 0027](adr/0027-credit-note-as-return.md) |
 | fee due, VAT to pay over | payment Commitment | the balance due is computed |
+| VAT charged and VAT recovered | Contract Type applied to every exchange: what it adds to a price, and two Commitments it creates, one from the seller to the State and one from the State to the buyer | the terms fire on an Event Type and on the types under it: what bears no tax is of a type that is not under it |
 | matching of payments | Reconciliation | |
 | cash schedule | view over Commitment and Due Date, per currency | computed by the gateway ([ADR 0017](adr/0017-views-in-the-gateway.md)) |
 | balance of a customer, of a supplier, what a member still owes | the same view added up per partner, with what was paid in excess | computed by the gateway |
 | incoterm | the moments when rights and control pass | [ADR 0021](adr/0021-rights-and-control.md), to be confirmed |
 | processing by a subcontractor | Conversion | |
 | scale, index, rate | Value and Expression; the gateway calls a Value a figure, since it calls value what an event is worth | association |
+| price or rate voted for next year | Value that holds from a day | what was agreed before keeps its price ([ADR 0028](adr/0028-a-figure-holds-from-a-day.md)) |
+| subscription whose price depends on a category | exchange whose return is a Commitment with no quantity typed: its type computes it from the figure of the member's Group | workshop |
 | invoice number, member number | Identification | assigned by `ident` |
-| status, grade, step | Group, with Classification | association |
+| status, grade, step, category | Group, with Classification | association |
+| member who changes category on a day | Group link that holds from that day | the fees agreed before keep their price ([ADR 0029](adr/0029-an-item-is-in-a-group-from-a-day.md)) |
 | section head | Responsibility | association |
 
 ## Words not yet mapped
@@ -46,3 +53,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | supplier certification | dated observation on the agent, checked by a Policy? |
 | laboratory analysis of a lot | dated observation on the resource? |
 | margin by type of customer and product | view over duality, per Group? |
+| certificate a member must hold to use a machine | the same dated observation, on the agent, with a Policy that refuses the Event? |
+| price list applied by itself (6 hours at 12 € make 72 €) | a Commitment quantity that reads the quantity of the Commitment it pays for and an Equivalence? Today the price of an exchange is the ratio of its two quantities, both typed |
+| free units beyond a volume in a period (the eleventh hour of a month) | a Commitment quantity that reads a running total of Events over a period? |
+| buyer who cannot recover the VAT | a condition on the Commitment a Contract Type creates, on the Type or a Group of its receiver? |
