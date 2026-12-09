@@ -13,9 +13,11 @@ import Data.Aeson (Value (..), object, toJSON, (.=))
 import Data.Foldable (for_, toList)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
+import Data.Time.Calendar (fromGregorian)
 import Data.Traversable (for)
 import Data.UUID (UUID)
 import Desk
+import Rea.Calendar (startOf)
 import Test.Hspec
 
 -- | What the story leaves to ask the views about.
@@ -205,6 +207,10 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         let taxes = [at ["commitment"] row | row <- rows, at ["why"] row == "created_by_term"]
         taxes `shouldNotBe` []
         for (take 1 taxes) (\tax -> refused d "follow_up" ["commitment" .= tax]) `shouldReturn` [Just "unprocessable"]
+
+    it "lets a term hold through its last day" $ \(d, told) -> do
+        written <- write d "add_payment_term" ["contract_type" .= told.terms, "on" .= fires "committed" told.ordered, "ratio" .= n 1, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= ([] :: [Value]), "ended" =: "2026-06-30"]
+        [at ["ended"] term | fact <- written, term <- rowsAt ["load", "terms"] (toJSON fact), at ["ended"] term /= Null] `shouldBe` [toJSON (startOf (fromGregorian 2026 7 1))]
 
     it "refuses a step to a day that is in no month" $ \(d, told) ->
         refused d "add_payment_term" ["contract_type" .= told.terms, "on" .= fires "committed" told.ordered, "ratio" .= n 1, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= [nextDayOfMonth 40]]
