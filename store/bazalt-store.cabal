@@ -40,6 +40,7 @@ executable store
     default-language: GHC2021
 
 test-suite bazalt-store-test
+    import:           warnings
     type:             exitcode-stdio-1.0
     main-is:          Spec.hs
     other-modules:
@@ -48,7 +49,7 @@ test-suite bazalt-store-test
         , Server
         , ServerSpec
     hs-source-dirs:   test, src
-    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors -threaded
+    ghc-options: -threaded
     build-tool-depends: hspec-discover:hspec-discover
     build-depends:
         base >=4.16
