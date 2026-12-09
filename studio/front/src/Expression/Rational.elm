@@ -1,4 +1,4 @@
-module Expression.Rational exposing (Rational, add, fromString, inv, multiply, neg, one, parse, resultToString, toFloatString, toString, zero)
+module Expression.Rational exposing (Rational, add, fromString, inv, multiply, neg, one, parse, resultToString, roundTo, toFloatString, toString, zero)
 
 import Ontology.Prim as Prim
 
@@ -40,6 +40,34 @@ add r1 r2 =
 multiply : Rational -> Rational -> Rational
 multiply r1 r2 =
     rational (r1.numerator * r2.numerator) (r1.denominator * r2.denominator)
+
+
+{-| To the nearest multiple of a step, a half going away from zero: 202.50 is
+203 to a step of 1. Nothing is rounded to a step of zero or less.
+-}
+roundTo : Rational -> Rational -> Maybe Rational
+roundTo step r =
+    let
+        -- r / step, as a fraction whose lower part is above zero
+        upper =
+            r.numerator * step.denominator * sign (r.denominator * step.numerator)
+
+        lower =
+            abs (r.denominator * step.numerator)
+
+        sign n =
+            if n < 0 then
+                -1
+
+            else
+                1
+    in
+    if step.numerator * step.denominator <= 0 || lower == 0 then
+        Nothing
+
+    else
+        -- not (//), which cuts its result to 32 bits: 25 000 000 to the cent counts more steps than that
+        Just (rational (sign upper * floor (toFloat (2 * abs upper + lower) / toFloat (2 * lower)) * step.numerator) step.denominator)
 
 
 fromSlashString : String -> Result String Rational

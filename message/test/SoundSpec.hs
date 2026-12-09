@@ -9,6 +9,7 @@ import Data.Maybe (isJust)
 import Data.Ratio ((%))
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
+import Expression.Unary (Operator (Round))
 import ResourceType.Equivalence (Equivalence (Equivalence))
 import Scope (Scope (Anything))
 import Test.Hspec (Spec, describe, it, shouldBe)
@@ -28,6 +29,8 @@ spec :: Spec
 spec = describe "what the ontology refuses to read" $ do
     it "a share rounded to a step of zero or less" $
         map (isRead . Share (1 % 2)) [1 % 100, 0, -1] `shouldBe` [True, False, False]
+    it "a quantity rounded to a step of zero or less" $
+        map (isRead . Round) [1, 1 % 100, 0, -1] `shouldBe` [True, True, False, False]
     it "a day of the month that no month has" $
         map (isRead . NextDayOfMonth) [1, 31, 0, 32] `shouldBe` [True, True, False, False]
     it "a term that ends before it starts" $

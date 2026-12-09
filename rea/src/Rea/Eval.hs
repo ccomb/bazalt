@@ -13,6 +13,7 @@ module Rea.Eval (
     number,
     fraction,
     decimal,
+    roundedTo,
 ) where
 
 import Commitment.Commitment qualified as Commitment
@@ -66,6 +67,8 @@ data EvalError
     | -- | the choice, named here, was not made
       NoChoice Text
     | DivisionByZero
+    | -- | a quantity is rounded to a step that is not above zero
+      NoStep
     | -- | the value, named here, needs its own result
       Circular Text
     deriving (Eq, Show)
@@ -80,6 +83,7 @@ describe = \case
     SeveralResults -> "The link leads to several values."
     NoChoice name -> "No choice was made for \"" <> name <> "\"."
     DivisionByZero -> "The expression divides by zero."
+    NoStep -> "The expression rounds to a step that is not above zero."
     Circular name -> "The value \"" <> name <> "\" depends on itself."
 
 {- | The value of an expression for an item, on a day: the links of the
@@ -119,6 +123,19 @@ unary :: U.Operator -> Rational -> Either EvalError Rational
 unary = \case
     U.Neg -> Right . negate
     U.Inv -> \r -> if r == 0 then Left DivisionByZero else Right (recip r)
+    U.Round to -> maybe (Left NoStep) Right . roundedTo to
+
+{- | A quantity brought to the nearest multiple of a step, a half going away
+from zero: 202.50 is 203 to a step of 1, and -202.50 is -203. Nothing is
+rounded to a step of zero or less.
+-}
+roundedTo :: Rational -> Rational -> Maybe Rational
+roundedTo to quantity
+    | to <= 0 = Nothing
+    | otherwise = Just (fromInteger (halfAway (quantity / to)) * to)
+  where
+    halfAway :: Rational -> Integer
+    halfAway x = truncate (signum x) * floor (abs x + 1 / 2)
 
 {- | With two failures, the first one is reported, except for @Otherwise@
 which reports the second. @Otherwise@ does not fall back from a value that
@@ -144,6 +161,7 @@ loops = \case
     SeveralResults -> False
     NoChoice _ -> False
     DivisionByZero -> False
+    NoStep -> False
 
 {- | The value that holds on a day under each name of each item: the latest
 that holds from that day or before.

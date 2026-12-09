@@ -56,6 +56,14 @@ spec = do
             value (Binary B.Multiply (Leaf (Constant "0.1")) (Leaf (Constant "3"))) `shouldBe` Right (3 % 10)
             value (Unary U.Neg (constant 5)) `shouldBe` Right (-5)
             value (Unary U.Inv (constant 4)) `shouldBe` Right (1 % 4)
+        it "rounds to the nearest multiple of a step, a half going away from zero" $ do
+            value (Unary (U.Round 1) (Leaf (Constant "202.5"))) `shouldBe` Right 203
+            value (Unary (U.Round 1) (Leaf (Constant "202.49"))) `shouldBe` Right 202
+            value (Unary (U.Round 1) (Leaf (Constant "-202.5"))) `shouldBe` Right (-203)
+            value (Unary (U.Round (1 % 100)) (constant (1 % 3))) `shouldBe` Right (33 % 100)
+            value (Unary (U.Round 5) (constant 12)) `shouldBe` Right 10
+        it "refuses to round to a step that is not above zero" $
+            map (\to -> value (Unary (U.Round to) (constant 5))) [0, -1] `shouldBe` [Left NoStep, Left NoStep]
         it "refuses to invert zero" $
             value (Unary U.Inv (constant 0)) `shouldBe` Left DivisionByZero
         it "refuses what is not a number, and says what was typed" $

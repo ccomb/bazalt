@@ -37,6 +37,7 @@ import Event.Event (Event (..))
 import Hierarchy.Type qualified as HType
 import Rea.Calendar (dayOf, dueDay)
 import Rea.Equivalence (convert)
+import Rea.Eval (roundedTo)
 import Rea.Exchange (Links, Return (..), contractOf, counted, inReturn, lookupEvent, partOf)
 import Rea.Hierarchy (lineage)
 import Rea.Problem (Problem (..))
@@ -224,12 +225,7 @@ apply s h terms = do
 
 -- | A quantity rounded to the step of a share, a half going away from zero.
 rounded :: Term -> Share -> Rational -> Either Problem Rational
-rounded term share quantity
-    | share.roundTo <= 0 = Left (NoRoundingStep term.uuid)
-    | otherwise = Right (fromInteger (halfAway (quantity / share.roundTo)) * share.roundTo)
-  where
-    halfAway :: Rational -> Integer
-    halfAway x = truncate (signum x) * floor (abs x + 1 / 2)
+rounded term share = maybe (Left (NoRoundingStep term.uuid)) Right . roundedTo share.roundTo
 
 createdId :: Term -> Source -> UUID
 createdId term =
