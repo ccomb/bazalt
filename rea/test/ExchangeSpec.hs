@@ -1,13 +1,16 @@
 module ExchangeSpec (spec) where
 
+import Commitment.Commitment (Commitment (..))
 import Data.Map.Strict qualified as Map
 import Data.Time.Calendar (Day)
 import Importer
+import Payload (Payload (AddedCommitment))
 import Rea.Calendar (monthOf)
 import Rea.Exchange (FollowUp (..), followUp, links, lookupCommitment)
 import Rea.Past (asOf)
 import Rea.Position (Position (..), positions)
-import Rea.Problem (Problem)
+import Rea.Problem (Problem (..))
+import Rea.Schedule (schedule)
 import Test.Hspec
 
 -- | Where the volume of Givre et Fils stands at the end of a day.
@@ -26,7 +29,16 @@ spec = do
         it "is called and delivered for 7,200 kg after 20 May: 80 %, with 1,800 kg left" $
             volumeOn (day 5 20) `shouldBe` Right (FollowUp 9000 7200 7200)
 
-    describe "the position of the importer towards the French State" $
+    describe "a pair of commitments" $
+        it "is one pair when each side names the other" $
+            either
+                (expectationFailure . show)
+                (\order -> schedule (importerWith [AddedCommitment order{inReturnFor = Just owedA}]) `shouldBe` schedule importer)
+                (lookupCommitment importer orderA)
+
+    describe "the position of the importer towards the French State" $ do
+        it "names an agent the journal does not hold instead of answering that nothing is owed" $
+            positions importer soleil (nth 999) `shouldBe` ([Missing agents (nth 999)], Map.empty)
         it "owes 910.80 for May, and is owed 68.40 more than it owes for June" $
             positions importer soleil france
                 `shouldBe` ( []
