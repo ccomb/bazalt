@@ -255,18 +255,22 @@ no one (a request without `X-Bazalt-Agent`, or the studio), up to its first
 agent.
 
 **Known gap**: `rules` does not check identifiers (they go to `ident`, which
-checks nothing of this kind), values, configurations or group links, nor
-what an expression or a scope outside a type names. An item that only a
-scope or an expression names can still be removed. A resource entered again
+checks nothing of this kind), values, configurations or what is put in a
+group, nor what an expression or a scope outside a type names. An item that
+only a scope or an expression names can still be removed. A resource entered again
 under another type, or a type moved under another one, is not checked against
 what already fulfils a commitment. An event can be assigned
 to commitments for more than it moved: a view that values it reports it.
 
 **Known gap**: the studio keeps one value per name and per item, the one
-that holds from the latest instant, and computes with it whatever the day.
-Only the `rea` library reads the values of the day a quantity was agreed on
-(`docs/adr/0028`). A commitment entered in the studio is written as agreed on
-the day it is due, so it reads the values of that day.
+that holds from the latest instant, applies each group link as it arrives,
+and computes with both whatever the day. Only the `rea` library reads the
+values and the groups of the day a quantity was agreed on
+(`docs/adr/0028`, `docs/adr/0029`). A commitment entered in the studio is
+written as agreed on the day it is due, so it reads those of that day. The
+studio writes group links that hold from the beginning: removing there a
+link that holds from a day is refused by `rules`, and changes nothing in the
+journal's state under `dumb`, while the studio shows it gone.
 
 **Known gap**: the gateway cannot write while the store is out of reach: it
 refuses, where the vision wants every interface to keep the fact and send it
