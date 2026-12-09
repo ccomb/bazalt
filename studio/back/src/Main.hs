@@ -1,6 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-import Connection (Connection (..))
 import Control.Concurrent (Chan, MVar, dupChan, forkIO, newChan, newMVar, putMVar, readChan, readMVar, takeMVar, threadDelay, writeChan)
 import Control.Exception (Handler (..), SomeException (SomeException), catches)
 import Control.Monad qualified as Monad (forever, unless, when)
@@ -25,7 +24,7 @@ import Network.Wai.Handler.WebSockets (websocketsOr)
 import Network.WebSockets (ConnectionException (..))
 import Network.WebSockets qualified as WS
 import Options.Applicative
-import Payload (Payload (..))
+import Payload (Connection (..), Payload (..), Role (Interface))
 import Service (Service (..))
 
 -- dir, port, file
@@ -75,7 +74,7 @@ contentType filename = case reverse $ T.split (== '.') filename of
 
 serverApp :: MVar [Message] -> FilePath -> Chan Message -> WS.ServerApp
 serverApp msgsMV msgPath chan pending_conn = do
-    clientMV <- newMVar None
+    clientMV <- newMVar Nothing
     browserChan <- dupChan chan -- channel to the browser application, dedicated to a connection
     -- accept a new connexion
     conn <- WS.acceptRequest pending_conn
@@ -96,15 +95,15 @@ serverApp msgsMV msgPath chan pending_conn = do
                     putStrLn $ "Connected client: " ++ show client -- display the client name instead
                     case getFlow msg of
                         Requested -> case creator msg of
-                            Front ->
-                                Monad.when (lastVisited msg == Store) $
+                            Just Front ->
+                                Monad.when (lastVisited msg == Just Store) $
                                     (WS.sendTextData conn . JSON.encode) (addVisited myself msg)
                             _ -> return ()
                         Processed -> case creator msg of
-                            Dumb -> do
+                            Just Dumb -> do
                                 putStrLn $ "Sending to " ++ show client
                                 (WS.sendTextData conn . JSON.encode) (addVisited myself msg)
-                            Ident -> do
+                            Just Ident -> do
                                 putStrLn $ "Sending to " ++ show client
                                 (WS.sendTextData conn . JSON.encode) (addVisited myself msg)
                             _ -> return ()
@@ -134,7 +133,7 @@ serverApp msgsMV msgPath chan pending_conn = do
                                 _ <- takeMVar clientMV
                                 putMVar clientMV from
                                 putStrLn $ "Connected client: " ++ show from -- right place to do auth?
-                                let remoteUuids = Connection.uuids connection
+                                let remoteUuids = Payload.uuids connection
                                 putStrLn $ "remoteUuids = " ++ show remoteUuids
                                 esevs <- readMVar msgsMV
                                 putStrLn "Started syncing to browsers"
@@ -143,17 +142,17 @@ serverApp msgsMV msgPath chan pending_conn = do
                                 putStrLn "remote UUIDS = "
                                 print remoteUuids
                                 let msgs = filter (\m -> messageId m `notElem` remoteUuids) esevs
-                                mapM_ (WS.sendTextData conn . JSON.encode . (if creator msg == myself then id else addVisited myself)) msgs
+                                mapM_ (WS.sendTextData conn . JSON.encode . (if creator msg == Just myself then id else addVisited myself)) msgs
                                 putStrLn $ "Sent all missing " ++ show (length msgs) ++ " messages to browsers:\n" ++ show msgs
                                 -- send the InitiatedConnection terminaison to signal the sync is over
                                 (WS.sendTextData conn . JSON.encode) $
                                     Message
                                         (Metadata{uuid = uuid $ metadata msg, Metadata.when = when $ metadata msg, Metadata.from = [myself], Metadata.flow = Processed})
-                                        (InitiatedConnection (Connection{lastMessageTime = 0, Connection.uuids = Set.empty}))
+                                        (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Set.empty, role = role connection}))
                             _ -> do
                                 case flow (metadata msg) of
                                     Requested -> case from of
-                                        Front -> do
+                                        Just Front -> do
                                             -- write to the chan, write on file, add to the msg list
                                             writeChan browserChan msg
                                             appendMessage msgPath msg
@@ -174,7 +173,7 @@ clientApp msgPath storeChan msgsMV stateMV conn = do
     let initiatedConnection =
             Message
                 (Metadata{uuid = newUuid, Metadata.when = currentTime, from = [myself], flow = Requested})
-                (InitiatedConnection (Connection{lastMessageTime = 0, Connection.uuids = Main.uuids state}))
+                (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Interface}))
     _ <- WS.sendTextData conn $ JSON.encode initiatedConnection
     putStrLn "Just reconnected, send the pending messages to the Store"
     print $ pending state
@@ -187,9 +186,9 @@ clientApp msgPath storeChan msgsMV stateMV conn = do
             putStrLn $ "CLIENT WORKER THREAD got this msg from the chan:\n" ++ show msg
             case flow (metadata msg) of
                 Requested -> case creator msg of
-                    Front -> do
+                    Just Front -> do
                         case lastVisited msg of
-                            Front -> do
+                            Just Front -> do
                                 putStrLn "Forwarding to the store"
                                 WS.sendTextData conn $ JSON.encode $ addVisited myself msg
                             _ -> return ()
@@ -211,7 +210,7 @@ clientApp msgPath storeChan msgsMV stateMV conn = do
                 st <- readMVar stateMV
                 case flow (metadata msg) of
                     Requested -> case creator msg of
-                        Front -> Monad.unless (messageId msg `elem` Main.uuids st) $ do
+                        Just Front -> Monad.unless (messageId msg `elem` Main.uuids st) $ do
                             -- add the msg in the msg list and write it
                             appendMessage msgPath msg
                             msgs <- takeMVar msgsMV
@@ -234,7 +233,7 @@ clientApp msgPath storeChan msgsMV stateMV conn = do
                                 putStrLn "Finished syncing from Store"
                             _ -> Monad.unless (messageId msg `elem` Main.uuids st) $ do
                                 case creator msg of
-                                    Dumb -> do
+                                    Just Dumb -> do
                                         -- add the msg in the msg list and write it
                                         appendMessage msgPath msg
                                         msgs <- takeMVar msgsMV
@@ -246,7 +245,7 @@ clientApp msgPath storeChan msgsMV stateMV conn = do
                                             putStrLn "Writing to the chan"
                                             writeChan storeChan msg
                                         putStrLn "updated state"
-                                    Ident -> do
+                                    Just Ident -> do
                                         -- add the msg in the msg list and write it
                                         appendMessage msgPath msg
                                         msgs <- takeMVar msgsMV

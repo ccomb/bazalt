@@ -10,9 +10,9 @@ import Data.Aeson qualified as JSON
 import Data.Bifunctor (first)
 import Data.ByteString.Char8 qualified as BS
 import Data.ByteString.Lazy (toStrict)
-import Data.Data (Data (toConstr))
+import Data.Data (Data)
 import Data.List qualified as List
-import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Maybe (listToMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8)
 import Data.Text.IO qualified as IO (appendFile)
@@ -26,7 +26,7 @@ import MessageFlow (MessageFlow)
 import MessageId (MessageId)
 import Metadata (Metadata, flow, from, uuid, when)
 import Payload (Payload (..))
-import Service (Service (None))
+import Service (Service)
 import System.Directory (doesFileExist)
 import System.Exit (exitFailure)
 import System.IO (stderr)
@@ -49,12 +49,6 @@ metadata (Message m _) = m
 messageId :: Message -> MessageId
 messageId (Message m _) = (uuid m, flow m)
 
-isType :: Message -> T.Text -> Bool
-isType (Message _ p) t = t == T.pack (show $ toConstr p)
-
-excludeType :: T.Text -> [Message] -> [Message]
-excludeType t = filter (not . (`isType` t))
-
 isAfter :: POSIXTime -> Message -> Bool
 isAfter t msg = when (metadata msg) > t
 
@@ -67,8 +61,9 @@ setFlow flow (Message m p) = Message m{flow = flow} p
 setCreator :: Service -> Message -> Message
 setCreator origin (Message m p) = Message m{from = List.singleton origin} p
 
-creator :: Message -> Service
-creator = fromMaybe None . listToMaybe . from . metadata
+-- | The service that created the message, unless its visit trail is empty.
+creator :: Message -> Maybe Service
+creator = listToMaybe . from . metadata
 
 addVisited :: Service -> Message -> Message
 addVisited origin (Message m p) = Message m{from = from m ++ [origin]} p
@@ -76,8 +71,8 @@ addVisited origin (Message m p) = Message m{from = from m ++ [origin]} p
 dropLastVisited :: Message -> Message
 dropLastVisited (Message m p) = Message m{from = reverse $ drop 1 $ reverse $ from m} p
 
-lastVisited :: Message -> Service
-lastVisited = fromMaybe None . listToMaybe . reverse . from . metadata
+lastVisited :: Message -> Maybe Service
+lastVisited = listToMaybe . reverse . from . metadata
 
 appendMessage :: FilePath -> Message -> IO ()
 appendMessage f msg = do

@@ -11,10 +11,10 @@ import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
 import Configuration.Zone (Zone)
 import Configuration.Zone.Fragment qualified as Zone
-import Connection (Connection)
 import Contract.Contract (Contract)
 import ContractType.ContractType (ContractType)
 import Data.Bits ((.&.), (.|.))
+import Data.Foldable (toList)
 import Data.Ratio ((%))
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -43,7 +43,7 @@ import Ident.IdentifierType (IdentifierType)
 import Message (Message)
 import MessageFlow (MessageFlow)
 import Metadata (Metadata)
-import Payload (Payload)
+import Payload (Connection, Payload, PayloadKind, Role, allKinds)
 import Process.Process (Process)
 import Process.Reconcile (Reconciliation)
 import ProcessType.ProcessType (ProcessType)
@@ -117,6 +117,10 @@ instance Arbitrary DeepLink where
         go 0 = oneof [pure Null, EndPoint <$> arbitrary <*> arbitrary]
         go n = oneof [pure Null, EndPoint <$> scale (`div` 2) arbitrary <*> arbitrary, Link <$> arbitrary <*> go (n - 1)]
 
+-- | A kind is one of those the payloads have: no other can be built.
+instance Arbitrary PayloadKind where
+    arbitrary = elements (toList allKinds)
+
 -- Everything else, from its structure.
 
 instance Arbitrary Agent where arbitrary = genericArbitraryU
@@ -167,6 +171,7 @@ instance Arbitrary Resource where arbitrary = genericArbitraryU
 instance Arbitrary ResourceLink where arbitrary = genericArbitraryU
 instance Arbitrary ResourceType where arbitrary = genericArbitraryU
 instance Arbitrary ResourceTypeLink where arbitrary = genericArbitraryU
+instance Arbitrary Role where arbitrary = genericArbitraryU
 instance Arbitrary Service where arbitrary = genericArbitraryU
 instance Arbitrary TreeType where arbitrary = genericArbitraryU
 instance Arbitrary Type where arbitrary = genericArbitraryU

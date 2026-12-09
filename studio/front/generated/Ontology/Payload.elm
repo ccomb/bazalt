@@ -1,7 +1,13 @@
 module Ontology.Payload exposing
-    ( Payload(..)
+    ( Connection
+    , Payload(..)
+    , Role(..)
+    , connectionDecoder
+    , connectionEncoder
     , payloadDecoder
     , payloadEncoder
+    , roleDecoder
+    , roleEncoder
     )
 
 import Json.Decode
@@ -12,7 +18,6 @@ import Ontology.AgentType.AgentType
 import Ontology.Commitment.Commitment
 import Ontology.CommitmentType.CommitmentType
 import Ontology.Configuration
-import Ontology.Connection
 import Ontology.Contract.Contract
 import Ontology.ContractType.ContractType
 import Ontology.Event.Event
@@ -22,6 +27,8 @@ import Ontology.Group.Link
 import Ontology.GroupType.GroupType
 import Ontology.Ident.Identifier
 import Ontology.Ident.IdentifierType
+import Ontology.MessageFlow
+import Ontology.Prim
 import Ontology.Process.Process
 import Ontology.Process.Reconcile
 import Ontology.ProcessType.ProcessType
@@ -30,10 +37,11 @@ import Ontology.ResourceType.ResourceType
 import Ontology.Value.Value
 import Ontology.Value.ValueType
 import Prng.Uuid
+import Time
 
 
 type Payload
-    = InitiatedConnection Ontology.Connection.Connection
+    = InitiatedConnection Connection
     | AddedResourceType Ontology.ResourceType.ResourceType.ResourceType
     | RemovedResourceType Prng.Uuid.Uuid
     | AddedEventType Ontology.EventType.EventType.EventType
@@ -87,7 +95,7 @@ payloadEncoder a =
         InitiatedConnection b ->
             Json.Encode.object
                 [ ( "what", Json.Encode.string "InitiatedConnection" )
-                , ( "load", Ontology.Connection.connectionEncoder b )
+                , ( "load", connectionEncoder b )
                 ]
 
         AddedResourceType b ->
@@ -357,7 +365,7 @@ payloadDecoder =
                 case a of
                     "InitiatedConnection" ->
                         Json.Decode.succeed InitiatedConnection
-                            |> Json.Decode.Pipeline.required "load" Ontology.Connection.connectionDecoder
+                            |> Json.Decode.Pipeline.required "load" connectionDecoder
 
                     "AddedResourceType" ->
                         Json.Decode.succeed AddedResourceType
@@ -537,6 +545,77 @@ payloadDecoder =
                     "Unreconciled" ->
                         Json.Decode.succeed Unreconciled
                             |> Json.Decode.Pipeline.required "load" Ontology.Process.Reconcile.reconciliationDecoder
+
+                    _ ->
+                        Json.Decode.fail "No matching constructor"
+            )
+
+
+type alias Connection =
+    { lastMessageTime : Time.Posix
+    , uuids : List ( Prng.Uuid.Uuid, Ontology.MessageFlow.MessageFlow )
+    , role : Role
+    }
+
+
+connectionEncoder : Connection -> Json.Encode.Value
+connectionEncoder a =
+    Json.Encode.object
+        [ ( "lastMessageTime", Ontology.Prim.posixEncoder a.lastMessageTime )
+        , ( "uuids"
+          , Json.Encode.list
+                (\b ->
+                    case b of
+                        ( c, d ) ->
+                            Json.Encode.list identity
+                                [ Prng.Uuid.encode c
+                                , Ontology.MessageFlow.messageFlowEncoder d
+                                ]
+                )
+                a.uuids
+          )
+        , ( "role", roleEncoder a.role )
+        ]
+
+
+connectionDecoder : Json.Decode.Decoder Connection
+connectionDecoder =
+    Json.Decode.succeed Connection
+        |> Json.Decode.Pipeline.required "lastMessageTime" Ontology.Prim.posixDecoder
+        |> Json.Decode.Pipeline.required "uuids" (Json.Decode.list (Json.Decode.map2 Tuple.pair (Json.Decode.index 0 Prng.Uuid.decoder) (Json.Decode.index 1 Ontology.MessageFlow.messageFlowDecoder)))
+        |> Json.Decode.Pipeline.required "role" roleDecoder
+
+
+type Role
+    = Interface
+    | Processor (List String)
+
+
+roleEncoder : Role -> Json.Encode.Value
+roleEncoder a =
+    case a of
+        Interface ->
+            Json.Encode.object [ ( "type", Json.Encode.string "Interface" ) ]
+
+        Processor b ->
+            Json.Encode.object
+                [ ( "type", Json.Encode.string "Processor" )
+                , ( "value", Json.Encode.list Json.Encode.string b )
+                ]
+
+
+roleDecoder : Json.Decode.Decoder Role
+roleDecoder =
+    Json.Decode.field "type" Json.Decode.string
+        |> Json.Decode.andThen
+            (\a ->
+                case a of
+                    "Interface" ->
+                        Json.Decode.succeed Interface
+
+                    "Processor" ->
+                        Json.Decode.succeed Processor
+                            |> Json.Decode.Pipeline.required "value" (Json.Decode.list Json.Decode.string)
 
                     _ ->
                         Json.Decode.fail "No matching constructor"

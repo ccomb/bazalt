@@ -1,6 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-import Connection (Connection (..))
 import Control.Concurrent (
     Chan,
     MVar,
@@ -26,7 +25,7 @@ import MessageId (MessageId)
 import Metadata (Metadata (Metadata), flow, from, uuid, when)
 import Network.WebSockets qualified as WS
 import Options.Applicative
-import Payload (Payload (..))
+import Payload (Connection (..), Payload (..))
 import Service (Service (..))
 
 -- port, file
@@ -61,11 +60,11 @@ options =
         <*> strOption (short 'h' <> long "host" <> value "localhost" <> help "Bind socket to this host. [default: localhost]")
         <*> option auto (short 'p' <> long "port" <> metavar "PORT" <> value 8081 <> help "Bind socket to this port.  [default: 8081]")
 
-syncBackMessage :: WS.Connection -> Service -> Message -> IO ()
+syncBackMessage :: WS.Connection -> Maybe Service -> Message -> IO ()
 syncBackMessage conn client msg = do
     -- sync back the messages to an empty service
     case client of
-        Ident -> case payload msg of
+        Just Ident -> case payload msg of
             InitiatedConnection _ -> return ()
             -- send to ident :
             AddedIdentifierType _ -> WS.sendTextData conn $ JSON.encode $ addVisited myself msg
@@ -73,7 +72,7 @@ syncBackMessage conn client msg = do
             ChangedIdentifierType _ _ -> WS.sendTextData conn $ JSON.encode $ addVisited myself msg
             AddedIdentifier _ -> WS.sendTextData conn $ JSON.encode $ addVisited myself msg
             _ -> return ()
-        Dumb -> case payload msg of
+        Just Dumb -> case payload msg of
             InitiatedConnection _ -> return ()
             -- send to ident :
             AddedIdentifierType _ -> return ()
@@ -81,17 +80,17 @@ syncBackMessage conn client msg = do
             ChangedIdentifierType _ _ -> return ()
             AddedIdentifier _ -> return ()
             _ -> WS.sendTextData conn $ JSON.encode $ addVisited myself msg
-        Studio -> WS.sendTextData conn $ JSON.encode $ addVisited myself msg
+        Just Studio -> WS.sendTextData conn $ JSON.encode $ addVisited myself msg
         _ -> return ()
 
-routeMessage :: WS.Connection -> Service -> Message -> IO ()
+routeMessage :: WS.Connection -> Maybe Service -> Message -> IO ()
 routeMessage conn client msg = do
     -- route message from store to the correct service
     -- client is the currently connected ms
     case client of
-        Ident -> case getFlow msg of
+        Just Ident -> case getFlow msg of
             Requested -> case creator msg of
-                Front ->
+                Just Front ->
                     case payload msg of
                         InitiatedConnection _ -> return ()
                         -- send to ident :
@@ -110,9 +109,9 @@ routeMessage conn client msg = do
                         _ -> return ()
                 _ -> return ()
             _ -> return ()
-        Dumb -> case getFlow msg of
+        Just Dumb -> case getFlow msg of
             Requested -> case creator msg of
-                Front ->
+                Just Front ->
                     case payload msg of
                         InitiatedConnection _ -> return ()
                         -- send to ident :
@@ -125,19 +124,19 @@ routeMessage conn client msg = do
                             putStrLn $ "Sent to " ++ show client ++ " through WS"
                 _ -> return ()
             _ -> return ()
-        Studio -> case getFlow msg of
+        Just Studio -> case getFlow msg of
             Requested -> case creator msg of
-                Front -> case payload msg of
+                Just Front -> case payload msg of
                     InitiatedConnection _ -> return ()
                     _ -> do
                         WS.sendTextData conn $ JSON.encode $ addVisited myself msg
                         putStrLn $ "Sent to " ++ show client ++ " through WS"
                 _ -> return ()
             Processed -> case creator msg of
-                Dumb -> do
+                Just Dumb -> do
                     WS.sendTextData conn $ JSON.encode $ addVisited myself msg
                     putStrLn $ "Sent to " ++ show client ++ " through WS"
-                Ident -> do
+                Just Ident -> do
                     WS.sendTextData conn $ JSON.encode $ addVisited myself msg
                     putStrLn $ "Sent to " ++ show client ++ " through WS"
                 _ -> return ()
@@ -146,7 +145,7 @@ routeMessage conn client msg = do
 
 serverApp :: FilePath -> Chan Message -> StateMV -> WS.ServerApp
 serverApp msgPath chan stateMV pending_conn = do
-    clientMV <- newMVar None
+    clientMV <- newMVar Nothing
     msChan <- dupChan chan
     -- accept a new connexion
     conn <- WS.acceptRequest pending_conn
@@ -185,7 +184,7 @@ serverApp msgPath chan stateMV pending_conn = do
                                 _ <- takeMVar clientMV
                                 putMVar clientMV from
                                 putStrLn $ "Connected client: " ++ show from
-                                let remoteUuids = Connection.uuids connection
+                                let remoteUuids = Payload.uuids connection
                                 putStrLn $ "Remote uuids: " ++ show remoteUuids
                                 let msgs = reverse $ filter (\e -> messageId e `notElem` remoteUuids) (journal st')
                                 client <- readMVar clientMV
@@ -195,7 +194,7 @@ serverApp msgPath chan stateMV pending_conn = do
                                 (WS.sendTextData conn . JSON.encode) $
                                     Message
                                         (Metadata{uuid = uuid $ metadata msg, Metadata.when = when $ metadata msg, Metadata.from = [myself], Metadata.flow = Processed})
-                                        (InitiatedConnection (Connection{lastMessageTime = 0, Connection.uuids = Set.empty}))
+                                        (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Set.empty, role = role connection}))
                             _ -> Monad.unless (messageId msg `elem` Main.uuids st') $ do
                                 appendMessage msgPath msg
                                 state <- takeMVar stateMV

@@ -29,7 +29,6 @@ library
         , Configuration
         , Configuration.Zone
         , Configuration.Zone.Fragment
-        , Connection
         , Contract.Contract
         , ContractType.ContractType
         , Event.Event
@@ -50,6 +49,7 @@ library
         , Ident.Identification
         , Ident.Identifier
         , Ident.IdentifierType
+        , Ident.Kinds
         , Json
         , Message
         , MessageFlow
@@ -111,6 +111,7 @@ test-suite bazalt-message-test
     other-modules:
         CrossSpec
         , JournalSpec
+        , KindSpec
         , RoundTripSpec
     build-tool-depends: hspec-discover:hspec-discover
     build-depends:

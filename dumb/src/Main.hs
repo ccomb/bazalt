@@ -1,14 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-import Connection (Connection (..))
 import Control.Concurrent (Chan, MVar, dupChan, forkIO, newChan, newMVar, putMVar, readChan, readMVar, takeMVar, threadDelay, writeChan)
 import Control.Exception (AsyncException (..), Handler (..), SomeException (..), catches)
 import Control.Monad qualified as Monad (forever, unless)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
 import Data.Map.Strict as Map (Map, delete, empty, insert)
-import Data.Set as Set (Set, empty, insert)
+import Data.Set as Set (Set, difference, empty, insert)
 import Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import Data.UUID.V4 qualified as UUID (nextRandom)
+import Ident.Kinds (identifierKinds)
 import Message (Message (Message), appendMessage, creator, loadJournal, messageId, metadata, payload, setCreator, setFlow)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
@@ -16,7 +16,7 @@ import Metadata (Metadata (..))
 import Network.WebSockets (ConnectionException (..))
 import Network.WebSockets qualified as WS (ClientApp, DataMessage (..), fromLazyByteString, receiveDataMessage, runClient, sendTextData)
 import Options.Applicative qualified as Options
-import Payload (Payload (..))
+import Payload (Connection (..), Payload (..), Role (Processor), factKinds)
 import Service (Service (..))
 import System.Exit (exitSuccess)
 
@@ -81,7 +81,7 @@ clientApp msgPath storeChan stateMV conn = do
     let initiatedConnection =
             Message
                 (Metadata{uuid = newUuid, Metadata.when = currentTime, Metadata.from = [myself], Metadata.flow = Requested})
-                (InitiatedConnection (Connection{lastMessageTime = 0, Connection.uuids = Main.uuids state}))
+                (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Processor (factKinds `Set.difference` identifierKinds)}))
     _ <- WS.sendTextData conn $ JSON.encode initiatedConnection
     -- fork a thread to send back data from the channel to the central store
     -- CLIENT WORKER THREAD
@@ -91,7 +91,7 @@ clientApp msgPath storeChan stateMV conn = do
             putStrLn $ "CLIENT WORKER THREAD received the msg from Store:\n" ++ show msg
             case flow (metadata msg) of
                 Requested -> case creator msg of
-                    Front -> do
+                    Just Front -> do
                         -- process
                         processedMsgs <- processMessage msg
                         st <- takeMVar stateMV
@@ -117,7 +117,7 @@ clientApp msgPath storeChan stateMV conn = do
                 st' <- readMVar stateMV
                 case flow (metadata msg) of
                     Requested -> case creator msg of
-                        Front -> Monad.unless (messageId msg `elem` Main.uuids st') $ do
+                        Just Front -> Monad.unless (messageId msg `elem` Main.uuids st') $ do
                             appendMessage msgPath msg
                             -- Add it or remove to the pending list (if relevant) and keep the uuid
                             st'' <- takeMVar stateMV

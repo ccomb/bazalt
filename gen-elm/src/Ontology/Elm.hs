@@ -22,7 +22,6 @@ import CommitmentType.CommitmentType qualified
 import Configuration qualified
 import Configuration.Zone qualified
 import Configuration.Zone.Fragment qualified
-import Connection qualified
 import Contract.Contract qualified
 import ContractType.ContractType qualified
 import Data.Aeson qualified as Aeson
@@ -90,7 +89,6 @@ definitions =
             , jsonDefinitions @Configuration.Configuration
             , jsonDefinitions @Configuration.Zone.Zone
             , jsonDefinitions @Configuration.Zone.Fragment.Fragment
-            , jsonDefinitions @Connection.Connection
             , jsonDefinitions @Contract.Contract.Contract
             , jsonDefinitions @ContractType.ContractType.ContractType
             , jsonDefinitions @Event.Event.Event
@@ -128,6 +126,8 @@ definitions =
             , jsonDefinitions @MessageFlow.MessageFlow
             , jsonDefinitions @Metadata.Metadata
             , jsonDefinitions @Payload.Payload
+            , jsonDefinitions @Payload.Connection
+            , jsonDefinitions @Payload.Role
             , jsonDefinitions @Process.Process.Process
             , jsonDefinitions @Process.Reconcile.Reconciliation
             , jsonDefinitions @ProcessType.ProcessType.ProcessType
@@ -171,6 +171,18 @@ instance HasElmDecoder Aeson.Value (Ratio Integer) where
 
 instance HasElmEncoder Aeson.Value (Ratio Integer) where
     elmEncoder = "Ontology.Prim.rationalEncoder"
+
+{- | A kind of payload travels as its name. Elm holds it as a plain string:
+only Haskell, which knows every payload, checks that the name is one.
+-}
+instance HasElmType Payload.PayloadKind where
+    elmType = "String.String"
+
+instance HasElmDecoder Aeson.Value Payload.PayloadKind where
+    elmDecoder = "Json.Decode.string"
+
+instance HasElmEncoder Aeson.Value Payload.PayloadKind where
+    elmEncoder = "Json.Encode.string"
 
 {- | A set travels as a JSON list. Elm sets need comparable elements, which
 most of ours are not, so the Elm side holds a list.
@@ -231,8 +243,6 @@ deriving anyclass instance SOP.Generic Configuration.Zone.Zone
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Zone.Zone
 deriving anyclass instance SOP.Generic Configuration.Zone.Fragment.Fragment
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Zone.Fragment.Fragment
-deriving anyclass instance SOP.Generic Connection.Connection
-deriving anyclass instance SOP.HasDatatypeInfo Connection.Connection
 deriving anyclass instance SOP.Generic Contract.Contract.Contract
 deriving anyclass instance SOP.HasDatatypeInfo Contract.Contract.Contract
 deriving anyclass instance SOP.Generic ContractType.ContractType.ContractType
@@ -307,6 +317,10 @@ deriving anyclass instance SOP.Generic Metadata.Metadata
 deriving anyclass instance SOP.HasDatatypeInfo Metadata.Metadata
 deriving anyclass instance SOP.Generic Payload.Payload
 deriving anyclass instance SOP.HasDatatypeInfo Payload.Payload
+deriving anyclass instance SOP.Generic Payload.Connection
+deriving anyclass instance SOP.HasDatatypeInfo Payload.Connection
+deriving anyclass instance SOP.Generic Payload.Role
+deriving anyclass instance SOP.HasDatatypeInfo Payload.Role
 deriving anyclass instance SOP.Generic Process.Process.Process
 deriving anyclass instance SOP.HasDatatypeInfo Process.Process.Process
 deriving anyclass instance SOP.Generic Process.Reconcile.Reconciliation
@@ -361,9 +375,6 @@ deriving via Tagged Configuration.Zone.Zone instance HasElmEncoder Aeson.Value C
 deriving via Tagged Configuration.Zone.Fragment.Fragment instance HasElmType Configuration.Zone.Fragment.Fragment
 deriving via Tagged Configuration.Zone.Fragment.Fragment instance HasElmDecoder Aeson.Value Configuration.Zone.Fragment.Fragment
 deriving via Tagged Configuration.Zone.Fragment.Fragment instance HasElmEncoder Aeson.Value Configuration.Zone.Fragment.Fragment
-deriving via Tagged Connection.Connection instance HasElmType Connection.Connection
-deriving via Tagged Connection.Connection instance HasElmDecoder Aeson.Value Connection.Connection
-deriving via Tagged Connection.Connection instance HasElmEncoder Aeson.Value Connection.Connection
 deriving via Tagged Contract.Contract.Contract instance HasElmType Contract.Contract.Contract
 deriving via Tagged Contract.Contract.Contract instance HasElmDecoder Aeson.Value Contract.Contract.Contract
 deriving via Tagged Contract.Contract.Contract instance HasElmEncoder Aeson.Value Contract.Contract.Contract
@@ -472,6 +483,12 @@ deriving via Tagged MessageFlow.MessageFlow instance HasElmEncoder Aeson.Value M
 deriving via Tagged Metadata.Metadata instance HasElmType Metadata.Metadata
 deriving via Tagged Metadata.Metadata instance HasElmDecoder Aeson.Value Metadata.Metadata
 deriving via Tagged Metadata.Metadata instance HasElmEncoder Aeson.Value Metadata.Metadata
+deriving via Tagged Payload.Connection instance HasElmType Payload.Connection
+deriving via Tagged Payload.Connection instance HasElmDecoder Aeson.Value Payload.Connection
+deriving via Tagged Payload.Connection instance HasElmEncoder Aeson.Value Payload.Connection
+deriving via Tagged Payload.Role instance HasElmType Payload.Role
+deriving via Tagged Payload.Role instance HasElmDecoder Aeson.Value Payload.Role
+deriving via Tagged Payload.Role instance HasElmEncoder Aeson.Value Payload.Role
 deriving via Tagged Process.Process.Process instance HasElmType Process.Process.Process
 deriving via Tagged Process.Process.Process instance HasElmDecoder Aeson.Value Process.Process.Process
 deriving via Tagged Process.Process.Process instance HasElmEncoder Aeson.Value Process.Process.Process

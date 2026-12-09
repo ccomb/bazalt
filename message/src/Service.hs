@@ -5,25 +5,15 @@ import Data.Data (Data)
 import GHC.Generics (Generic)
 import Json (taggedOptions)
 
-{-
-type MessageType = String
-type ServiceRole = String
-
-type ServiceRegistry =
-    -- The list of services, and the messages accepted by each service
-    Map MessageType (Set ServiceRole)
-
-recipients :: Message -> ServiceRegistry -> Set ServiceRole
-recipients m sr = fromMaybe Set.empty $ Map.lookup (show $ toConstr $ payload m) sr
--}
-
+-- | The places a message goes through, written in its visit trail.
 data Service
-    = None -- find a way to initialize an undefined MVar
-    | Front
+    = Front
     | Studio
     | Dumb
     | Store
     | Ident
+    | Gateway
+    | Rules
     deriving (Generic, Data, Show, Eq, Ord)
 
 instance FromJSON Service where
