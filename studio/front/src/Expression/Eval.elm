@@ -1,19 +1,19 @@
 module Expression.Eval exposing (Config, dleval, exeval, veval)
 
-import Ontology.Value.Value exposing (Value)
-import Ontology.Expression exposing (Expression(..))
 import Agent.Agent as Agent
 import Dict exposing (Dict)
 import Expression.Binary as B
 import Expression.Rational as Rational exposing (Rational)
 import Expression.Unary as U
 import Group.Group as Group
+import Ontology.Expression exposing (Expression(..))
 import Ontology.Expression.Deeplink exposing (DeepLink(..))
 import Ontology.Expression.HardLink as HardLink exposing (HardLink(..))
 import Ontology.Expression.Observable exposing (Observable(..))
 import Ontology.Expression.ValueSelection exposing (ValueSelection(..))
 import Ontology.Scope exposing (Scope(..))
 import Ontology.Type exposing (Type)
+import Ontology.Value.Value exposing (Value)
 import Prng.Uuid exposing (Uuid)
 import Resource.Resource as Resource
 import Scope

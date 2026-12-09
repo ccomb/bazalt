@@ -1,9 +1,9 @@
 module Tree.View exposing (inputTreeType)
 
-import Ontology.Tree as Tree
 import Element exposing (Element, column, el, fill, padding, pointer, spacing, width, wrappedRow)
 import Element.Background as Background
 import Element.Events exposing (onClick)
+import Ontology.Tree as Tree
 import Tree
 import View exposing (p)
 import View.Style exposing (color)
