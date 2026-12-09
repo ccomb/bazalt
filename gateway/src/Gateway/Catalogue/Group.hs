@@ -24,7 +24,7 @@ import Expression.Deeplink (DeepLink (EndPoint, Link))
 import Expression.HardLink (AgentLink (AgentGroup), CommitmentLink (CommitmentProvider, CommitmentReceiver), HardLink (AgentLink, CommitmentLink))
 import Expression.Observable (Observable (ObsLink, Variable))
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, constant, found, kindType, naming, written)
+import Gateway.Catalogue.Common (Kind, Quantity, constant, found, kindType, namedBy, naming, written)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Group.Group qualified as Group
 import Group.Link qualified as GroupLink
@@ -63,7 +63,7 @@ addGroupType =
             }
         ( \context s (i :: AddGroupType) ->
             let u = derivedUuid context "group type"
-             in Right (AddedGroupType (GroupType.GroupType HType.GroupType u i.parent i.onePerItem Tree.Flat) : naming s (HType HType.GroupType) u i.name)
+             in AddedGroupType (GroupType.GroupType HType.GroupType u i.parent i.onePerItem Tree.Flat) `namedBy` naming s (HType HType.GroupType) u i.name
         )
 
 data AddGroup = AddGroup
@@ -90,7 +90,7 @@ addGroup =
         ( \context s (i :: AddGroup) ->
             let u = derivedUuid context "group"
                 held = kindType i.holds
-             in Right (DefinedGroup (Group.Group TType.Group u i.type_ Nothing (maybe (HasType held) (HasUserType held) i.ofType)) : naming s (TType TType.Group) u i.name)
+             in DefinedGroup (Group.Group TType.Group u i.type_ Nothing (maybe (HasType held) (HasUserType held) i.ofType)) `namedBy` naming s (TType TType.Group) u i.name
         )
 
 data PutInGroup = PutInGroup

@@ -20,6 +20,7 @@ module Gateway.Catalogue.Common (
     Ref (..),
     ref,
     naming,
+    namedBy,
 
     -- * Quantities and days
     Quantity,
@@ -40,12 +41,13 @@ module Gateway.Catalogue.Common (
     told,
 ) where
 
-import Configuration (Configuration (ZoneDisplay))
+import Configuration (Configuration (MenuDisplay, ZoneDisplay))
 import Configuration.Zone (Zone (SmallcardZone))
 import Configuration.Zone.Fragment qualified as Zone
 import Data.Aeson (FromJSON (parseJSON), ToJSON, withScientific)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (mapMaybe)
 import Data.Scientific (Scientific, base10Exponent, floatingOrInteger, formatScientific, normalize, scientific)
 import Data.Scientific qualified as Scientific
 import Data.Text (Text)
@@ -129,19 +131,28 @@ data Ref = Ref
 ref :: State -> Type -> UUID -> Ref
 ref s kind u = Ref{id = u, name = display s SmallcardZone kind u}
 
-{- | The facts that name an item. The first item of a kind to be named also
-sets up what a name is for that kind: an identifier called "Name", shown
-wherever the item is.
+{- | The facts that name an item: the identifier its kind shows on a small
+card. When the journal says nothing yet of how that kind is shown, the first
+item to be named sets it up: an identifier called "Name". A display someone
+configured is never replaced: one that shows a single identifier names the
+item by it, and one made of several parts is beyond a single name.
 -}
-naming :: State -> Type -> UUID -> Text -> [Payload]
-naming s kind u name = setup <> [AddedIdentifier (Identifier kind u "Name" [Ident.Free name])]
+naming :: State -> Type -> UUID -> Text -> Either Refusal [Payload]
+naming s kind u name = case mapMaybe smallCard (Map.elems s.configs) of
+    [] -> Right (typed "Name" <> [Configured (ZoneDisplay SmallcardZone [Zone.IdentifierName "Name"] (HasType kind)), called "Name"])
+    [[Zone.IdentifierName displayed]] -> Right (typed displayed <> [called displayed])
+    _ -> Left (Unprocessable "This journal shows the items of this kind by several parts, and this operation gives one name only. Write the item with write_facts, with the identifiers its display shows.")
   where
-    setup
-        | any (\t -> t.name == "Name" && t.scope == HasType kind) (Map.elems s.identifierTypes) = []
-        | otherwise =
-            [ AddedIdentifierType (IdentifierType "Name" [Ident.Free ""] (HasType kind) True True)
-            , Configured (ZoneDisplay SmallcardZone [Zone.IdentifierName "Name"] (HasType kind))
-            ]
+    called identifier = AddedIdentifier (Identifier kind u identifier [Ident.Free name])
+    typed identifier = [AddedIdentifierType (IdentifierType identifier [Ident.Free ""] (HasType kind) True True) | not (any (\t -> t.name == identifier && t.scope == HasType kind) (Map.elems s.identifierTypes))]
+    smallCard = \case
+        ZoneDisplay SmallcardZone fragments scope | scope == HasType kind -> Just fragments
+        ZoneDisplay{} -> Nothing
+        MenuDisplay{} -> Nothing
+
+-- | A fact that adds an item, followed by the facts that name it.
+namedBy :: Payload -> Either Refusal [Payload] -> Either Refusal [Payload]
+namedBy fact = fmap (fact :)
 
 {- | A number of an input, kept exactly as it is written. One written with an
 exponent beyond thirty is refused: no quantity is that large or that fine, and
