@@ -33,11 +33,11 @@ import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.UUID (UUID)
-import Gateway.Catalogue (catalogue)
-import Gateway.Engine (Answer (..), Engine, execute, inMemoryEngine, newContext)
+import Gateway.Catalogue (catalogue, ruled)
+import Gateway.Engine (Answer (..), Engine (..), execute, inMemoryEngine, newContext)
 import Gateway.Operation (Outcome (..), Refusal (..), Registry, findOperation)
 import Payload (Payload)
-import Rea.State (State, apply)
+import Rea.State (State)
 import Rea.State qualified as State
 
 -- | An engine in memory, with the operations of Bazalt.
@@ -47,7 +47,7 @@ data Desk = Desk
     }
 
 desk :: IO Desk
-desk = Desk <$> inMemoryEngine (\_ s fact -> Right (apply fact s)) State.empty <*> either (fail . show) pure catalogue
+desk = Desk . (\engine -> engine{accepts = ruled}) <$> inMemoryEngine ruled State.empty <*> either (fail . show) pure catalogue
 
 run :: Desk -> Text -> [Pair] -> IO (Either Refusal Answer)
 run d name fields = do

@@ -43,6 +43,13 @@ spec = describe "a command" $ do
         refusal `shouldSatisfy` maybe False ("The ontology refuses a fact this request would write." `T.isPrefixOf`)
         length written `shouldBe` 0
 
+    it "is refused whole, with the reason, when the engine would refuse one of its messages: those before it are not written" $ do
+        engine <- (\free -> free{accepts = write}) <$> inMemoryEngine write start
+        asked <- newContext Nothing
+        refusal <- either (Just . sentence) (const Nothing) <$> execute engine asked removeResources (removing ["shelf", "shelf"])
+        written <- journal <$> readState engine
+        (T.isPrefixOf "This message was already written." <$> refusal, length written) `shouldBe` (Just True, 0)
+
     it "hands its messages to the engine, in order, with who asked and one request for all" $ do
         (app, engine) <- toyGateway
         reply <- send app (asking "POST" ["api", "v1", "remove_resources"] (bearer <> [("X-Bazalt-Agent", "00000000-0000-0000-0000-000000000007")])) (encode (removing ["shelf", "crate"]))

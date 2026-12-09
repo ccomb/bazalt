@@ -13,6 +13,7 @@ module Gateway.Engine (
 ) where
 
 import Control.Concurrent.MVar (newMVar, withMVar)
+import Control.Monad (foldM)
 import Data.Aeson (Value, parseJSON, toJSON)
 import Data.Aeson.Types (parseEither)
 import Data.Bifunctor (first)
@@ -29,6 +30,10 @@ import Payload (Payload, factKinds, kindOf)
 data Engine s = Engine
     { readState :: IO s
     -- ^ The state as it is now: what a query answers from.
+    , accepts :: Context -> s -> Payload -> Either Text s
+    {- ^ What a message would make of a state, or why the journal would
+    refuse it. A command is checked with it before anything is handed over.
+    -}
     , deciding :: forall a. (s -> IO a) -> IO a
     {- ^ Run the step that decides a command and hands its messages over.
     It is given the state the messages already handed over will make once
@@ -54,8 +59,12 @@ data Answer
 execute :: Engine s -> Context -> Operation s -> Value -> IO (Either Refusal Answer)
 execute engine context operation input = case run operation of
     Query answer -> (\state -> Output <$> answer context state input) <$> readState engine
-    Command decide -> deciding engine (\state -> traverse written (decide context state input >>= traverse sound))
+    Command decide -> deciding engine (\state -> traverse written (decide context state input >>= traverse sound >>= admitted state))
   where
+    -- Each message against the state the ones before it make: a command is
+    -- refused whole, with nothing written, when the journal would refuse one.
+    admitted state payloads = payloads <$ first Unprocessable (foldM (accepts engine context) state payloads)
+
     written :: [Payload] -> IO Answer
     written payloads = Outcomes . zip payloads <$> submit engine context payloads
 
@@ -77,7 +86,8 @@ newContext caller = Context caller . RequestId <$> nextRandom <*> getPOSIXTime
 
 {- | An engine that lives in memory, for tests: its state is the starting one
 changed by every message the given function accepts, and a message it refuses
-comes back refused with its reason.
+comes back refused with its reason. It checks nothing before a command is
+handed over: give it an 'accepts' to have it do so.
 -}
 inMemoryEngine :: (Context -> s -> Payload -> Either Text s) -> s -> IO (Engine s)
 inMemoryEngine apply initial = do
@@ -86,6 +96,7 @@ inMemoryEngine apply initial = do
     pure
         Engine
             { readState = readIORef state
+            , accepts = \_ current _ -> Right current
             , deciding = \decide -> withMVar turn (const (readIORef state >>= decide))
             , submit = \context -> traverse (atomicModifyIORef' state . step context)
             }

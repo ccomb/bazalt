@@ -33,6 +33,7 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
+import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import Data.Traversable (mapAccumM)
@@ -170,10 +171,11 @@ refused: a command is not left half written knowingly. After one that has no
 answer in time, the rest is sent at once: the store then holds the whole
 command in its order, to be answered when a capability comes back.
 -}
-storeEngine :: Store -> Link s -> Engine s
-storeEngine store link =
+storeEngine :: Store -> (Context -> s -> Payload -> Either Text s) -> Link s -> Engine s
+storeEngine store rules link =
     Engine
-        { readState = state <$> readTVarIO (world link)
+        { accepts = rules
+        , readState = state <$> readTVarIO (world link)
         , deciding = \decide -> withMVar (turn link) (const (readTVarIO (world link) >>= decide . expected))
         , submit = \context -> fmap snd . mapAccumM (hand context) (0, Waiting)
         }

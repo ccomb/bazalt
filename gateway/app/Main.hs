@@ -9,7 +9,7 @@ import Data.String (fromString)
 import Data.Text qualified as T
 import Gateway.App (Config (..), application)
 import Gateway.Auth (token)
-import Gateway.Catalogue (catalogue)
+import Gateway.Catalogue (catalogue, ruled)
 import Gateway.Operation (Server (..))
 import Gateway.Store (Store (..), newLink, stayConnected, storeEngine, waitForSync)
 import Network.Wai.Handler.Warp qualified as Warp
@@ -66,4 +66,4 @@ main = do
     putStrLn ("Waiting for the journal of the store at " <> host store <> ":" <> show (port store) <> "...")
     waitForSync link
     putStrLn ("Bazalt Gateway, serving on " <> listenHost <> ":" <> show listenOn)
-    Warp.runSettings (Warp.setHost (fromString listenHost) (Warp.setPort listenOn Warp.defaultSettings)) (application Config{sharedToken = secret, server = about} operations (storeEngine store link))
+    Warp.runSettings (Warp.setHost (fromString listenHost) (Warp.setPort listenOn Warp.defaultSettings)) (application Config{sharedToken = secret, server = about} operations (storeEngine store ruled link))

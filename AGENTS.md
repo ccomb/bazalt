@@ -235,9 +235,15 @@ is not refused: a view lists it (`docs/adr/0023`). After an outage, `rules`
 answers the waiting requests in the order the store sent them, not by their
 time: an interface gives one time to all the facts of one action.
 
-**Known gap**: the gateway does not run `Rea.Rules.check` before it sends
-the facts of a command, as `docs/adr/0018` wants: a command can be half
-written, its first facts accepted and a later one refused by `rules`.
+**The gateway checks first** (`docs/adr/0018`): before it sends the facts
+of a command it runs the same `Rea.Rules.check` on each, against what the
+facts before it make, and refuses the whole command when one fails: nothing
+is written, whether `rules` or `dumb` answers at the store. `rules` still
+has the last word there: a fact another interface sent meanwhile can make it
+refuse what the gateway let through, and that command is then half written.
+The author of a fact is checked too: a journal starts with facts written by
+no one (a request without `X-Bazalt-Agent`, or the studio), up to its first
+agent.
 
 **Known gap**: `rules` does not check identifiers (they go to `ident`, which
 checks nothing of this kind), values, configurations or group links, nor

@@ -32,6 +32,12 @@ data Told = Told
     -- ^ A commitment type that computes no quantity.
     , blaise :: UUID
     , step7 :: UUID
+    , rules :: UUID
+    -- ^ The contract type of the memberships.
+    , tooMuch :: [Pair]
+    -- ^ Chloé pays 150 €, all of it said to answer her fee of 120 €.
+    , toNoPerson :: [Pair]
+    -- ^ A membership granted to the association itself.
     }
 
 -- | A factor read on the group of a type the provider of a commitment is in.
@@ -75,13 +81,20 @@ story d = do
             [given, back] -> back <$ pay d granted (jardiniers, who) membership 1 "2026-01-05" given 1
             _ -> fail "an exchange is two commitments"
     case zip members fees of
-        [(ada, adaFee), (blaise, blaiseFee), _] -> do
+        [(ada, adaFee), (blaise, blaiseFee), (chloe, chloeFee)] -> do
+            let event kind (provider, receiver) resource quantity = ["type" .= kind, "provider" .= provider, "receiver" .= receiver, "resource" .= resource, "quantity" .= n quantity, "on" =: "2026-02-01"]
+                tooMuch = event payment (chloe, jardiniers) euro 150 <> ["fulfils" .= [object ["commitment" .= chloeFee, "quantity" .= n 150]]]
+                toNoPerson = event granted (jardiniers, jardiniers) membership 1
             void $ pay d payment (ada, jardiniers) euro 100 "2026-01-15" adaFee 100
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
             blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, rules, tooMuch, toNoPerson, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
         _ -> fail "the case has three members"
+
+-- | One more contract under the rules of the association.
+oneMore :: Desk -> Told -> IO UUID
+oneMore d told = new d "add_item" ["kind" =: "contract", "name" =: "One more", "type" .= told.rules]
 
 -- | Record an event that fulfils one commitment for a part of what it moves.
 pay :: Desk -> UUID -> (UUID, UUID) -> UUID -> Scientific -> Text -> UUID -> Scientific -> IO UUID
@@ -109,14 +122,25 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         answer <- ask d "event_follow_up" ["event" .= told.blaisePaid]
         (at ["moved"] answer, at ["assigned"] answer, at ["unassigned"] answer) `shouldBe` (n 200, n 180, n 20)
 
-    it "refuses a promise with no quantity when its type computes none" $ \(d, told) ->
-        refused d "agree_exchange" ["contract" .= told.jardiniers, "agreed" =: "2026-01-05", "given" .= told.unsaid told.owed, "in_return" .= told.unsaid told.owed]
+    it "refuses a promise with no quantity when its type computes none" $ \(d, told) -> do
+        contract <- oneMore d told
+        refused d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid told.owed, "in_return" .= told.unsaid told.owed]
             `shouldReturn` Just "unprocessable"
 
     it "takes a rule that is the number 1 for a rule, not for the lack of one" $ \(d, told) -> do
         gift <- new d "add_commitment_type" ["name" =: "One of it", "quantity" .= [object ["from" =: "number", "number" .= n 1]]]
-        promised <- news d "agree_exchange" ["contract" .= told.jardiniers, "agreed" =: "2026-01-05", "given" .= told.unsaid gift, "in_return" .= told.unsaid gift]
+        contract <- oneMore d told
+        promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid gift, "in_return" .= told.unsaid gift]
         for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 1, n 1]
+
+    it "refuses a payment assigned to a fee for more than what is left to pay on it, and writes nothing of it" $ \(d, told) -> do
+        let events = length . rowsAt ["items"] <$> ask d "list_items" ["kind" =: "event"]
+        already <- events
+        refused d "record_event" told.tooMuch `shouldReturn` Just "unprocessable"
+        events `shouldReturn` already
+
+    it "refuses a membership granted to an agent who is not a person" $ \(d, told) ->
+        refused d "record_event" told.toNoPerson `shouldReturn` Just "unprocessable"
 
     it "has received 440 €" $ \(d, told) -> do
         answer <- ask d "stock" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
