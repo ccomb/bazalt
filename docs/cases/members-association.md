@@ -1,0 +1,55 @@
+# Case: a members' association
+
+An invented case, inspired by real situations
+([ADR 0009](../adr/0009-tests-from-invented-cases.md)). Every name and
+every figure is made up. The tests replay it and check each figure below.
+
+## Who
+
+- **Les Jardiniers du Canal**, an association.
+- Its members: **Ada**, **Blaise** and **Chloé**.
+
+## What is counted
+
+Euros, and memberships: one membership per member and per year.
+
+## The fee
+
+The yearly fee depends on two things the association knows about each
+member: a **step**, which carries an index, and an **employment type**,
+which carries a rate. The fee is the index times the rate.
+
+| Member | Step | Index | Employment type | Rate | Fee for 2026 |
+|---|---|---|---|---|---|
+| Ada | Step 7 | 600 | Full time | 0.4 | 240 € |
+| Blaise | Step 4 | 450 | Full time | 0.4 | 180 € |
+| Chloé | Step 7 | 600 | Full time | 0.4 | 240 € |
+
+Changing the rate of an employment type changes the fee of every member
+who has it, with nothing else to touch.
+
+## The year 2026
+
+On 5 January the association grants each of the three a membership for
+2026, in return for the fee.
+
+- Ada pays 100 € on 15 January and 140 € on 10 March.
+- Blaise pays 200 € on 20 January: 20 € more than he owes.
+- Chloé pays nothing.
+
+## What the association wants to know
+
+On 31 March:
+
+| Member | Fee | Paid towards the fee | Left to pay | Paid in excess |
+|---|---|---|---|---|
+| Ada | 240 € | 240 € | 0 € | 0 € |
+| Blaise | 180 € | 180 € | 0 € | 20 € |
+| Chloé | 240 € | 0 € | 240 € | 0 € |
+
+The association has received 440 €.
+
+## What must be refused
+
+- A payment assigned to a fee for more than what is left to pay on it.
+- A membership granted to an agent who is not a person.
