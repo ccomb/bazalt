@@ -31,6 +31,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | fee due, VAT to pay over | payment Commitment | the balance due is computed |
 | matching of payments | Reconciliation | |
 | cash schedule | view over Commitment and Due Date, per currency | computed by the gateway ([ADR 0017](adr/0017-views-in-the-gateway.md)) |
+| balance of a customer, of a supplier, what a member still owes | the same view added up per partner, with what was paid in excess | computed by the gateway |
 | incoterm | the moments when rights and control pass | [ADR 0021](adr/0021-rights-and-control.md), to be confirmed |
 | processing by a subcontractor | Conversion | |
 | scale, index, rate | Value and Expression; the gateway calls a Value a figure, since it calls value what an event is worth | association |
