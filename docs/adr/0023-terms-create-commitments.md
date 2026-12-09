@@ -87,7 +87,7 @@ the trigger keeps its identity.
 Two situations need a person, and the engine must make them visible rather
 than hide them. The rules capability refuses to remove an event or a
 commitment while a commitment it triggered is fulfilled: the payment has
-to be detached first ([ADR 0018](0018-rules-capability.md)). And a
+to be taken back first ([ADR 0018](0018-rules-capability.md)). And a
 correction can leave a commitment fulfilled beyond what it now promises: a
 view lists these.
 
