@@ -37,6 +37,7 @@ module Gateway.Catalogue.Common (
     -- * Looking things up
     flowOf,
     found,
+    present,
     unprocessable,
     told,
 ) where
@@ -45,6 +46,7 @@ import Configuration (Configuration (MenuDisplay, ZoneDisplay))
 import Configuration.Zone (Zone (SmallcardZone))
 import Configuration.Zone.Fragment qualified as Zone
 import Data.Aeson (FromJSON (parseJSON), ToJSON, withScientific)
+import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (mapMaybe)
@@ -67,6 +69,7 @@ import Ident.Identifier (Identifier (Identifier))
 import Ident.IdentifierType (IdentifierType (..))
 import Payload (Payload (..))
 import Rea.Calendar (dayOf, startOf)
+import Rea.Exchange (known)
 import Rea.Name (display)
 import Rea.Past (asOf)
 import Rea.Problem (Problem, describe)
@@ -220,6 +223,10 @@ flowOf s u = case (Map.lookup u s.resources, Map.lookup u s.resourceTypes) of
 -- | What a map holds under an identifier, or a refusal naming what was looked for.
 found :: Text -> Map UUID a -> UUID -> Either Refusal a
 found what held u = maybe (Left (NotFound ("No " <> what <> " has the identifier " <> UUID.toText u <> "."))) Right (Map.lookup u held)
+
+-- | Say so when the journal holds no item of that kind under that identifier.
+present :: State -> Type -> UUID -> Either Refusal ()
+present s kind u = first (NotFound . describe) (known s kind u)
 
 unprocessable :: Problem -> Refusal
 unprocessable = Unprocessable . describe

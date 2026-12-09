@@ -12,10 +12,11 @@ module Gateway.Catalogue.View (
     viewing,
 ) where
 
-import Control.Monad (guard)
+import Control.Monad (guard, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.Either (partitionEithers)
+import Data.Foldable (traverse_)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Scientific (Scientific)
@@ -25,7 +26,7 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref, agentKind, found, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
-import Gateway.Operation (About (..), Closed (..), Operation, ToSchema, query)
+import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
 import Rea.Due qualified as Due
 import Rea.Equivalence (convert)
@@ -36,6 +37,7 @@ import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summary)
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.Schedule qualified as Schedule (Origin (..))
 import Rea.State (State (..))
+import Rea.Terms (Created (..), Outcome (..), outcomes)
 
 viewing :: [Operation State]
 viewing = [scheduleView, agentSchedule, followUpView, eventFollowUp, stock, positionView, processSummary]
@@ -95,11 +97,12 @@ scheduleView =
                     <> asOfHelp
                     <> "\"problems\" lists what could not be computed."
             }
-        ( \_ now (i :: AskSchedule) ->
+        ( \_ now (i :: AskSchedule) -> do
             let s = seenOn i.asOf now
                 book = schedule s
                 concerns row = maybe True (\who -> row.provider == who || row.receiver == who) i.agent
-             in Right DueRows{rows = map (dueRow s) (filter concerns book.rows), problems = told book.problems}
+            traverse_ (found "agent" s.agents) i.agent
+            pure DueRows{rows = map (dueRow s) (filter concerns book.rows), problems = told book.problems}
         )
 
 dueRow :: State -> Row -> DueRow
@@ -161,7 +164,7 @@ agentSchedule =
                     <> asOfHelp
                     <> "\"problems\" lists what could not be computed."
             }
-        ( \_ now (i :: AskAgentSchedule) ->
+        ( \_ now (i :: AskAgentSchedule) -> do
             let s = seenOn i.asOf now
                 book = schedule s
                 line l =
@@ -175,7 +178,8 @@ agentSchedule =
                         , settled = shown l.settled
                         , left = shown (l.amount - l.settled)
                         }
-             in Right DueLines{lines = map line (Due.seenBy i.agent book.rows), problems = told book.problems}
+            _ <- found "agent" s.agents i.agent
+            pure DueLines{lines = map line (Due.seenBy i.agent book.rows), problems = told book.problems}
         )
 
 -- ---------------------------------------------------------------------------
@@ -200,6 +204,10 @@ data Followed = Followed
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Followed
 
+-- | Why a commitment a term creates has no follow-up: nothing is made within it, and the schedule already follows it.
+createdByTerm :: Refusal
+createdByTerm = Unprocessable "A term created this commitment: nothing can be called within it. Its row of the schedule says how much of it is settled and how much is left."
+
 followUpView :: Operation State
 followUpView =
     query
@@ -207,13 +215,14 @@ followUpView =
             { name = "follow_up"
             , title = "Follow how far a commitment is called and fulfilled"
             , description =
-                "For one commitment: how much was \"promised\", how much of it was \"called\" by commitments made within it (the calls on a volume), \
+                "For one commitment entered in the journal (one a term created is followed by its row of the schedule): how much was \"promised\", how much of it was \"called\" by commitments made within it (the calls on a volume), \
                 \how much is \"fulfilled\" by events (on the commitment itself or on its calls), and what is left of each. \"called_share\" is called over promised \
                 \(0.8 when 80 % of a volume has been called): compare it with the threshold at which a warning is wanted. It is absent when nothing is promised. "
                     <> asOfHelp
             }
         ( \_ now (i :: AskFollowUp) -> do
             let s = seenOn i.asOf now
+            when (any ((== i.commitment) . (.uuid)) (snd (outcomes s (links s))).created) (Left createdByTerm)
             known <- found "commitment" s.commitments i.commitment
             follow <- first unprocessable (followUp s (links s) known)
             pure
@@ -309,7 +318,7 @@ stock =
                 \and left out, never shown as zero. "
                     <> asOfHelp
             }
-        ( \context now (i :: AskStock) ->
+        ( \context now (i :: AskStock) -> do
             let s = seenOn i.asOf now
                 day = fromMaybe (today context) i.asOf
                 (uncounted, held) = balances s
@@ -329,7 +338,8 @@ stock =
                             , holds = shown holds
                             }
                 (unconverted, rows) = partitionEithers (map row (filter wanted (Map.toList held)))
-             in Right StockRows{rows, problems = told (uncounted <> unconverted)}
+            traverse_ (found "agent" s.agents) i.agent
+            pure StockRows{rows, problems = told (uncounted <> unconverted)}
         )
 
 -- | The resource of what is stocked, when it is one followed on its own.

@@ -196,6 +196,16 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         answer <- ask d "process_summary" ["process" .= told.d2, "agent" .= told.soleil, "valued_in" .= told.euro]
         (at ["cost"] answer, at ["margin"] answer, at ["no_margin"] answer /= Null) `shouldBe` (n 2954, Null, True)
 
+    it "refuses to answer about an agent that is not one, where a wrong identifier would read as nothing due and nothing held" $ \(d, told) -> do
+        answers <- for ["schedule", "agent_schedule", "stock"] $ \view -> refused d view ["agent" .= told.euro]
+        answers `shouldBe` replicate 3 (Just "not found")
+
+    it "sends who follows up a tax back to the schedule, which follows the commitments terms create" $ \(d, told) -> do
+        rows <- rowsAt ["rows"] <$> ask d "schedule" ["agent" .= told.france]
+        let taxes = [at ["commitment"] row | row <- rows, at ["why"] row == "created_by_term"]
+        taxes `shouldNotBe` []
+        for (take 1 taxes) (\tax -> refused d "follow_up" ["commitment" .= tax]) `shouldReturn` [Just "unprocessable"]
+
     it "refuses a step to a day that is in no month" $ \(d, told) ->
         refused d "add_payment_term" ["contract_type" .= told.terms, "on" .= fires "committed" told.ordered, "ratio" .= n 1, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= [nextDayOfMonth 40]]
             `shouldReturn` Just "invalid input"
