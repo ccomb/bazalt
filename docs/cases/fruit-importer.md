@@ -62,23 +62,25 @@ first count that follows, on Monday 4 May.
 
 ## The sale
 
-On 15 April, Givre et Fils agrees to take 12,000 kg of alphonso purée over
-the season for 25,200 €, that is 2.10 € per kg, payable "30 days after
-delivery, then the 10th of the month". Sales of purée in France bear a tax
+On 15 April, Givre et Fils agrees to take 9,000 kg of alphonso purée over
+the season for 20,700 €, that is 2.30 € per kg, payable "30 days after
+delivery, then the 15th of the month". Sales of purée in France bear a tax
 of 5.5 %, owed to the State at the end of the month plus 20 days.
 
 | Called | Delivered on | Value | Tax | Owed by the customer | Due on |
 |---|---|---|---|---|---|
-| 4,500 kg | 6 May | 9,450.00 € | 519.75 € | 9,969.75 € | 10 June |
-| 2,700 kg | 20 May | 5,670.00 € | 311.85 € | 5,981.85 € | 10 July |
+| 4,500 kg | 6 May | 10,350.00 € | 569.25 € | 10,919.25 € | 15 June |
+| 2,700 kg | 20 May | 6,210.00 € | 341.55 € | 6,551.55 € | 15 July |
 
 Each delivery is two facts: Soleil Import hands over the rights to the
 goods, and Entrepôts du Quai hands the goods themselves to Givre et Fils.
 
-After 20 May: 12,000 kg promised, 7,200 kg called and delivered, 4,800 kg
-left to call. The customer has called 60 % of its volume.
+After 6 May the customer has called half of its volume. After 20 May:
+9,000 kg promised, 7,200 kg called and delivered, 1,800 kg left to call.
+The customer has called 80 % of its volume, past the three quarters at
+which Soleil Import wants a warning.
 
-Givre et Fils pays 9,969.75 € on 9 June.
+Givre et Fils pays 10,919.25 € on 12 June.
 
 ## The stock
 
@@ -123,15 +125,15 @@ State owes it the same amount.
 | Storage and insurance | 288.00 € |
 | Cost of the lot | 21,528.00 € |
 | Cost per kg, over 18,000 kg | 1.196 € |
-| Sold: 7,200 kg | 15,120.00 € |
+| Sold: 7,200 kg | 16,560.00 € |
 | Cost of what was sold | 8,611.20 € |
-| Margin | 6,508.80 € |
+| Margin | 7,948.80 € |
 
 **Its position towards the French State:**
 
 | Month | Tax due | Tax recoverable | Position |
 |---|---|---|---|
-| May | 831.60 € | 0.00 € | owes 831.60 € |
+| May | 910.80 € | 0.00 € | owes 910.80 € |
 | June | 181.50 € | 249.90 € | is owed 68.40 € |
 
 **What falls due, per day and per currency**, whether or not it has been
@@ -142,14 +144,14 @@ settled since:
 | 2 March | pays 7,380 | |
 | 24 April | | pays 2,000.00 |
 | 4 May | pays 17,220 | |
-| 10 June | | receives 9,969.75 |
-| 20 June | | pays 831.60 to the State |
+| 15 June | | receives 10,919.25 |
+| 20 June | | pays 910.80 to the State |
 | 1 July | | pays 410.40 |
 | 3 July | | pays 3,300.00 |
-| 10 July | | receives 5,981.85 |
+| 15 July | | receives 6,551.55 |
 | 20 July | | pays 181.50 to the State, receives 249.90 from it |
 
-On 15 June, what is still to come is every line from 20 June on: the
+On 16 June, what is still to come is every line from 20 June on: the
 earlier ones have been paid or received.
 
 ## What must be refused
