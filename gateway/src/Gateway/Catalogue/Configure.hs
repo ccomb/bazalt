@@ -25,7 +25,7 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import EventType.EventType qualified as EventType
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Quantity, agentKind, commitmentKind, eventKind, exact, found, instant, naming, processKind, resourceKind, resourceTypeKind, single)
+import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, naming, processKind, resourceKind, resourceTypeKind, single)
 import Gateway.Catalogue.Group (Factor, productOf)
 import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Hierarchy.Type qualified as HType
@@ -169,7 +169,7 @@ addCommitmentType =
             }
         ( \context s (i :: AddCommitmentType) -> do
             let u = derivedUuid context "commitment type"
-            quantity <- maybe (Right single) productOf i.quantity
+            quantity <- maybe (Right asked) productOf i.quantity
             pure (AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) : naming s (HType HType.CommitmentType) u i.name)
         )
 

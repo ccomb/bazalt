@@ -22,7 +22,7 @@ import Data.UUID (UUID)
 import Event.Event (Event (..))
 import Expression (Expression)
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, constant, exact, flowOf, found, instant, single, unprocessable)
+import Gateway.Catalogue.Common (Kind, Quantity, asked, constant, exact, flowOf, found, instant, unprocessable)
 import Gateway.Catalogue.Common qualified as Kind (Kind (..))
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Payload (Payload (..))
@@ -85,7 +85,7 @@ anything without anyone having said so.
 computed :: State -> UUID -> Either Refusal Expression
 computed s u = do
     kind <- found "commitment type" s.commitmentTypes u
-    if kind.qty == single
+    if kind.qty == asked
         then Left (Unprocessable "This promise gives no quantity, and its commitment type computes none.")
         else Right kind.qty
 
