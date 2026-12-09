@@ -9,7 +9,7 @@ views then give the figures of the case.
 module MembersSpec (spec) where
 
 import Control.Monad (void)
-import Data.Aeson (Value, object, (.=))
+import Data.Aeson (Value, object, toJSON, (.=))
 import Data.Aeson.Types (Pair)
 import Data.Foldable (for_)
 import Data.Scientific (Scientific)
@@ -30,6 +30,8 @@ data Told = Told
     -- ^ A membership promised to Ada with no quantity, by a commitment type.
     , owed :: UUID
     -- ^ A commitment type that computes no quantity.
+    , blaise :: UUID
+    , step7 :: UUID
     }
 
 -- | A factor read on the group of a type the provider of a commitment is in.
@@ -78,7 +80,7 @@ story d = do
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
             blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
         _ -> fail "the case has three members"
 
 -- | Record an event that fulfils one commitment for a part of what it moves.
@@ -124,3 +126,12 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         -- the case names no other rate for full time: 0.5 is chosen here, last, so that no other example sees it
         void $ write d "set_figure" ["on" .= told.fullTime, "name" =: "Rate", "value" .= n 0.5]
         map (\(fee, _, _) -> fee) <$> followed d told [] `shouldReturn` [n 300, n 225, n 120]
+
+    it "moves a member to another step, since a member is on one step only" $ \(d, told) -> do
+        moved <- write d "put_in_group" ["item" .= told.blaise, "group" .= told.step7]
+        map (at ["what"] . toJSON) moved `shouldBe` ["Ungrouped", "Grouped"]
+        map (\(fee, _, _) -> fee) <$> followed d told [] `shouldReturn` [n 300, n 300, n 120]
+
+    it "refuses to take a member out of a group it is not in" $ \(d, told) ->
+        refused d "take_out_of_group" ["item" .= told.blaise, "group" .= told.fullTime] *> refused d "take_out_of_group" ["item" .= told.jardiniers, "group" .= told.step7]
+            `shouldReturn` Just "not found"
