@@ -16,6 +16,8 @@ data Metadata = Metadata
     , when :: POSIXTime
     , from :: [Service]
     , flow :: MessageFlow
+    , author :: Maybe UUID
+    -- ^ The REA agent that wrote the message, when its interface knows it (ADR 0020).
     }
     deriving (Generic, Data, Show, Eq, Ord)
 

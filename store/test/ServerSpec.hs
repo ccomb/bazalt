@@ -117,7 +117,7 @@ announce conn n service r = send conn (request service n (InitiatedConnection ho
                 pure (reverse history)
 
 request :: Service -> Int -> Payload -> Message
-request service n = Message Metadata{uuid = number n, when = 0, from = [service], flow = Requested}
+request service n = Message Metadata{uuid = number n, when = 0, from = [service], flow = Requested, author = Nothing}
 
 number :: Int -> UUID
 number = UUID.fromWords 0 0 0 . fromIntegral

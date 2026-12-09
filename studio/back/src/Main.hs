@@ -135,7 +135,7 @@ clientApp hub conn = do
     state <- readMVar (stateMV hub)
     send conn $
         Message
-            (Metadata{uuid = newUuid, Metadata.when = currentTime, from = [myself], flow = Requested})
+            (Metadata{uuid = newUuid, Metadata.when = currentTime, from = [myself], flow = Requested, author = Nothing})
             (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Interface}))
     -- a request without its answer may never have reached the store: send them
     -- again, in the order they were made
