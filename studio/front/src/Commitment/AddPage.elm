@@ -31,7 +31,7 @@ import Route exposing (Route, redirect)
 import Scope.State exposing (containsScope)
 import Shared
 import Spa.Page
-import Time exposing (millisToPosix)
+import Time exposing (Posix, millisToPosix)
 import Util exposing (andMapR, checkMaybe, chooseIfSingleton, third)
 import Value.Input exposing (inputValues)
 import Value.Valuable exposing (getValues)
@@ -71,6 +71,13 @@ type alias Model =
     , qty : Maybe Expression
     , flow : Maybe Flow
     , calendar : DateTime.View.Model
+
+    -- what places a commitment in an agreement is written through the gateway:
+    -- the page keeps it as it is
+    , agreed : Maybe Posix
+    , contract : Maybe Uuid
+    , inReturnFor : Maybe Uuid
+    , within : Maybe Uuid
     , identifiers : Dict String Identifier
     , values : Dict String Value
     , gsubmodel : Group.Input.Model
@@ -182,6 +189,10 @@ init s f =
                     )
             , qty = mct |> Maybe.map .qty
             , calendar = calinit
+            , agreed = Nothing
+            , contract = Nothing
+            , inReturnFor = Nothing
+            , within = Nothing
             , uuid = newUuid
             , seed = newSeed
             , identifiers = getIdentifiers s.state hereType newUuid wantedType True
@@ -220,6 +231,10 @@ init s f =
                     , qty = commitment |> Maybe.map .qty
                     , flow = commitment |> Maybe.map .flow
                     , calendar = Tuple.first caledit
+                    , agreed = commitment |> Maybe.map .agreed
+                    , contract = commitment |> Maybe.andThen .contract
+                    , inReturnFor = commitment |> Maybe.andThen .inReturnFor
+                    , within = commitment |> Maybe.andThen .within
                     , identifiers = getIdentifiers s.state hereType uuid realType False
                     , values = getValues s.state.types s.state.valueTypes s.state.values hereType uuid realType False
                     , gsubmodel = editgroups
@@ -384,13 +399,19 @@ validate : Model -> Result String Commitment
 validate m =
     -- similar to haskell: f <$> a <*> b <*> c <*> d ...
     -- we apply multiple partial applications until we have the full value
+    let
+        due =
+            DateTime.View.toPosix m.calendar
+    in
+    -- a commitment entered here is taken as agreed on the day it is due
     Result.map
-        (Commitment typedConstructor m.uuid (DateTime.View.toPosix m.calendar))
+        (Commitment typedConstructor m.uuid due (m.agreed |> Maybe.withDefault due))
         (checkMaybe m.qty "The quantity is invalid")
         |> andMapR (checkMaybe m.type_ "You must select a Commitment Type")
         |> andMapR (checkMaybe m.provider "You must select a Provider")
         |> andMapR (checkMaybe m.receiver "You must select a Receiver")
         |> andMapR (checkMaybe m.flow "You must input a Resource or Resource Type Flow")
+        |> Result.map (\clause -> clause m.contract m.inReturnFor m.within)
 
 
 viewContent : Model -> Shared.Model -> Element Msg

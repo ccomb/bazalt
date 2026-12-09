@@ -56,8 +56,9 @@ hierarchy.
 section. Page 84. State: done.
 
 **Commitment**. A promise of a future economic event. Importer: the volume
-a customer announces for the next harvest. Page 93. State: partial, with
-no link to the event that fulfils it.
+a customer announces for the next harvest. Page 93. State: a commitment
+names its contract, what it is promised in return for and the larger
+commitment it draws on; the views that follow it come next.
 
 **Fulfillment**. The link between a commitment and the event that
 fulfils it, wholly or in part. State: absent.
