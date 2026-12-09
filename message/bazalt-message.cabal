@@ -25,6 +25,7 @@ library
         , Calendar
         , AgentType.AgentType
         , Commitment.Commitment
+        , Commitment.Fulfilment
         , CommitmentType.CommitmentType
         , Configuration
         , Configuration.Zone

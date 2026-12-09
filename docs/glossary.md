@@ -61,7 +61,8 @@ names its contract, what it is promised in return for and the larger
 commitment it draws on; the views that follow it come next.
 
 **Fulfillment**. The link between a commitment and the event that
-fulfils it, wholly or in part. State: absent.
+fulfils it, wholly or in part. State: recorded as a fact, with the
+quantity fulfilled; not counted by any view yet.
 
 **Reservation**. A resource set aside for a commitment. Importer: the
 stock reserved "on the boat" for a customer who has not confirmed. State:

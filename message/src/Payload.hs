@@ -16,6 +16,7 @@ module Payload (
 import Agent.Agent (Agent)
 import AgentType.AgentType (AgentType)
 import Commitment.Commitment (Commitment)
+import Commitment.Fulfilment (Fulfilment)
 import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
 import Contract.Contract (Contract)
@@ -91,6 +92,8 @@ data Payload
     | Ungrouped GroupLink.Link
     | Reconciled Reconciliation
     | Unreconciled Reconciliation
+    | Fulfilled Fulfilment
+    | Unfulfilled Fulfilment
     deriving (Generic, Data, Show, Eq, Ord)
 
 instance FromJSON Payload where

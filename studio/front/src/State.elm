@@ -456,6 +456,13 @@ aggregate msg state =
                 | reconciliations = Dict.remove (Reconcile.compare reconciliation) state.reconciliations
             }
 
+        -- Fulfilments are written through the gateway: the studio does not show them yet.
+        Fulfilled _ ->
+            commonState
+
+        Unfulfilled _ ->
+            commonState
+
 
 updatePending : Message -> Dict String Message -> Dict String Message
 updatePending msg ms =

@@ -16,6 +16,7 @@ module Rea.State.Types (
     ConfigKey (..),
     LinkKey (..),
     ReconciliationKey (..),
+    FulfilmentKey (..),
     empty,
     identifierKey,
     valueKey,
@@ -24,12 +25,14 @@ module Rea.State.Types (
     configKey,
     linkKey,
     reconciliationKey,
+    fulfilmentKey,
     scopeKey,
 ) where
 
 import Agent.Agent (Agent)
 import AgentType.AgentType (AgentType)
 import Commitment.Commitment (Commitment)
+import Commitment.Fulfilment qualified as Fulfilment
 import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration (..))
 import Configuration.Zone (Zone)
@@ -87,6 +90,7 @@ data State = State
     , configs :: Map ConfigKey Configuration
     , grouped :: Map LinkKey GroupLink.Link
     , reconciliations :: Map ReconciliationKey Reconcile.Reconciliation
+    , fulfilments :: Map FulfilmentKey Fulfilment.Fulfilment
     }
     deriving (Eq, Show)
 
@@ -150,6 +154,12 @@ The quantity is not part of it.
 data ReconciliationKey = ReconciliationKey UUID UUID
     deriving (Eq, Ord, Show)
 
+{- | What tells two fulfilments apart: the event, then the commitment. The
+quantity is not part of it: fulfilling again replaces.
+-}
+data FulfilmentKey = FulfilmentKey UUID UUID
+    deriving (Eq, Ord, Show)
+
 empty :: State
 empty =
     State
@@ -175,6 +185,7 @@ empty =
         , configs = Map.empty
         , grouped = Map.empty
         , reconciliations = Map.empty
+        , fulfilments = Map.empty
         }
 
 identifierKey :: Identifier.Identifier -> FieldKey
@@ -199,6 +210,9 @@ linkKey l = LinkKey l.groupable l.group
 
 reconciliationKey :: Reconcile.Reconciliation -> ReconciliationKey
 reconciliationKey r = ReconciliationKey r.event r.process
+
+fulfilmentKey :: Fulfilment.Fulfilment -> FulfilmentKey
+fulfilmentKey f = FulfilmentKey f.event f.commitment
 
 -- | The port of @Scope.toString@.
 scopeKey :: Scope -> ScopeKey
