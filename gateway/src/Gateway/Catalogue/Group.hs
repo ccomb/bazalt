@@ -1,0 +1,192 @@
+{-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | The operations that sort items into groups and give them figures: the
+step of a member on a scale and the index that step carries, the family of a
+product, the region of a customer.
+-}
+module Gateway.Catalogue.Group (
+    grouping,
+    Factor,
+    productOf,
+) where
+
+import Data.Aeson (FromJSON)
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.UUID (UUID)
+import Expression (Expression (Binary, Leaf))
+import Expression.Binary (Operator (Multiply))
+import Expression.Deeplink (DeepLink (EndPoint, Link))
+import Expression.HardLink (AgentLink (AgentGroup), CommitmentLink (CommitmentProvider, CommitmentReceiver), HardLink (AgentLink, CommitmentLink))
+import Expression.Observable (Observable (ObsLink, Variable))
+import GHC.Generics (Generic)
+import Gateway.Catalogue.Common (Kind, Quantity, constant, found, kindType, naming, written)
+import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
+import Group.Group qualified as Group
+import Group.Link qualified as GroupLink
+import GroupType.GroupType qualified as GroupType
+import Hierarchy.Type qualified as HType
+import Payload (Payload (AddedGroupType, AddedValue, AddedValueType, DefinedGroup, Grouped))
+import Rea.State (Entry (..), State (..))
+import Scope (Scope (HasType, HasUserType))
+import Tree qualified
+import Type (Type (..))
+import Typed.Type qualified as TType
+import Value.Value (Value (Value))
+import Value.ValueType (ValueType (..))
+
+grouping :: [Operation State]
+grouping = [addGroupType, addGroup, putInGroup, setFigure]
+
+data AddGroupType = AddGroupType
+    { name :: Text
+    , parent :: Maybe UUID
+    , onePerItem :: Bool
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddGroupType
+
+addGroupType :: Operation State
+addGroupType =
+    command
+        About
+            { name = "add_group_type"
+            , title = "Add a group type"
+            , description =
+                "Add a way of sorting items into groups: the steps of a scale, the kinds of employment, the families of products, the regions of customers. \
+                \\"one_per_item\" says whether an item is in one group of this type at most (a member is on one step) or may be in several (a product under several labels). \
+                \\"parent\" is the identifier of the broader group type, when there is one. The identifier of the new type is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddGroupType) ->
+            let u = derivedUuid context "group type"
+             in Right (AddedGroupType (GroupType.GroupType HType.GroupType u i.parent i.onePerItem Tree.Flat) : naming s (HType HType.GroupType) u i.name)
+        )
+
+data AddGroup = AddGroup
+    { name :: Text
+    , type_ :: UUID
+    , holds :: Kind
+    , ofType :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddGroup
+
+addGroup :: Operation State
+addGroup =
+    command
+        About
+            { name = "add_group"
+            , title = "Add a group"
+            , description =
+                "Add one group of a group type: the step 7 of the scale, the full-time employment, the family of tropical fruits. \
+                \\"holds\" is the kind of items it sorts (agent, resource_type, ...), and \"of_type\" narrows it to the items of one type of that kind: \
+                \a group of agents of the type Person. A group can carry figures (set_figure), which the quantity of a commitment type can read. \
+                \The identifier of the new group is the \"uuid\" of the first fact written."
+            }
+        ( \context s (i :: AddGroup) ->
+            let u = derivedUuid context "group"
+                held = kindType i.holds
+             in Right (DefinedGroup (Group.Group TType.Group u i.type_ Nothing (maybe (HasType held) (HasUserType held) i.ofType)) : naming s (TType TType.Group) u i.name)
+        )
+
+data PutInGroup = PutInGroup
+    { item :: UUID
+    , group :: UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed PutInGroup
+
+putInGroup :: Operation State
+putInGroup =
+    command
+        About
+            { name = "put_in_group"
+            , title = "Put an item in a group"
+            , description =
+                "Say that an item is in a group: this member is on the step 7, this product is a tropical fruit. \"item\" is the identifier of any item \
+                \of the journal, \"group\" the identifier of the group."
+            }
+        ( \_ s (i :: PutInGroup) -> do
+            entry <- found "item" s.index i.item
+            _ <- found "group" s.groups i.group
+            pure [Grouped (GroupLink.Link entry.kind i.item i.group)]
+        )
+
+data SetFigure = SetFigure
+    { on :: UUID
+    , name :: Text
+    , value :: Quantity
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed SetFigure
+
+{- | The first figure of a name on an item of a type also says that the items
+of that type carry such a figure, as the first name does for a kind.
+-}
+setFigure :: Operation State
+setFigure =
+    command
+        About
+            { name = "set_figure"
+            , title = "Give an item a figure"
+            , description =
+                "Give an item a named number that formulas can read: the index 600 of a step, the rate 0.4 of a kind of employment. \
+                \\"on\" is the identifier of the item (often a group), \"name\" the name of the figure, the same on every item that carries one \
+                \(\"Index\" on each step), and \"value\" the number. Setting it again replaces it."
+            }
+        ( \_ s (i :: SetFigure) -> do
+            entry <- found "item" s.index i.on
+            let carriers = maybe (HasType entry.kind) (HasUserType entry.kind) entry.above
+                setup = [AddedValueType (ValueType i.name (Leaf (Variable i.name "")) carriers True) | not (any (\t -> t.name == i.name && t.scope == carriers) (Map.elems s.valueTypes))]
+            pure (setup <> [AddedValue (Value entry.kind i.on i.name (Leaf (Variable i.name (written i.value))))])
+        )
+
+-- ---------------------------------------------------------------------------
+-- A quantity that follows from figures
+-- ---------------------------------------------------------------------------
+
+-- | Where a factor of a quantity comes from.
+data Source = Number | Figure
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Source
+
+-- | The side of a commitment whose group carries a figure.
+data Side = Provider | Receiver
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Side
+
+-- | One factor of the quantity a commitment type computes.
+data Factor = Factor
+    { from :: Source
+    , number :: Maybe Quantity
+    , figure :: Maybe Text
+    , of_ :: Maybe Side
+    , groupType :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Factor
+
+factor :: Factor -> Either Refusal Expression
+factor f = case (f.from, f.number, f.figure, f.of_, f.groupType) of
+    (Number, Just n, Nothing, Nothing, Nothing) -> Right (constant n)
+    (Figure, Nothing, Just name, Just side, Just groupType) ->
+        Right . Leaf . ObsLink . Link (CommitmentLink (party side)) . Link (AgentLink AgentGroup) $ EndPoint (HasUserType (TType TType.Group) groupType) name
+    (Number, _, _, _, _) -> Left (InvalidInput "A factor that is a number has a \"number\" and nothing else.")
+    (Figure, _, _, _, _) -> Left (InvalidInput "A factor that is a figure names the \"figure\", the side it is read \"of\" and the \"group_type\" of the group that carries it, and has no \"number\".")
+  where
+    party side = case side of
+        Provider -> CommitmentProvider
+        Receiver -> CommitmentReceiver
+
+{- | The factors multiplied together. No factor at all is refused: a quantity
+that follows from nothing is not a rule.
+-}
+productOf :: [Factor] -> Either Refusal Expression
+productOf factors =
+    traverse factor factors >>= \case
+        [] -> Left (InvalidInput "A quantity needs one factor or more.")
+        first : others -> Right (foldl (Binary Multiply) first others)

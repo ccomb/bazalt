@@ -12,6 +12,7 @@ module Gateway.Catalogue.Record (
 
 import Commitment.Commitment (Commitment (..))
 import Commitment.Fulfilment (Fulfilment (..))
+import CommitmentType.CommitmentType (CommitmentType (..))
 import Data.Aeson (FromJSON)
 import Data.Bifunctor (bimap)
 import Data.Foldable (toList)
@@ -19,10 +20,11 @@ import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Event.Event (Event (..))
+import Expression (Expression)
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, constant, exact, flowOf, found, instant, unprocessable)
+import Gateway.Catalogue.Common (Kind, Quantity, constant, exact, flowOf, found, instant, single, unprocessable)
 import Gateway.Catalogue.Common qualified as Kind (Kind (..))
-import Gateway.Operation (About (..), Closed (..), Operation, Refusal, ToSchema, command, derivedUuid)
+import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Payload (Payload (..))
 import Process.Reconcile (Reconciliation (..))
 import Rea.Process (At (..), Key (..), split)
@@ -42,7 +44,7 @@ data Promise = Promise
     , provider :: UUID
     , receiver :: UUID
     , resource :: UUID
-    , quantity :: Quantity
+    , quantity :: Maybe Quantity
     , due :: Day
     }
     deriving stock (Generic)
@@ -59,13 +61,14 @@ data Place = Place
 committed :: State -> Place -> Promise -> Either Refusal Commitment
 committed s place promise = do
     flow <- flowOf s promise.resource
+    qty <- maybe (computed s promise.type_) (Right . constant) promise.quantity
     pure
         Commitment
             { what = TType.Commitment
             , uuid = place.uuid
             , when = instant promise.due
             , agreed = instant place.agreed
-            , qty = constant promise.quantity
+            , qty
             , type_ = promise.type_
             , provider = promise.provider
             , receiver = promise.receiver
@@ -74,6 +77,17 @@ committed s place promise = do
             , inReturnFor = place.inReturnFor
             , within = Nothing
             }
+
+{- | The quantity a commitment type computes, for a promise that gives none.
+A type that computes none is refused: the promise would be worth one of
+anything without anyone having said so.
+-}
+computed :: State -> UUID -> Either Refusal Expression
+computed s u = do
+    kind <- found "commitment type" s.commitmentTypes u
+    if kind.qty == single
+        then Left (Unprocessable "This promise gives no quantity, and its commitment type computes none.")
+        else Right kind.qty
 
 data AgreeExchange = AgreeExchange
     { contract :: UUID
@@ -97,6 +111,7 @@ agreeExchange =
                 \its \"resource\" (the identifier of a resource type, or of one resource such as a lot), its \"quantity\" and the day it is \"due\". \
                 \\"due\" is the last day to keep the promise: whatever no term and no call has given an earlier date stays due that day, \
                 \so a volume agreed for a season and its return are due at the end of the season. \
+                \A promise that gives no \"quantity\" takes the one its commitment type computes (see add_commitment_type): a fee that follows from a scale. \
                 \\"agreed\" is the day of the agreement, from which terms such as \"30 % on order\" count. The terms of the contract's type, and tax laws, \
                 \then say when parts of the return fall due and what is added to it: do not enter taxes or instalments by hand. \
                 \The first fact written is the commitment given, the second the commitment in return: their \"uuid\" are what events will fulfil."
