@@ -97,3 +97,6 @@ jobs:
 
       - name: Check that every message survives a Haskell to Elm round trip
         run: gen-elm/roundtrip.sh
+
+      - name: Test the studio
+        run: studio/front/test.sh

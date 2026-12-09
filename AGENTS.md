@@ -92,6 +92,7 @@ gateway/rundev.sh             # run the gateway on :8082; needs BAZALT_GATEWAY_T
 cabal run -v0 gateway -- list # the operations; describe <operation>, then call <operation> '<json>'
 studio/front/rundev.sh        # Elm live-reload via elm-go on :8080
 studio/front/review.sh        # elm-review --fix-all
+studio/front/test.sh          # the studio's tests (elm-test)
 gen-elm/check.sh              # generated Elm matches the Haskell types, studio compiles
 gen-elm/roundtrip.sh          # random messages survive Haskell → Elm → Haskell
 ./build.docker.sh             # docker image (two-stage, COPY of local sources)
