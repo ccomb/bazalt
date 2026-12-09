@@ -18,11 +18,20 @@ common warnings
 library
     import:           warnings
     exposed-modules:
-        Rea.Eval
+        Rea.Calendar
+        , Rea.Due
+        , Rea.Equivalence
+        , Rea.Eval
+        , Rea.Exchange
         , Rea.Hierarchy
         , Rea.Name
+        , Rea.Past
+        , Rea.Position
+        , Rea.Problem
+        , Rea.Schedule
         , Rea.Scope
         , Rea.State
+        , Rea.Terms
 
     other-modules:    Rea.State.Types
     build-depends:
@@ -45,7 +54,10 @@ test-suite bazalt-rea-test
     other-modules:
         Association
         , EvalSpec
+        , ExchangeSpec
+        , Importer
         , NameSpec
+        , ScheduleSpec
         , ScopeSpec
         , StateSpec
 
@@ -59,4 +71,5 @@ test-suite bazalt-rea-test
         , hspec
         , QuickCheck
         , text
+        , time
         , uuid

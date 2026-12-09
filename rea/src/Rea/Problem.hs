@@ -1,0 +1,64 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | What keeps a view from giving a figure. A view names it and goes on
+with the rest: it never counts the missing figure as zero.
+-}
+module Rea.Problem (
+    Problem (..),
+    describe,
+) where
+
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Time.Calendar (Day)
+import Data.UUID (UUID)
+import Data.UUID qualified as UUID
+import Rea.Eval (EvalError)
+import Rea.Eval qualified as Eval
+import Type (Type)
+
+data Problem
+    = -- | a fact names an item of that kind that is not in the journal
+      Missing Type UUID
+    | -- | the quantity of that item cannot be computed
+      NoQuantity UUID EvalError
+    | -- | nothing is promised in return for that commitment, so it has no value
+      NoReturn UUID
+    | -- | several commitments are given in return for that one
+      SeveralReturns UUID
+    | -- | that commitment promises nothing, so a part of it has no value
+      PromisesNothing UUID
+    | -- | that commitment is made within itself, directly or not
+      WithinItself UUID
+    | -- | that term rounds to a step that is not above zero
+      NoRoundingStep UUID
+    | -- | nothing says what the first resource type is worth in the second on that day
+      NoEquivalence UUID UUID Day
+    | -- | its terms and the commitments made within it take that much more than this commitment promises
+      Overdrawn UUID Rational
+    | -- | that much more was fulfilled than this commitment promises
+      Overfulfilled UUID Rational
+    | -- | that event fulfils no commitment, so nothing says what it is worth
+      NoValue UUID
+    | -- | that event moved nothing, so a part of it has no meaning
+      MovedNothing UUID
+    | -- | that agent held nothing of any process on that day, so there is nothing to split a cost by
+      NothingHeld UUID Day
+    deriving (Eq, Show)
+
+describe :: Problem -> Text
+describe = \case
+    Missing kind u -> "The " <> T.pack (show kind) <> " " <> UUID.toText u <> " is named by a fact but is not in the journal."
+    NoQuantity u why -> "The quantity of " <> UUID.toText u <> " cannot be computed. " <> Eval.describe why
+    NoReturn u -> "Nothing is promised in return for the commitment " <> UUID.toText u <> ", so it has no value."
+    SeveralReturns u -> "Several commitments are given in return for the commitment " <> UUID.toText u <> "."
+    PromisesNothing u -> "The commitment " <> UUID.toText u <> " promises a quantity of zero, so a part of it has no value."
+    WithinItself u -> "The commitment " <> UUID.toText u <> " is made within itself."
+    NoRoundingStep u -> "The term " <> UUID.toText u <> " rounds to a step that is not above zero."
+    NoEquivalence a b day -> "Nothing says what " <> UUID.toText a <> " is worth in " <> UUID.toText b <> " on " <> T.pack (show day) <> "."
+    Overdrawn u by -> "The terms of the commitment " <> UUID.toText u <> " and the commitments made within it take " <> Eval.decimal by <> " more than it promises."
+    Overfulfilled u by -> "The commitment " <> UUID.toText u <> " is fulfilled " <> Eval.decimal by <> " beyond what it promises."
+    NoValue u -> "The event " <> UUID.toText u <> " fulfils no commitment, so nothing says what it is worth."
+    MovedNothing u -> "The event " <> UUID.toText u <> " moved a quantity of zero, so a part of it has no meaning."
+    NothingHeld u day -> "The agent " <> UUID.toText u <> " held nothing of any process on " <> T.pack (show day) <> ", so there is nothing to split by."

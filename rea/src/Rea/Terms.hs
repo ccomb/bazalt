@@ -1,0 +1,214 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+
+{- | What the terms of contract types do when something happens in an
+exchange (ADR 0023): add to a price, give a due date, create a commitment.
+Nothing here is written to the journal: it is computed again at each replay.
+-}
+module Rea.Terms (
+    Source (..),
+    Addition (..),
+    Instalment (..),
+    Created (..),
+    Outcome (..),
+    outcomes,
+) where
+
+import Commitment.Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (..))
+import Contract.Contract (Contract (..))
+import ContractType.ContractType (ContractType (..))
+import ContractType.Term (Amount (..), Base (..), Creation (..), Effect (..), Party (..), Reach (..), Share (..), Term (..), Trigger (..))
+import Control.Monad (unless)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Either (partitionEithers)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Time.Calendar (Day)
+import Data.Time.Clock.POSIX (POSIXTime)
+import Data.UUID (UUID)
+import Data.UUID qualified as UUID
+import Data.UUID.V5 qualified as V5
+import Event.Event (Event (..))
+import Hierarchy.Type qualified as HType
+import Rea.Calendar (dayOf, dueDay)
+import Rea.Equivalence (convert)
+import Rea.Exchange (Links, Return (..), contractOf, counted, inReturn, lookupEvent, partOf)
+import Rea.Hierarchy (lineage)
+import Rea.Problem (Problem (..))
+import Rea.Scope (member)
+import Rea.State (State (..))
+import Type (Type (..))
+import Typed.Type qualified as TType
+
+-- | What fired a term: a commitment being agreed, or an event fulfilling a commitment.
+data Source
+    = Agreed UUID
+    | Fulfilling UUID UUID
+    deriving (Eq, Ord, Show)
+
+-- | An amount added to what a commitment promises: a tax invoiced with the goods.
+data Addition = Addition
+    { to :: UUID
+    , amount :: Rational
+    , source :: Source
+    }
+    deriving (Eq, Show)
+
+-- | A part of a commitment that falls due on a day.
+data Instalment = Instalment
+    { of_ :: UUID
+    , amount :: Rational
+    , due :: Day
+    , source :: Source
+    }
+    deriving (Eq, Show)
+
+-- | A commitment created by a term. Its identifier is always the same for the same term and source.
+data Created = Created
+    { uuid :: UUID
+    , type_ :: UUID
+    , provider :: UUID
+    , receiver :: UUID
+    , resourceType :: UUID
+    , amount :: Rational
+    , due :: Day
+    , arisen :: Day
+    -- ^ The day of what fired the term: the period the commitment belongs to.
+    , term :: UUID
+    , source :: Source
+    }
+    deriving (Eq, Show)
+
+data Outcome = Outcome
+    { additions :: [Addition]
+    , instalments :: [Instalment]
+    , created :: [Created]
+    }
+    deriving (Eq, Show)
+
+instance Semigroup Outcome where
+    a <> b = Outcome (a.additions <> b.additions) (a.instalments <> b.instalments) (a.created <> b.created)
+
+instance Monoid Outcome where
+    mempty = Outcome [] [] []
+
+-- | Something that happened in an exchange, with what is promised in return for it.
+data Happening = Happening
+    { source :: Source
+    , at :: POSIXTime
+    , provider :: UUID
+    , receiver :: UUID
+    , owed :: Commitment
+    , value :: Rational
+    }
+
+-- | What every term does over the whole journal, and what could not be computed.
+outcomes :: State -> Links -> ([Problem], Outcome)
+outcomes s l = mconcat <$> partitionEithers (map agreed (Map.elems s.commitments) <> map fulfilled (Map.elems s.fulfilments))
+  where
+    agreed c = do
+        terms <- firing s c c.agreed $ \case
+            WhenCommitted scope -> member s (TType TType.Commitment) c.uuid scope
+            WhenFulfilled _ -> False
+        whenAny terms $ do
+            back <- inReturn s l c
+            apply s Happening{source = Agreed c.uuid, at = c.agreed, provider = c.provider, receiver = c.receiver, owed = back.owed, value = back.worth} terms
+    fulfilled :: Fulfilment -> Either Problem Outcome
+    fulfilled f = case Map.lookup f.commitment s.commitments of
+        -- a commitment created by a term fires no term; one that exists nowhere is the schedule's to report
+        Nothing -> Right mempty
+        Just c -> do
+            e <- lookupEvent s f.event
+            terms <- firing s c e.when $ \case
+                WhenFulfilled scope -> member s (TType TType.Event) e.uuid scope
+                WhenCommitted _ -> False
+            whenAny terms $ do
+                back <- inReturn s l c
+                part <- partOf s c f.qty
+                apply s Happening{source = Fulfilling e.uuid c.uuid, at = e.when, provider = e.provider, receiver = e.receiver, owed = back.owed, value = back.worth * part} terms
+    -- what is promised in return is only needed, and only an error when missing, if a term fires
+    whenAny terms run = if null terms then Right mempty else run
+
+{- | The terms a happening on that commitment fires on that date: those of
+the type of its contract and of the types above it, and those of the types
+that reach every exchange.
+-}
+firing :: State -> Commitment -> POSIXTime -> (Trigger -> Bool) -> Either Problem [Term]
+firing s c date fires = do
+    contract <- contractOf s c
+    own <- maybe (Right []) (known . (.type_)) contract
+    let everywhere = [t.uuid | t <- Map.elems s.contractTypes, t.reach == EveryExchange]
+        types = mapMaybe (`Map.lookup` s.contractTypes) (nubOrd (own <> everywhere))
+    pure [term | t <- types, term <- t.terms, fires term.trigger, term.since <= date, maybe True (date <) term.ended]
+  where
+    known u = do
+        unless (u `Map.member` s.contractTypes) (Left (Missing (HType HType.ContractType) u))
+        pure (lineage s u)
+
+apply :: State -> Happening -> [Term] -> Either Problem Outcome
+apply s h terms = do
+    additions <- concat <$> traverse addition terms
+    let withAdditions = h.value + sum (map (.amount) additions)
+        base = \case
+            BeforeAdditions -> h.value
+            WithAdditions -> withAdditions
+    rest <- traverse (other base) terms
+    pure (mconcat (Outcome additions [] [] : rest))
+  where
+    day = dayOf h.at
+    unit = counted h.owed.flow
+    addition term = case term.effect of
+        AddsToPrice share -> do
+            amount <- rounded term share (h.value * share.ratio)
+            pure [Addition{to = h.owed.uuid, amount, source = h.source}]
+        Schedules _ -> Right []
+        Creates _ -> Right []
+    other base term = case term.effect of
+        AddsToPrice _ -> Right mempty
+        Schedules part -> do
+            amount <- rounded term part.share (portion base part)
+            pure mempty{instalments = [Instalment{of_ = h.owed.uuid, amount, due = dueDay part.due day, source = h.source}]}
+        Creates creation -> do
+            let resourceType = fromMaybe unit creation.expressedIn
+            converted <- convert s day unit resourceType (portion base creation.amount)
+            amount <- rounded term creation.amount.share converted
+            pure
+                mempty
+                    { created =
+                        [ Created
+                            { uuid = createdId term h.source
+                            , type_ = creation.type_
+                            , provider = party creation.provider
+                            , receiver = party creation.receiver
+                            , resourceType
+                            , amount
+                            , due = dueDay creation.amount.due day
+                            , arisen = day
+                            , term = term.uuid
+                            , source = h.source
+                            }
+                        ]
+                    }
+    portion :: (Base -> Rational) -> Amount -> Rational
+    portion base part = base part.base * part.share.ratio
+    party = \case
+        TriggerProvider -> h.provider
+        TriggerReceiver -> h.receiver
+        Named agent -> agent
+
+-- | A quantity rounded to the step of a share, a half going away from zero.
+rounded :: Term -> Share -> Rational -> Either Problem Rational
+rounded term share quantity
+    | share.roundTo <= 0 = Left (NoRoundingStep term.uuid)
+    | otherwise = Right (fromInteger (halfAway (quantity / share.roundTo)) * share.roundTo)
+  where
+    halfAway :: Rational -> Integer
+    halfAway x = truncate (signum x) * floor (abs x + 1 / 2)
+
+createdId :: Term -> Source -> UUID
+createdId term =
+    V5.generateNamed term.uuid . map (fromIntegral . fromEnum) . \case
+        Agreed c -> "agreed " <> UUID.toString c
+        Fulfilling e c -> "fulfilling " <> UUID.toString e <> " " <> UUID.toString c
