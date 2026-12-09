@@ -1,0 +1,37 @@
+module ExchangeSpec (spec) where
+
+import Data.Map.Strict qualified as Map
+import Data.Time.Calendar (Day)
+import Importer
+import Rea.Calendar (monthOf)
+import Rea.Exchange (FollowUp (..), followUp, links, lookupCommitment)
+import Rea.Past (asOf)
+import Rea.Position (Position (..), positions)
+import Rea.Problem (Problem)
+import Test.Hspec
+
+-- | Where the volume of Givre et Fils stands at the end of a day.
+volumeOn :: Day -> Either Problem FollowUp
+volumeOn d = lookupCommitment s givreVolume >>= followUp s (links s)
+  where
+    s = asOf d importer
+
+spec :: Spec
+spec = do
+    describe "the volume a customer calls on" $ do
+        it "is whole before the first call" $
+            volumeOn (day 4 20) `shouldBe` Right (FollowUp 9000 0 0)
+        it "is half called after 6 May" $
+            volumeOn (day 5 6) `shouldBe` Right (FollowUp 9000 4500 4500)
+        it "is called and delivered for 7,200 kg after 20 May: 80 %, with 1,800 kg left" $
+            volumeOn (day 5 20) `shouldBe` Right (FollowUp 9000 7200 7200)
+
+    describe "the position of the importer towards the French State" $
+        it "owes 910.80 for May, and is owed 68.40 more than it owes for June" $
+            positions importer soleil france
+                `shouldBe` ( []
+                           , Map.fromList
+                                [ ((monthOf (day 5 1), euro), Position 910.80 0)
+                                , ((monthOf (day 6 1), euro), Position 181.50 249.90)
+                                ]
+                           )

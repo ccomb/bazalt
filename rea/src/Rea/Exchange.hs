@@ -1,0 +1,169 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+
+{- | What commitments promise, what is promised in return, and what fulfils
+them (ADR 0022 and 0026).
+-}
+module Rea.Exchange (
+    Links (..),
+    links,
+    Return (..),
+    lookupCommitment,
+    lookupEvent,
+    promised,
+    moved,
+    counted,
+    inReturn,
+    contractOf,
+    partOf,
+    FollowUp (..),
+    followUp,
+    valueOf,
+) where
+
+import Commitment.Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (..))
+import Contract.Contract (Contract)
+import Data.Bifunctor (first)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (maybeToList)
+import Data.Set qualified as Set
+import Data.UUID (UUID)
+import Event.Event (Event (..))
+import Flow (Flow (..))
+import Rea.Eval (eval)
+import Rea.Problem (Problem (..))
+import Rea.State (State (..))
+import Resource.Resource (Resource (..))
+import ResourceType.ResourceType (ResourceType (..))
+import Type (Type (..))
+import Typed.Type qualified as TType
+
+-- | The links between commitments read backwards, built once for a view.
+data Links = Links
+    { givenFor :: Map UUID [Commitment]
+    -- ^ The commitments that say they are given in return for this one.
+    , madeWithin :: Map UUID [Commitment]
+    -- ^ The commitments made within this one: the calls on a volume.
+    , fulfilling :: Map UUID [Fulfilment]
+    -- ^ What fulfils this commitment, entered or created by a term.
+    , fulfilledBy :: Map UUID [Fulfilment]
+    -- ^ What this event fulfils.
+    }
+
+links :: State -> Links
+links s =
+    Links
+        { givenFor = by (.inReturnFor) (Map.elems s.commitments)
+        , madeWithin = by (.within) (Map.elems s.commitments)
+        , fulfilling = by (Just . (.commitment)) (Map.elems s.fulfilments)
+        , fulfilledBy = by (Just . (.event)) (Map.elems s.fulfilments)
+        }
+  where
+    by key items = Map.fromListWith (flip (<>)) [(k, [item]) | item <- items, k <- maybeToList (key item)]
+
+lookupCommitment :: State -> UUID -> Either Problem Commitment
+lookupCommitment s u = maybe (Left (Missing (TType TType.Commitment) u)) Right (Map.lookup u s.commitments)
+
+lookupEvent :: State -> UUID -> Either Problem Event
+lookupEvent s u = maybe (Left (Missing (TType TType.Event) u)) Right (Map.lookup u s.events)
+
+-- | The quantity a commitment promises.
+promised :: State -> Commitment -> Either Problem Rational
+promised s c = first (NoQuantity c.uuid) (eval s c.uuid c.qty)
+
+-- | The quantity an event moved.
+moved :: State -> Event -> Either Problem Rational
+moved s e = first (NoQuantity e.uuid) (eval s e.uuid e.qty)
+
+-- | The resource type a flow is counted in.
+counted :: Flow -> UUID
+counted = \case
+    ResourceFlow resource -> resource.type_
+    ResourceTypeFlow resourceType -> resourceType.uuid
+
+-- | What is given in return for a commitment: which commitment, and how much of it.
+data Return = Return
+    { owed :: Commitment
+    , worth :: Rational
+    }
+
+{- | What is given in return for a commitment. The pair is said on one side
+only, so it is read both ways. A commitment made within another one, with no
+return of its own, is worth its part of what is given for the broader one: a
+call of 4,500 kg on a volume of 9,000 kg sold 20,700 is worth 10,350.
+-}
+inReturn :: State -> Links -> Commitment -> Either Problem Return
+inReturn s l = go Set.empty
+  where
+    go seen c
+        | c.uuid `Set.member` seen = Left (WithinItself c.uuid)
+        | otherwise = do
+            named <- traverse (lookupCommitment s) (maybeToList c.inReturnFor)
+            case (named <> Map.findWithDefault [] c.uuid l.givenFor, c.within) of
+                ([given], _) -> Return given <$> promised s given
+                (_ : _ : _, _) -> Left (SeveralReturns c.uuid)
+                ([], Nothing) -> Left (NoReturn c.uuid)
+                ([], Just broader) -> do
+                    volume <- lookupCommitment s broader
+                    whole <- go (Set.insert c.uuid seen) volume
+                    part <- partOf s volume =<< promised s c
+                    pure whole{worth = whole.worth * part}
+
+-- | The part of a commitment that a quantity of it is.
+partOf :: State -> Commitment -> Rational -> Either Problem Rational
+partOf s c quantity =
+    promised s c >>= \case
+        0 -> Left (PromisesNothing c.uuid)
+        whole -> Right (quantity / whole)
+
+{- | The contract a commitment is a clause of: its own, or that of the
+commitment it is made within.
+-}
+contractOf :: State -> Commitment -> Either Problem (Maybe Contract)
+contractOf s = go Set.empty
+  where
+    go seen c
+        | c.uuid `Set.member` seen = Left (WithinItself c.uuid)
+        | otherwise = case (c.contract, c.within) of
+            (Just u, _) -> maybe (Left (Missing (TType TType.Contract) u)) (Right . Just) (Map.lookup u s.contracts)
+            (Nothing, Just broader) -> lookupCommitment s broader >>= go (Set.insert c.uuid seen)
+            (Nothing, Nothing) -> Right Nothing
+
+-- | Where a commitment stands: what it promises, what was called on it and what was fulfilled.
+data FollowUp = FollowUp
+    { promise :: Rational
+    , called :: Rational
+    -- ^ The commitments made within it: the calls on a volume.
+    , fulfilled :: Rational
+    -- ^ What fulfils it, and what fulfils the commitments made within it.
+    }
+    deriving (Eq, Show)
+
+followUp :: State -> Links -> Commitment -> Either Problem FollowUp
+followUp s l = go Set.empty
+  where
+    go seen c
+        | c.uuid `Set.member` seen = Left (WithinItself c.uuid)
+        | otherwise = do
+            promise <- promised s c
+            own <- sum <$> traverse (\f -> f.qty <$ lookupEvent s f.event) (Map.findWithDefault [] c.uuid l.fulfilling)
+            calls <- traverse (go (Set.insert c.uuid seen)) (Map.findWithDefault [] c.uuid l.madeWithin)
+            pure FollowUp{promise, called = sum (map (.promise) calls), fulfilled = own + sum (map (.fulfilled) calls)}
+
+{- | What an event is worth, before any addition to the price: what is
+promised in return for the part it fulfils of each commitment, counted in
+the resource type of that return.
+-}
+valueOf :: State -> Links -> Event -> Either Problem [(UUID, Rational)]
+valueOf s l e = case Map.findWithDefault [] e.uuid l.fulfilledBy of
+    [] -> Left (NoValue e.uuid)
+    fulfilments -> traverse part fulfilments
+  where
+    part f = do
+        c <- lookupCommitment s f.commitment
+        back <- inReturn s l c
+        share <- partOf s c f.qty
+        pure (counted back.owed.flow, back.worth * share)

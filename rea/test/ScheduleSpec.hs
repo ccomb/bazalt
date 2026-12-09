@@ -1,0 +1,57 @@
+{-# LANGUAGE OverloadedRecordDot #-}
+
+module ScheduleSpec (spec) where
+
+import ContractType.Term (DueStep (..))
+import Data.Time.Calendar (Day)
+import Data.UUID (UUID)
+import Importer
+import Rea.Calendar (dueDay)
+import Rea.Due (Line (..), Way (..), seenBy)
+import Rea.Schedule (Row (..), Schedule (..), schedule)
+import Test.Hspec
+
+-- | What an agent pays and receives in euros and dollars, per day and currency.
+cash :: UUID -> [Row] -> [(Day, UUID, Way, Rational)]
+cash agent rows = [(l.due, l.resourceType, l.way, l.amount) | l <- seenBy agent rows, l.resourceType `elem` [euro, dollar]]
+
+spec :: Spec
+spec = do
+    describe "the steps of a due date" $ do
+        it "counts 45 days from the shipment" $
+            dueDay [AddDays 45] (day 3 20) `shouldBe` day 5 4
+        it "goes 30 days on, then to the 15th of the month" $ do
+            dueDay [AddDays 30, NextDayOfMonth 15] (day 5 6) `shouldBe` day 6 15
+            dueDay [AddDays 30, NextDayOfMonth 15] (day 5 20) `shouldBe` day 7 15
+        it "goes to the end of the month, then 20 days on" $
+            dueDay [EndOfMonth, AddDays 20] (day 5 6) `shouldBe` day 6 20
+        it "stays on a day that is already the one asked for" $
+            dueDay [NextDayOfMonth 15] (day 6 15) `shouldBe` day 6 15
+        it "ends a month too short for the day asked on its last day" $
+            dueDay [NextDayOfMonth 31] (day 4 10) `shouldBe` day 4 30
+        it "passes the end of the year" $
+            dueDay [NextDayOfMonth 5] (day 12 20) `shouldBe` succ (dueDay [AddDays 15] (day 12 20))
+
+    describe "what falls due for the importer" $ do
+        let book = schedule importer
+        it "is computed without anything missing" $
+            book.problems `shouldBe` []
+        it "lists what Soleil Import pays and receives, per day and per currency" $
+            cash soleil book.rows
+                `shouldBe` [ (day 3 2, dollar, Provides, 7380)
+                           , (day 4 24, euro, Provides, 2000)
+                           , (day 5 4, dollar, Provides, 17220)
+                           , (day 6 15, euro, Receives, 10919.25)
+                           , (day 6 20, euro, Provides, 910.80)
+                           , (day 7 1, euro, Provides, 410.40)
+                           , (day 7 3, euro, Provides, 3300)
+                           , (day 7 15, euro, Receives, 6551.55)
+                           , (day 7 20, euro, Provides, 181.50)
+                           , (day 7 20, euro, Receives, 249.90)
+                           , -- what Givre et Fils has not called yet, due with its volume
+                             (day 9 30, euro, Receives, 4140)
+                           ]
+        it "shows on 16 June that what is still to come starts on 20 June" $ do
+            let mine = [row | row <- book.rows, soleil `elem` [row.provider, row.receiver], row.resourceType `elem` [euro, dollar]]
+            [row.due | row <- mine, row.settled < row.amount, row.due < day 6 20] `shouldBe` []
+            [row.due | row <- mine, row.settled > 0, row.due >= day 6 20] `shouldBe` []
