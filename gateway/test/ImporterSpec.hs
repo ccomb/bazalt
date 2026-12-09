@@ -10,6 +10,7 @@ module ImporterSpec (spec) where
 
 import Control.Monad (void)
 import Data.Aeson (Value (..), object, toJSON, (.=))
+import Data.Aeson.Types (Pair)
 import Data.Foldable (for_, toList)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
@@ -32,6 +33,9 @@ data Told = Told
     , d2 :: UUID
     , terms :: UUID
     , ordered :: UUID
+    , payment :: UUID
+    , beyondCall :: [Pair]
+    -- ^ One more kilo delivered to Givre et Fils for its first call, which is delivered in full.
     }
 
 -- | The case, entered in the order it is told.
@@ -118,10 +122,11 @@ story d = do
     move (ocean, quai) lotK 2000 "2026-04-30"
     -- the sale
     (givreVolume, givreOwes) <- exchange saleContract "2026-04-15" (promise volume (soleil, givre) alphonso 9000 "2026-09-30") (promise moneyOwed (givre, soleil) euro 20700 "2026-09-30")
-    for_ [(4500, "2026-04-28", "2026-05-06"), (2700, "2026-05-12", "2026-05-20")] $ \(quantity, agreed, due) -> do
+    calls <- for [(4500, "2026-04-28", "2026-05-06"), (2700, "2026-05-12", "2026-05-20")] $ \(quantity, agreed, due) -> do
         called <- new d "add_call" ["within" .= givreVolume, "type" .= call, "quantity" .= n quantity, "agreed" =: agreed, "due" =: due]
         void $ event foodSold (soleil, givre) lotA quantity due [(called, quantity)] (Just d1)
-        move (quai, givre) lotA quantity due
+        called <$ move (quai, givre) lotA quantity due
+    let beyondCall = ["type" .= foodSold, "provider" .= soleil, "receiver" .= givre, "resource" .= lotA, "quantity" .= n 1, "on" =: "2026-05-21", "fulfils" .= [object ["commitment" .= c, "quantity" .= n 1] | c <- take 1 calls]]
     void $ event payment (givre, soleil) euro 10919.25 "2026-06-12" [(givreOwes, 10919.25)] Nothing
     -- the storage invoice
     let monday day = ["on" =: day]
@@ -132,7 +137,7 @@ story d = do
     -- the purchase in another country of the Union
     (apricotOrder, _) <- exchange apricotContract "2026-06-03" (promise goodsOrder (verger, soleil) apricot 3000 "2026-06-03") (promise moneyOwed (soleil, verger) euro 3300 "2026-07-03")
     void $ event boughtInUnion (verger, soleil) apricot 3000 "2026-06-03" [(apricotOrder, 3000)] Nothing
-    pure Told{soleil, quai, france, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder}
+    pure Told{soleil, quai, france, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall}
 
 -- | A line of a schedule as the case writes it: the day, the currency, the way and the amount.
 cash :: Value -> [(Value, Value, Value, Value)]
@@ -211,6 +216,19 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
     it "lets a term hold through its last day" $ \(d, told) -> do
         written <- write d "add_payment_term" ["contract_type" .= told.terms, "on" .= fires "committed" told.ordered, "ratio" .= n 1, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= ([] :: [Value]), "ended" =: "2026-06-30"]
         [at ["ended"] term | fact <- written, term <- rowsAt ["load", "terms"] (toJSON fact), at ["ended"] term /= Null] `shouldBe` [toJSON (startOf (fromGregorian 2026 7 1))]
+
+    it "refuses a delivery to Givre et Fils of more than it called" $ \(d, told) ->
+        refused d "record_event" told.beyondCall `shouldReturn` Just "unprocessable"
+
+    it "refuses goods handed over by an agent the type of the event does not let provide" $ \(d, told) -> do
+        keeper <- new d "add_type" ["kind" =: "agent_type", "name" =: "Warehouse keeper"]
+        out <- new d "add_event_type" ["name" =: "Hand-over out of a warehouse", "hands_over" =: "control", "providers" .= keeper]
+        refused d "record_event" ["type" .= out, "provider" .= told.soleil, "receiver" .= told.quai, "resource" .= told.euro, "quantity" .= n 1, "on" =: "2026-06-20"]
+            `shouldReturn` Just "unprocessable"
+
+    it "refuses a payment said to answer something that is no commitment" $ \(d, told) ->
+        refused d "record_event" ["type" .= told.payment, "provider" .= told.soleil, "receiver" .= told.quai, "resource" .= told.euro, "quantity" .= n 1, "on" =: "2026-06-20", "fulfils" .= [object ["commitment" .= told.d1, "quantity" .= n 1]]]
+            `shouldReturn` Just "unprocessable"
 
     it "refuses a step to a day that is in no month" $ \(d, told) ->
         refused d "add_payment_term" ["contract_type" .= told.terms, "on" .= fires "committed" told.ordered, "ratio" .= n 1, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= [nextDayOfMonth 40]]

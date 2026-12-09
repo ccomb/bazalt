@@ -8,6 +8,7 @@ value; listing it in 'catalogue' is all it takes to serve it.
 -}
 module Gateway.Catalogue (
     catalogue,
+    ruled,
 ) where
 
 import Configuration.Zone (Zone (SmallcardZone))
@@ -24,9 +25,19 @@ import Gateway.Catalogue.Configure (configuring)
 import Gateway.Catalogue.Group (grouping)
 import Gateway.Catalogue.Record (recording)
 import Gateway.Catalogue.View (viewing)
-import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, command, query, registry)
+import Gateway.Operation (About (..), Closed (..), Context (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, callerId, command, query, registry)
+import Payload (Payload)
 import Rea.Name (display)
-import Rea.State (Entry (..), State (..))
+import Rea.Rules qualified as Rules
+import Rea.State (Entry (..), State (..), apply)
+
+{- | What a fact written by who asks would make of the journal, or why the
+rules refuse it. The gateway checks every fact of a command with it before it
+sends the first one, each against what the ones before it make: a command the
+rules would refuse is refused whole, and writes nothing.
+-}
+ruled :: Context -> State -> Payload -> Either Text State
+ruled context s fact = apply fact s <$ first Rules.describe (Rules.checkFrom s (callerId <$> context.caller) fact)
 
 -- | Every operation of Bazalt.
 catalogue :: Either RegistryError (Registry State)

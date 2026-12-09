@@ -13,6 +13,7 @@ import Data.Aeson qualified as JSON
 import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.Text (Text)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Gateway.Engine (Engine (..), newContext)
@@ -90,7 +91,7 @@ spec = describe "the gateway behind the store" . around_ within $ do
 
     it "refuses at once when the store cannot be reached" $ do
         link <- newLink hold []
-        outcomes <- submit (storeEngine (at 1) link) `flip` [RemovedAgent (number 1)] =<< bySeven
+        outcomes <- submit (storeEngine (at 1) anything link) `flip` [RemovedAgent (number 1)] =<< bySeven
         outcomes `shouldBe` [Refused "The store cannot be reached, so this fact was not sent. Try again later."]
 
 -- | A test that waits for something that never comes fails, it does not hang.
@@ -120,11 +121,15 @@ bySeven = newContext (callerNamed (UUID.toText (number 7)))
 at :: Int -> Store
 at port = Store{host = "127.0.0.1", port, patience = 200000}
 
+-- | Rules that accept every fact.
+anything :: Context -> s -> Payload -> Either Text s
+anything _ held _ = Right held
+
 -- | The gateway linked to the store at a port, once it holds its journal.
 withGateway :: Int -> (Engine [MessageId] -> IO a) -> IO a
 withGateway port test = do
     link <- newLink hold []
-    bracket (forkIO (stayConnected (at port) link)) killThread $ \_ -> waitForSync link >> test (storeEngine (at port) link)
+    bracket (forkIO (stayConnected (at port) link)) killThread $ \_ -> waitForSync link >> test (storeEngine (at port) anything link)
 
 -- | What the played store does with a request.
 data Reply = Answers Flow.MessageFlow | StaysSilent | HangsUp
