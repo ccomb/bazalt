@@ -3,7 +3,7 @@ version: '3'
 services:
   store:
     image: bazalt
-    command: /srv/store/store -h store
+    command: /srv/store/store -h store -f store/data/messagestore.txt
     ports:
       - "8081:8081"
     volumes:
@@ -23,7 +23,7 @@ services:
 
   ident:
     image: bazalt
-    command: /srv/ident/ident --store_host store
+    command: /srv/ident/ident --store_host store -f ident/data/messagestore.txt
     depends_on:
       - store
     volumes:
@@ -31,7 +31,7 @@ services:
 
   dumb:
     image: bazalt
-    command: /srv/dumb/dumb --store_host store
+    command: /srv/dumb/dumb --store_host store -f dumb/data/messagestore.txt
     depends_on:
       - store
     volumes:

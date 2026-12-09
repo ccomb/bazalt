@@ -3,7 +3,7 @@ version: '3'
 services:
   store:
     image: rg.fr-par.scw.cloud/prelab/bazalt
-    command: /srv/store/store -h store
+    command: /srv/store/store -h store -f store/data/messagestore.txt
     restart: unless-stopped
     ports:
       - "8081:8081"
@@ -30,7 +30,7 @@ services:
 
   ident:
     image: rg.fr-par.scw.cloud/prelab/bazalt
-    command: /srv/ident/ident --store_host store
+    command: /srv/ident/ident --store_host store -f ident/data/messagestore.txt
     restart: unless-stopped
     depends_on:
       - store
@@ -41,7 +41,7 @@ services:
 
   dumb:
     image: rg.fr-par.scw.cloud/prelab/bazalt
-    command: /srv/dumb/dumb --store_host store
+    command: /srv/dumb/dumb --store_host store -f dumb/data/messagestore.txt
     restart: unless-stopped
     depends_on:
       - store
