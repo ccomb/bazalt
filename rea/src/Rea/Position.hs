@@ -10,15 +10,18 @@ module Rea.Position (
     positions,
 ) where
 
+import Data.Either (lefts)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Time.Calendar.Month (Month)
 import Data.UUID (UUID)
 import Rea.Calendar (monthOf)
-import Rea.Exchange (links)
+import Rea.Exchange (known, links)
 import Rea.Problem (Problem)
 import Rea.State (State)
 import Rea.Terms (Created (..), Outcome (..), outcomes)
+import Type (Type (..))
+import Typed.Type qualified as TType
 
 data Position = Position
     { owes :: Rational
@@ -34,7 +37,7 @@ per resource type. A created commitment belongs to the month of what fired
 its term, not to the month it falls due.
 -}
 positions :: State -> UUID -> UUID -> ([Problem], Map (Month, UUID) Position)
-positions s agent other = (problems, Map.fromListWith (<>) (concatMap side outcome.created))
+positions s agent other = (lefts (map (known s (TType TType.Agent)) [agent, other]) <> problems, Map.fromListWith (<>) (concatMap side outcome.created))
   where
     (problems, outcome) = outcomes s (links s)
     side c

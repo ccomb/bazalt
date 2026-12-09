@@ -8,6 +8,7 @@ import Data.UUID (UUID)
 import Importer
 import Rea.Calendar (dueDay)
 import Rea.Due (Line (..), Way (..), seenBy)
+import Rea.Problem (Problem (Missing))
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Test.Hspec
 
@@ -36,6 +37,13 @@ spec = do
         let book = schedule importer
         it "is computed without anything missing" $
             book.problems `shouldBe` []
+        it "gives a problem and no row for a tax whose payment names an event the journal does not hold" $
+            case [row.commitment | row <- book.rows, row.receiver == france] of
+                [] -> expectationFailure "the case has taxes due to the State"
+                due : _ -> do
+                    let unpaid = schedule (importerWith [fulfils (nth 999) due 1])
+                    unpaid.problems `shouldBe` [Missing events (nth 999)]
+                    [row | row <- unpaid.rows, row.commitment == due] `shouldBe` []
         it "lists what Soleil Import pays and receives, per day and per currency" $
             cash soleil book.rows
                 `shouldBe` [ (day 3 2, dollar, Provides, 7380)

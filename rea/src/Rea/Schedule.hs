@@ -12,14 +12,13 @@ module Rea.Schedule (
 ) where
 
 import Commitment.Commitment (Commitment (..))
-import Commitment.Fulfilment (Fulfilment (..))
 import Data.Either (partitionEithers)
 import Data.List (mapAccumL, nub, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Rea.Calendar (dayOf)
-import Rea.Exchange (Links (..), counted, links, lookupEvent, promised)
+import Rea.Exchange (Links (..), counted, fulfilledOf, links, promised)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
 import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source, outcomes)
@@ -62,7 +61,7 @@ are taken out of it, so that a call and its volume are not counted twice.
 schedule :: State -> Schedule
 schedule s =
     Schedule
-        { rows = sortOn (\row -> (row.due, row.commitment)) (concatMap snd entered <> map snd created)
+        { rows = sortOn (\row -> (row.due, row.commitment)) (concatMap snd entered <> concatMap snd created)
         , problems = nub (termProblems <> failed <> concatMap fst entered <> concatMap fst created <> unknown)
         }
   where
@@ -80,15 +79,11 @@ schedule s =
         , u `Map.notMember` createdIds
         ]
 
-    -- what was fulfilled of a commitment, each fulfilment by an event of the journal
-    fulfilled :: UUID -> Either Problem Rational
-    fulfilled u = sum <$> traverse (\f -> f.qty <$ lookupEvent s f.event) (Map.findWithDefault [] u l.fulfilling)
-
     enteredRows :: Commitment -> Either Problem ([Problem], [Row])
     enteredRows c = do
         quantity <- promised s c
         within <- sum <$> traverse (promised s) (Map.findWithDefault [] c.uuid l.madeWithin)
-        done <- fulfilled c.uuid
+        done <- fulfilledOf s l c.uuid
         let row day amount origin =
                 Row{due = day, provider = c.provider, receiver = c.receiver, resourceType = counted c.flow, amount, settled = 0, commitment = c.uuid, origin}
             byTerms = [row i.due i.amount (ByTerm i.source) | i <- sortOn (.due) (Map.findWithDefault [] c.uuid instalmentsOf)]
@@ -96,10 +91,11 @@ schedule s =
             (excess, rows) = settle done (sortOn (.due) (byTerms <> [row (dayOf c.when) rest OnItsDate | rest > 0]))
         pure ([Overdrawn c.uuid (negate rest) | rest < 0] <> [Overfulfilled c.uuid excess | excess > 0], rows)
 
-    createdRow :: Created -> ([Problem], Row)
-    createdRow c = case fulfilled c.uuid of
-        Left problem -> ([problem], row 0)
-        Right done -> ([Overfulfilled c.uuid (done - c.amount) | done > c.amount], row (min done c.amount))
+    -- like an entered commitment, one whose fulfilment cannot be computed gives a problem and no row
+    createdRow :: Created -> ([Problem], [Row])
+    createdRow c = case fulfilledOf s l c.uuid of
+        Left problem -> ([problem], [])
+        Right done -> ([Overfulfilled c.uuid (done - c.amount) | done > c.amount], [row (min done c.amount)])
       where
         row settled =
             Row{due = c.due, provider = c.provider, receiver = c.receiver, resourceType = c.resourceType, amount = c.amount, settled, commitment = c.uuid, origin = CreatedBy c.term c.source}

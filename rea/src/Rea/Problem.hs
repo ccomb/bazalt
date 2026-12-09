@@ -41,8 +41,12 @@ data Problem
       Overfulfilled UUID Rational
     | -- | that event fulfils no commitment, so nothing says what it is worth
       NoValue UUID
+    | -- | that event moved the first quantity and fulfils commitments for the second, so nothing says what it is worth as a whole
+      NotWhollyAssigned UUID Rational Rational
     | -- | that event moved nothing, so a part of it has no meaning
       MovedNothing UUID
+    | -- | that resource is taken by several processes, so nothing says how much of it each one holds
+      SharedLot UUID
     | -- | that agent held nothing of any process on that day, so there is nothing to split a cost by
       NothingHeld UUID Day
     deriving (Eq, Show)
@@ -60,5 +64,7 @@ describe = \case
     Overdrawn u by -> "The terms of the commitment " <> UUID.toText u <> " and the commitments made within it take " <> Eval.decimal by <> " more than it promises."
     Overfulfilled u by -> "The commitment " <> UUID.toText u <> " is fulfilled " <> Eval.decimal by <> " beyond what it promises."
     NoValue u -> "The event " <> UUID.toText u <> " fulfils no commitment, so nothing says what it is worth."
+    NotWhollyAssigned u whole assigned -> "The event " <> UUID.toText u <> " moved " <> Eval.decimal whole <> " and fulfils commitments for " <> Eval.decimal assigned <> ", so nothing says what it is worth as a whole."
     MovedNothing u -> "The event " <> UUID.toText u <> " moved a quantity of zero, so a part of it has no meaning."
+    SharedLot u -> "The resource " <> UUID.toText u <> " is taken by several processes, so nothing says how much of it each one holds: a cost cannot be split by it."
     NothingHeld u day -> "The agent " <> UUID.toText u <> " held nothing of any process on " <> T.pack (show day) <> ", so there is nothing to split by."

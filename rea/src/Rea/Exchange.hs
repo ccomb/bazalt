@@ -9,6 +9,7 @@ module Rea.Exchange (
     Links (..),
     links,
     Return (..),
+    known,
     lookupCommitment,
     lookupEvent,
     promised,
@@ -19,13 +20,16 @@ module Rea.Exchange (
     partOf,
     FollowUp (..),
     followUp,
+    fulfilledOf,
     valueOf,
 ) where
 
 import Commitment.Commitment (Commitment (..))
 import Commitment.Fulfilment (Fulfilment (..))
 import Contract.Contract (Contract)
+import Control.Monad (unless)
 import Data.Bifunctor (first)
+import Data.Containers.ListUtils (nubOrdOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (maybeToList)
@@ -35,7 +39,7 @@ import Event.Event (Event (..))
 import Flow (Flow (..))
 import Rea.Eval (eval)
 import Rea.Problem (Problem (..))
-import Rea.State (State (..))
+import Rea.State (Entry (..), State (..))
 import Resource.Resource (Resource (..))
 import ResourceType.ResourceType (ResourceType (..))
 import Type (Type (..))
@@ -64,6 +68,10 @@ links s =
   where
     by key items = Map.fromListWith (flip (<>)) [(k, [item]) | item <- items, k <- maybeToList (key item)]
 
+-- | Say so when the journal holds no item of that kind under that identifier.
+known :: State -> Type -> UUID -> Either Problem ()
+known s kind u = unless (fmap (.kind) (Map.lookup u s.index) == Just kind) (Left (Missing kind u))
+
 lookupCommitment :: State -> UUID -> Either Problem Commitment
 lookupCommitment s u = maybe (Left (Missing (TType TType.Commitment) u)) Right (Map.lookup u s.commitments)
 
@@ -90,8 +98,8 @@ data Return = Return
     , worth :: Rational
     }
 
-{- | What is given in return for a commitment. The pair is said on one side
-only, so it is read both ways. A commitment made within another one, with no
+{- | What is given in return for a commitment. The pair is read both ways,
+whether it is said on one side or on both. A commitment made within another one, with no
 return of its own, is worth its part of what is given for the broader one: a
 call of 4,500 kg on a volume of 9,000 kg sold 20,700 is worth 10,350.
 -}
@@ -102,7 +110,7 @@ inReturn s l = go Set.empty
         | c.uuid `Set.member` seen = Left (WithinItself c.uuid)
         | otherwise = do
             named <- traverse (lookupCommitment s) (maybeToList c.inReturnFor)
-            case (named <> Map.findWithDefault [] c.uuid l.givenFor, c.within) of
+            case (nubOrdOn (.uuid) (named <> Map.findWithDefault [] c.uuid l.givenFor), c.within) of
                 ([given], _) -> Return given <$> promised s given
                 (_ : _ : _, _) -> Left (SeveralReturns c.uuid)
                 ([], Nothing) -> Left (NoReturn c.uuid)
@@ -149,18 +157,28 @@ followUp s l = go Set.empty
         | c.uuid `Set.member` seen = Left (WithinItself c.uuid)
         | otherwise = do
             promise <- promised s c
-            own <- sum <$> traverse (\f -> f.qty <$ lookupEvent s f.event) (Map.findWithDefault [] c.uuid l.fulfilling)
+            own <- fulfilledOf s l c.uuid
             calls <- traverse (go (Set.insert c.uuid seen)) (Map.findWithDefault [] c.uuid l.madeWithin)
             pure FollowUp{promise, called = sum (map (.promise) calls), fulfilled = own + sum (map (.fulfilled) calls)}
 
+-- | What was fulfilled of a commitment, each fulfilment by an event of the journal.
+fulfilledOf :: State -> Links -> UUID -> Either Problem Rational
+fulfilledOf s l u = sum <$> traverse (\f -> f.qty <$ lookupEvent s f.event) (Map.findWithDefault [] u l.fulfilling)
+
 {- | What an event is worth, before any addition to the price: what is
 promised in return for the part it fulfils of each commitment, counted in
-the resource type of that return.
+the resource type of that return. An event that fulfils commitments for
+another quantity than the one it moved has no worth as a whole: nothing says
+what the rest is worth.
 -}
 valueOf :: State -> Links -> Event -> Either Problem [(UUID, Rational)]
 valueOf s l e = case Map.findWithDefault [] e.uuid l.fulfilledBy of
     [] -> Left (NoValue e.uuid)
-    fulfilments -> traverse part fulfilments
+    fulfilments -> do
+        whole <- moved s e
+        let assigned = sum (map (.qty) fulfilments)
+        unless (assigned == whole) (Left (NotWhollyAssigned e.uuid whole assigned))
+        traverse part fulfilments
   where
     part f = do
         c <- lookupCommitment s f.commitment
