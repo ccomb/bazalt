@@ -155,6 +155,17 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid gift, "in_return" .= told.unsaid gift]
         for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 1, n 1]
 
+    it "rounds a computed quantity to the step its type names" $ \(d, told) -> do
+        let half = object ["from" =: "number", "number" .= n 202.5]
+        toTheEuro <- new d "add_commitment_type" ["name" =: "Fee in whole euros", "quantity" .= [half], "round_to" .= n 1]
+        contract <- oneMore d told
+        promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid toTheEuro, "in_return" .= told.unsaid toTheEuro]
+        for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 203, n 203]
+
+    it "refuses to round to a step that is not above zero, or to round a quantity no rule computes" $ \(d, _) -> do
+        refused d "add_commitment_type" ["name" =: "To nothing", "quantity" .= [object ["from" =: "number", "number" .= n 1]], "round_to" .= n 0] `shouldReturn` Just "unprocessable"
+        refused d "add_commitment_type" ["name" =: "Of nothing", "round_to" .= n 1] `shouldReturn` Just "invalid input"
+
     it "refuses a payment assigned to a fee for more than what is left to pay on it, and writes nothing of it" $ \(d, told) -> do
         let events = length . rowsAt ["items"] <$> ask d "list_items" ["kind" =: "event"]
         already <- events

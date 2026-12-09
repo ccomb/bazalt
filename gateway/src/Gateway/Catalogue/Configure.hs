@@ -26,7 +26,7 @@ import Data.UUID (UUID)
 import EventType.EventType qualified as EventType
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, namedBy, naming, processKind, resourceKind, resourceTypeKind, single)
-import Gateway.Catalogue.Group (Factor, productOf)
+import Gateway.Catalogue.Group (Factor, productOf, rounding)
 import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedAgent, AddedAgentType, AddedCommitmentType, AddedContract, AddedContractType, AddedEventType, AddedProcess, AddedProcessType, AddedResource, AddedResourceType, DefinedEquivalence))
@@ -148,6 +148,7 @@ data AddCommitmentType = AddCommitmentType
     , providers :: Maybe UUID
     , receivers :: Maybe UUID
     , quantity :: Maybe [Factor]
+    , roundTo :: Maybe Quantity
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddCommitmentType
@@ -167,12 +168,17 @@ addCommitmentType =
                 \or {\"from\": \"figure\", \"figure\": the name given in set_figure, \"of\": \"provider\" or \"receiver\", \"group_type\": the group type of the group \
                 \that carries the figure}: the figure is read on the group of that type the provider or the receiver of the commitment is in \
                 \(the provider of a fee is the member who pays it). \
+                \\"round_to\" rounds that computed quantity to the nearest multiple of a step, a half going away from zero: 1 for a fee in whole euros \
+                \(202.50 becomes 203), 0.01 for the cent. It is given only with \"quantity\". \
                 \agree_exchange then takes this quantity when a promise of this type gives none. Leave \"quantity\" out for an ordinary type. \
                 \The identifier of the new type is the \"uuid\" of the first fact written."
             }
         ( \context s (i :: AddCommitmentType) -> do
             let u = derivedUuid context "commitment type"
-            quantity <- maybe (Right asked) productOf i.quantity
+            quantity <- case (i.quantity, i.roundTo) of
+                (Nothing, Nothing) -> Right asked
+                (Nothing, Just _) -> Left (InvalidInput "\"round_to\" rounds a computed quantity: give \"quantity\" with it, or leave both out.")
+                (Just factors, step) -> maybe id rounding step <$> productOf factors
             AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) `namedBy` naming s (HType HType.CommitmentType) u i.name
         )
 

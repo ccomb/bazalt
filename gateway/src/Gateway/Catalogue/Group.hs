@@ -12,6 +12,7 @@ module Gateway.Catalogue.Group (
     grouping,
     Factor,
     productOf,
+    rounding,
 ) where
 
 import Data.Aeson (FromJSON)
@@ -20,13 +21,14 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
-import Expression (Expression (Binary, Leaf))
+import Expression (Expression (Binary, Leaf, Unary))
 import Expression.Binary (Operator (Multiply))
 import Expression.Deeplink (DeepLink (EndPoint, Link))
 import Expression.HardLink (AgentLink (AgentGroup), CommitmentLink (CommitmentProvider, CommitmentReceiver), HardLink (AgentLink, CommitmentLink))
 import Expression.Observable (Observable (ObsLink, Variable))
+import Expression.Unary qualified as U
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, constant, found, instant, kindType, namedBy, naming, written)
+import Gateway.Catalogue.Common (Kind, Quantity, constant, exact, found, instant, kindType, namedBy, naming, written)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Group.Group qualified as Group
 import Group.Link qualified as GroupLink
@@ -231,3 +233,10 @@ productOf factors =
     traverse factor factors >>= \case
         [] -> Left (InvalidInput "A quantity needs one factor or more.")
         first : others -> Right (foldl (Binary Multiply) first others)
+
+{- | The quantity brought to the nearest multiple of a step, a half going
+away from zero. A step of zero or less is refused where every fact is, by the
+ontology, as the step of a term is.
+-}
+rounding :: Quantity -> Expression -> Expression
+rounding = Unary . U.Round . exact
