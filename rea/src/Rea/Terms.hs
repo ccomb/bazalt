@@ -21,8 +21,10 @@ import Contract.Contract (Contract (..))
 import ContractType.ContractType (ContractType (..))
 import ContractType.Term (Amount (..), Base (..), Creation (..), Effect (..), Party (..), Reach (..), Share (..), Term (..), Trigger (..))
 import Control.Monad (unless)
+import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
+import Data.List (nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Time.Calendar (Day)
@@ -104,10 +106,14 @@ data Happening = Happening
     , value :: Rational
     }
 
--- | What every term does over the whole journal, and what could not be computed.
+{- | What every term does over the whole journal, and what could not be
+computed, each problem said once.
+-}
 outcomes :: State -> Links -> ([Problem], Outcome)
-outcomes s l = mconcat <$> partitionEithers (map agreed (Map.elems s.commitments) <> map fulfilled (Map.elems s.fulfilments))
+outcomes s l = first nub (foldMap (either unread id) (map agreed (Map.elems s.commitments) <> map fulfilled (Map.elems s.fulfilments)))
   where
+    -- a happening that cannot be read gives its problem and nothing else
+    unread problem = ([problem], mempty)
     agreed c = do
         terms <- firing s c c.agreed $ \case
             WhenCommitted scope -> member s (TType TType.Commitment) c.uuid scope
@@ -115,7 +121,7 @@ outcomes s l = mconcat <$> partitionEithers (map agreed (Map.elems s.commitments
         whenAny terms $ do
             back <- inReturn s l c
             apply s Happening{source = Agreed c.uuid, at = c.agreed, provider = c.provider, receiver = c.receiver, owed = back.owed, value = back.worth} terms
-    fulfilled :: Fulfilment -> Either Problem Outcome
+    fulfilled :: Fulfilment -> Either Problem ([Problem], Outcome)
     fulfilled f = case Map.lookup f.commitment s.commitments of
         -- a commitment created by a term fires no term; one that exists nowhere is the schedule's to report
         Nothing -> Right mempty
@@ -147,15 +153,19 @@ firing s c date fires = do
         unless (u `Map.member` s.contractTypes) (Left (Missing (HType HType.ContractType) u))
         pure (lineage s u)
 
-apply :: State -> Happening -> [Term] -> Either Problem Outcome
+{- | What the terms fired by a happening do. What they add to the price
+comes first and as a whole, since other terms count it. Each of the other
+terms then stands alone: one that cannot be computed, such as a tax that lacks
+the rate of its day, gives its problem and takes nothing away from the others.
+-}
+apply :: State -> Happening -> [Term] -> Either Problem ([Problem], Outcome)
 apply s h terms = do
     additions <- concat <$> traverse addition terms
     let withAdditions = h.value + sum (map (.amount) additions)
         base = \case
             BeforeAdditions -> h.value
             WithAdditions -> withAdditions
-    rest <- traverse (other base) terms
-    pure (mconcat (Outcome additions [] [] : rest))
+    pure (mconcat . (Outcome additions [] [] :) <$> partitionEithers (map (other base) terms))
   where
     day = dayOf h.at
     unit = counted h.owed.flow

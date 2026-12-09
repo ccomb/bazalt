@@ -2,14 +2,21 @@
 
 module ScheduleSpec (spec) where
 
-import ContractType.Term (DueStep (..))
+import ContractType.ContractType (ContractType (ContractType))
+import ContractType.Term (Base (..), Creation (Creation), DueStep (..), Effect (..), Party (..), Reach (..), Share (Share), Trigger (..))
+import Data.Ratio ((%))
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
+import Hierarchy.Type qualified as HType
 import Importer
+import Payload (Payload (AddedContractType, AddedResourceType))
 import Rea.Calendar (dueDay)
 import Rea.Due (Line (..), Way (..), seenBy)
-import Rea.Problem (Problem (Missing))
+import Rea.Position (positions)
+import Rea.Problem (Problem (Missing, NoEquivalence))
 import Rea.Schedule (Row (..), Schedule (..), schedule)
+import ResourceType.ResourceType (ResourceType (ResourceType))
+import Scope (Scope (HasUserType))
 import Test.Hspec
 
 -- | What an agent pays and receives in euros and dollars, per day and currency.
@@ -59,6 +66,25 @@ spec = do
                            , -- what Givre et Fils has not called yet, due with its volume
                              (day 9 30, euro, Receives, 4140)
                            ]
+        it "keeps what needs no rate when a tax is owed in a resource type the day has no rate for" $ do
+            -- a law on carried freight: a tenth more on the invoice, due ten days on, and as much owed to the State and by it, in pounds
+            let pound = nth 996
+                carried = WhenFulfilled (HasUserType events freightCarried)
+                inPounds provider receiver = Creates (Creation taxOwed provider receiver (part (1 % 10) BeforeAdditions []) (Just pound))
+                law =
+                    [ term 990 carried (AddsToPrice (Share (1 % 10) cent))
+                    , term 991 carried (Schedules (part 1 WithAdditions [AddDays 10]))
+                    , term 992 carried (inPounds TriggerProvider (Named france))
+                    , term 993 carried (inPounds (Named france) TriggerReceiver)
+                    ]
+                taxed =
+                    importerWith
+                        [ AddedResourceType (ResourceType HType.ResourceType pound Nothing)
+                        , AddedContractType (ContractType HType.ContractType (nth 995) Nothing law EveryExchange)
+                        ]
+            (schedule taxed).problems `shouldBe` [NoEquivalence euro pound (day 3 25)]
+            fst (positions taxed soleil france) `shouldBe` [NoEquivalence euro pound (day 3 25)]
+            [(row.due, row.amount) | row <- (schedule taxed).rows, row.commitment == freightOwed] `shouldBe` [(day 4 4, 2200)]
         it "shows on 16 June that what is still to come starts on 20 June" $ do
             let mine = [row | row <- book.rows, soleil `elem` [row.provider, row.receiver], row.resourceType `elem` [euro, dollar]]
             [row.due | row <- mine, row.settled < row.amount, row.due < day 6 20] `shouldBe` []
