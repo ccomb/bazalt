@@ -1,22 +1,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-import Control.Concurrent (Chan, MVar, dupChan, forkIO, newChan, newMVar, putMVar, readChan, readMVar, takeMVar, threadDelay, writeChan)
+import Control.Concurrent (MVar, modifyMVar_, newMVar, readMVar, threadDelay)
 import Control.Exception (AsyncException (..), Handler (..), SomeException (..), catches)
 import Control.Monad qualified as Monad (forever, unless)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
 import Data.Map.Strict as Map (empty)
-import Data.Set as Set (Set, difference, empty, insert)
+import Data.Set as Set (Set, difference, empty, insert, member)
 import Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import Data.UUID.V4 qualified as UUID (nextRandom)
 import Ident.Kinds (identifierKinds)
-import Message (Message (Message), Pending, appendMessage, creator, loadJournal, messageId, metadata, payload, setCreator, setFlow, trackPending)
+import Message (Message (Message), Pending, appendMessage, loadJournal, messageId, oldestFirst, payload, setCreator, setFlow, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata (..))
 import Network.WebSockets (ConnectionException (..))
-import Network.WebSockets qualified as WS (ClientApp, DataMessage (..), fromLazyByteString, receiveDataMessage, runClient, sendTextData)
+import Network.WebSockets qualified as WS (ClientApp, Connection, receiveData, runClient, sendTextData)
 import Options.Applicative qualified as Options
-import Payload (Connection (..), Payload (..), Role (Processor), factKinds)
+import Payload (Connection (..), Payload (..), PayloadKind, Role (Processor), announced, factKinds, kindOf)
 import Service (Service (..))
 import System.Exit (exitSuccess)
 
@@ -30,7 +30,6 @@ type Port = Int
 data State = State
     { pending :: !Pending
     , uuids :: !(Set MessageId)
-    , session :: !Bool
     }
     deriving (Show)
 
@@ -39,12 +38,15 @@ type StateMV = MVar State
 myself :: Service
 myself = Dumb
 
+-- | Every kind of fact that `ident` does not handle.
+handled :: Set PayloadKind
+handled = factKinds `Set.difference` identifierKinds
+
 emptyState :: State
 emptyState =
     State
         { pending = Map.empty
         , Main.uuids = Set.empty
-        , session = False
         }
 
 options :: Options.Parser Options
@@ -70,79 +72,42 @@ options =
                 <> Options.help "Port of the Store service.  [default: 8081]"
             )
 
-clientApp :: FilePath -> Chan Message -> StateMV -> WS.ClientApp ()
-clientApp msgPath storeChan stateMV conn = do
+send :: WS.Connection -> Message -> IO ()
+send conn = WS.sendTextData conn . JSON.encode
+
+-- | Stay connected to the store: keep what it sends, and answer its requests.
+clientApp :: FilePath -> StateMV -> WS.ClientApp ()
+clientApp msgPath stateMV conn = do
     putStrLn "Connected!"
-    -- Just reconnected, first send an InitiatedConnection to the store
     newUuid <- UUID.nextRandom
     currentTime <- getPOSIXTime
     state <- readMVar stateMV
-    -- send an initiatedConnection
-    let initiatedConnection =
-            Message
-                (Metadata{uuid = newUuid, Metadata.when = currentTime, Metadata.from = [myself], Metadata.flow = Requested})
-                (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Processor (factKinds `Set.difference` identifierKinds)}))
-    _ <- WS.sendTextData conn $ JSON.encode initiatedConnection
-    -- fork a thread to send back data from the channel to the central store
-    -- CLIENT WORKER THREAD
-    _ <- forkIO $ do
-        Monad.forever $ do
-            msg <- readChan storeChan -- here we get all messages
-            putStrLn $ "CLIENT WORKER THREAD received the msg from Store:\n" ++ show msg
-            case flow (metadata msg) of
-                Requested -> case creator msg of
-                    Just Front -> do
-                        -- process
-                        processedMsgs <- processMessage msg
-                        st <- takeMVar stateMV
-                        putMVar stateMV $! foldl update st processedMsgs
-                        -- send to the Store
-                        mapM_ (WS.sendTextData conn . JSON.encode) processedMsgs
-                        putStrLn $ "Sent back this msg to the store: " ++ show processedMsgs
-                        mapM_ (appendMessage msgPath) processedMsgs
-                    _ -> return ()
-                _ -> return ()
-
-    -- CLIENT MAIN THREAD
-    -- loop on the handling of messages incoming through websocket
-    Monad.forever $ do
-        message <- WS.receiveDataMessage conn
-        putStrLn $ "CLIENT MAIN THREAD received the msg from Store:\n" ++ show message
-        case JSON.eitherDecode
-            ( case message of
-                WS.Text bs _ -> WS.fromLazyByteString bs
-                WS.Binary bs -> WS.fromLazyByteString bs
-            ) of
-            Right msg -> do
-                st' <- readMVar stateMV
-                case flow (metadata msg) of
-                    Requested -> case creator msg of
-                        Just Front -> Monad.unless (messageId msg `elem` Main.uuids st') $ do
-                            appendMessage msgPath msg
-                            -- Add it or remove to the pending list (if relevant) and keep the uuid
-                            st'' <- takeMVar stateMV
-                            putMVar stateMV $! update st'' msg
-                            putStrLn "updated state"
-                            -- send msg to the worker thread and to other connected clients
-                            putStrLn "Writing to the chan"
-                            writeChan storeChan msg
-                        _ -> return ()
-                    Processed -> case payload msg of
-                        InitiatedConnection _ -> do
-                            st''' <- takeMVar stateMV
-                            putMVar stateMV $! st'''{session = True}
-                            putStrLn "Got authorization from Store" -- still fake
-                        _ -> Monad.unless (messageId msg `elem` Main.uuids st') $ do
-                            appendMessage msgPath msg
-                            -- Add it or remove to the pending list (if relevant) and keep the uuid
-                            st'' <- takeMVar stateMV
-                            putMVar stateMV $! update st'' msg
-                            putStrLn "updated state"
-                            -- send msg to the worker thread and to other connected clients
-                            putStrLn "Writing to the chan"
-                            writeChan storeChan msg
-                    _ -> return ()
-            Left err -> putStrLn $ "### ERROR ### decoding incoming message:\n" ++ err
+    send conn $
+        Message
+            (Metadata{uuid = newUuid, Metadata.when = currentTime, Metadata.from = [myself], Metadata.flow = Requested})
+            (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Processor handled}))
+    -- The store first sends what this service lacks, each past request before
+    -- its answer: nothing is answered until all of it is there.
+    untilSynced
+    Monad.forever $ answerPending >> takeNext
+  where
+    untilSynced = takeNext >>= (`Monad.unless` untilSynced)
+    -- Keep the next message of the store. True when it ends the sync.
+    takeNext = WS.receiveData conn >>= either ((False <$) . undecodable) takeIn . JSON.eitherDecode
+    takeIn msg = case announced (payload msg) of
+        Just _ -> True <$ putStrLn "Finished syncing from Store"
+        Nothing -> do
+            known <- Set.member (messageId msg) . Main.uuids <$> readMVar stateMV
+            False <$ Monad.unless known (record msg)
+    -- A journal written before roles existed can hold a request of another kind.
+    answerPending = mapM_ answer . filter ((`Set.member` handled) . kindOf . payload) . oldestFirst . pending =<< readMVar stateMV
+    answer request = do
+        let reply = process request
+        send conn reply
+        putStrLn $ "Sent back this msg to the store: " ++ show reply
+        record reply
+    record msg = appendMessage msgPath msg >> modifyMVar_ stateMV (pure . (`update` msg))
+    undecodable err = putStrLn $ "### ERROR ### decoding incoming message:\n" ++ err
 
 update :: State -> Message -> State
 update state msg =
@@ -151,28 +116,23 @@ update state msg =
         , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
         }
 
-processMessage :: Message -> IO [Message]
-processMessage msg = do
-    case payload msg of
-        AddedIdentifier _ -> return []
-        AddedIdentifierType _ -> return []
-        RemovedIdentifierType _ -> return []
-        ChangedIdentifierType _ _ -> return []
-        _ -> return [setFlow Processed $ setCreator myself msg]
+-- | Answer a request: mark it processed, nothing else.
+process :: Message -> Message
+process = setFlow Processed . setCreator myself
 
 maxWait :: Int
 maxWait = 10
 
-reconnectClient :: Int -> POSIXTime -> Host -> Port -> FilePath -> Chan Message -> StateMV -> IO ()
-reconnectClient waitTime previousTime host port msgPath storeChan stateMV = do
+reconnectClient :: Int -> POSIXTime -> Host -> Port -> FilePath -> StateMV -> IO ()
+reconnectClient waitTime previousTime host port msgPath stateMV = do
     putStrLn $ "Waiting " ++ show waitTime ++ " seconds"
     threadDelay $ waitTime * 1000000
     putStrLn $ "Connecting to Store at ws://" ++ host ++ ":" ++ show port ++ "..."
 
     catches
-        (WS.runClient host port "/" (clientApp msgPath storeChan stateMV))
+        (WS.runClient host port "/" (clientApp msgPath stateMV))
         [ Handler
-            (\(_ :: ConnectionException) -> reconnectClient 1 previousTime host port msgPath storeChan stateMV)
+            (\(_ :: ConnectionException) -> reconnectClient 1 previousTime host port msgPath stateMV)
         , Handler
             ( \(e :: AsyncException) -> case e of
                 UserInterrupt -> do
@@ -185,25 +145,20 @@ reconnectClient waitTime previousTime host port msgPath storeChan stateMV = do
                 do
                     disconnectTime <- getPOSIXTime
                     let newWaitTime = if fromEnum (disconnectTime - previousTime) >= (1000000000000 * (maxWait + 1)) then 1 else min maxWait $ waitTime + 1
-                    reconnectClient newWaitTime disconnectTime host port msgPath storeChan stateMV
+                    reconnectClient newWaitTime disconnectTime host port msgPath stateMV
             )
         ]
 
 serve :: Options -> IO ()
 serve (Options msgPath storeHost storePort) = do
-    chan <- newChan -- main channel, that will be duplicated for the store
-    stateMV <- newMVar emptyState
     firstTime <- getPOSIXTime
-    storeChan <- dupChan chan -- output channel to the central message store
     -- Reconstruct the state
     putStrLn "Reconstructing the State..."
     msgs <- loadJournal msgPath
-    state <- takeMVar stateMV
-    let newState = foldl update state msgs -- TODO foldr or strict foldl ?
-    putMVar stateMV newState
-    putStrLn $ "STATE:\n" ++ show newState
+    let state = foldl update emptyState msgs -- TODO foldr or strict foldl ?
+    putStrLn $ "STATE:\n" ++ show state
     -- keep connection to the Store
-    reconnectClient 1 firstTime storeHost storePort msgPath storeChan stateMV
+    reconnectClient 1 firstTime storeHost storePort msgPath =<< newMVar state
 
 main :: IO ()
 main =
