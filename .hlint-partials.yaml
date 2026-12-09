@@ -1,0 +1,114 @@
+# Partial functions are refused everywhere but in the test suites.
+#
+# Run with ./lint.sh, which also runs the ordinary hints of .hlint.yaml.
+#
+# Each name below crashes the process on an input its own type allows, which is
+# the one failure a caller cannot handle, and each has a total counterpart:
+# `uncons` / `unsnoc` for a first or last element, `readMaybe` for a parse, a
+# seeded `foldl'` for a fold with an identity, `Either Text a` for something
+# that can fail. GHC's -Wall covers two of them on lists (-Wx-partial, head and
+# tail); this covers the rest, and the same names on Text and ByteString.
+#
+# Fix the site or baseline it at the end of this file with what makes that site
+# safe. There is no third option, and a baseline names a function rather than a
+# line, so moving the site out of that function raises the error again.
+#
+# What this list does NOT reach, so nobody reads it as more than it is: the
+# indexing operator of a `Map`, which crashes the same way on a key that is
+# absent, and the strict `decodeUtf8`, which throws on bytes that are not
+# UTF-8.
+#
+# ---------------------------------------------------------------------------
+# Why this is a file of its own
+# ---------------------------------------------------------------------------
+#
+# The test suites are deliberately outside this ban: a fixture that does not
+# match should crash the test at the line that destructured it, naming the
+# fixture, rather than be silenced. hlint reads one configuration per
+# invocation, so the ban has its own file and its own run, over the sources
+# without the tests.
+#
+# `--hint` replaces `.hlint.yaml` rather than adding to it, and replacing the
+# configuration does not replace the built-in hints, only the baselines that
+# tame them. So this file is run with `--only="Avoid restricted function"`:
+# without it the run becomes a second default-hint pass with no baseline.
+#
+# ---------------------------------------------------------------------------
+# Why some names are qualified
+# ---------------------------------------------------------------------------
+#
+# A restriction on a bare name matches anything spelled that way, and some of
+# these names belong to total functions as well: `NonEmpty.head`, `.last` and
+# `.init` cannot fail, the type says so. hlint resolves a qualified name
+# through the importing module's imports, so `Data.Text.head` catches `T.head`
+# and leaves `NE.head` alone.
+#
+# So the four element accessors, the folds without a seed and `read` are named
+# per module, and the list is the modules this tree imports. A module that
+# starts importing another container adds its names here. The rest have no
+# total namesake and are left bare, which catches every spelling of them.
+- functions:
+    # The first or the last element of something that may be empty: `uncons`,
+    # `unsnoc`, or a `NonEmpty` if the emptiness is truly impossible.
+    - {name: Prelude.head, within: []}
+    - {name: Prelude.tail, within: []}
+    - {name: Prelude.init, within: []}
+    - {name: Prelude.last, within: []}
+    - {name: Data.List.head, within: []}
+    - {name: Data.List.tail, within: []}
+    - {name: Data.List.init, within: []}
+    - {name: Data.List.last, within: []}
+    - {name: Data.Text.head, within: []}
+    - {name: Data.Text.tail, within: []}
+    - {name: Data.Text.init, within: []}
+    - {name: Data.Text.last, within: []}
+    - {name: Data.ByteString.head, within: []}
+    - {name: Data.ByteString.tail, within: []}
+    - {name: Data.ByteString.init, within: []}
+    - {name: Data.ByteString.last, within: []}
+    - {name: Data.ByteString.Char8.head, within: []}
+    - {name: Data.ByteString.Char8.tail, within: []}
+    - {name: Data.ByteString.Char8.init, within: []}
+    - {name: Data.ByteString.Char8.last, within: []}
+    - {name: Data.ByteString.Lazy.head, within: []}
+    - {name: Data.ByteString.Lazy.tail, within: []}
+    - {name: Data.ByteString.Lazy.init, within: []}
+    - {name: Data.ByteString.Lazy.last, within: []}
+    - {name: Data.ByteString.Lazy.Char8.head, within: []}
+    - {name: Data.ByteString.Lazy.Char8.tail, within: []}
+    - {name: Data.ByteString.Lazy.Char8.init, within: []}
+    - {name: Data.ByteString.Lazy.Char8.last, within: []}
+    # A parse that crashes rather than answering: `readMaybe`.
+    - {name: Prelude.read, within: []}
+    # An index past the end, and a Maybe opened without looking: pattern match
+    # on it, or `maybe` / `fromMaybe` with what the absence means.
+    - {name: "!!", within: []}
+    - {name: fromJust, within: []}
+    # A fold with no element to start from: seed it, or take a `NonEmpty` and
+    # fold it with `Data.Foldable1`, whose folds cannot fail.
+    - {name: Prelude.maximum, within: []}
+    - {name: Prelude.minimum, within: []}
+    - {name: Prelude.foldr1, within: []}
+    - {name: Prelude.foldl1, within: []}
+    - {name: Data.List.maximum, within: []}
+    - {name: Data.List.minimum, within: []}
+    - {name: Data.List.foldr1, within: []}
+    - {name: Data.List.foldl1, within: []}
+    - {name: Data.Foldable.maximum, within: []}
+    - {name: Data.Foldable.minimum, within: []}
+    - {name: Data.Foldable.foldr1, within: []}
+    - {name: Data.Foldable.foldl1, within: []}
+    # A failure that ends the process instead of reaching the caller:
+    # `Either Text a`, carried back as an `Error` message with its reason.
+    - {name: error, within: []}
+    - {name: errorWithoutStackTrace, within: []}
+    - {name: undefined, within: []}
+    - {name: throw, within: []}
+    # A value read out of IO where the type promises purity.
+    - {name: unsafePerformIO, within: []}
+
+# ---------------------------------------------------------------------------
+# The sites that stay, each with what makes it safe
+# ---------------------------------------------------------------------------
+#
+# None so far.
