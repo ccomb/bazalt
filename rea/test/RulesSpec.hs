@@ -1,0 +1,312 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+module RulesSpec (spec) where
+
+import Agent.Agent (Agent (Agent))
+import AgentType.AgentType (AgentType (AgentType))
+import Arbitrary ()
+import Association qualified
+import Commitment.Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (Fulfilment))
+import ContractType.ContractType (ContractType (ContractType))
+import ContractType.Term (Base (..), Effect (..), Party (..), Reach (..), Term (..), Trigger (..))
+import Data.Foldable (find, for_)
+import Data.List (mapAccumL)
+import Data.Maybe (catMaybes, isJust)
+import Data.Ratio ((%))
+import Data.Set qualified as Set
+import Data.UUID (UUID)
+import Data.UUID qualified as UUID
+import EventType.EventType (EventType (..), Transfer (..))
+import Flow (Flow (..))
+import Group.Group (Group (Group))
+import GroupType.GroupType (GroupType (GroupType))
+import Hierarchy.Type qualified as HType
+import Importer
+import Members qualified
+import Message (Message (Message))
+import MessageFlow (MessageFlow (Requested))
+import Metadata (Metadata (Metadata))
+import Payload (Payload (..))
+import Process.Reconcile (Reconciliation (Reconciliation))
+import ProcessType.ProcessType (ProcessType (ProcessType))
+import Rea.Eval (EvalError (NotANumber))
+import Rea.Exchange (links)
+import Rea.Problem (Problem (NoQuantity, NoReturn))
+import Rea.Rules (Refusal (..), check, checkMessage)
+import Rea.Rules qualified as Rules
+import Rea.State (apply, empty)
+import Rea.Terms (Created (amount, provider, source, uuid), Outcome (..), Source (..), outcomes)
+import Resource.Resource (Resource (Resource))
+import ResourceType.Equivalence (Equivalence (Equivalence))
+import Scope (Scope (..))
+import Test.Hspec
+import Test.Hspec.QuickCheck (prop)
+import Tree qualified
+import Type (Type (..))
+import Typed.Type qualified as TType
+
+-- | The facts of a journal that are refused, each one checked against the facts before it.
+refused :: [Payload] -> [(Payload, Refusal)]
+refused = catMaybes . snd . mapAccumL (\s fact -> (apply fact s, either (Just . (fact,)) (const Nothing) (check s fact))) empty
+
+-- What the tests add to the importer's journal.
+nowhere, keeper, depot, warehouseOut, packing, newcomer, extra, another, newTerms, newLot :: UUID
+nowhere = nth 999
+keeper = nth 400
+depot = nth 401
+warehouseOut = nth 402
+packing = nth 403
+newcomer = nth 404
+extra = nth 405
+another = nth 406
+newTerms = nth 407
+newLot = nth 408
+
+resourceTypes, lots, contracts, processes :: Type
+resourceTypes = HType HType.ResourceType
+lots = TType TType.Resource
+contracts = TType TType.Contract
+processes = TType TType.Process
+
+-- | An event type that hands goods over, as the importer's one does, for a test to restrict.
+handOver :: UUID -> EventType
+handOver u =
+    EventType
+        { what = HType.EventType
+        , uuid = u
+        , parent = Just goodsHandOver
+        , providers = HasType agents
+        , receivers = HasType agents
+        , resources = Anything
+        , createResource = False
+        , qty = quantity "1"
+        , transfers = Control
+        }
+
+{- | Warehouse keepers, one of them, and the hand-over out of a warehouse
+that only a keeper provides.
+-}
+warehouse :: [Payload]
+warehouse =
+    [ AddedAgentType (AgentType HType.AgentType keeper Nothing)
+    , AddedAgent (Agent TType.Agent depot keeper)
+    , AddedEventType (handOver warehouseOut){providers = HasUserType agents keeper}
+    ]
+
+-- | The tax Soleil Import owes the State on the delivery of 6 May: a commitment a term created.
+taxOnFirstDelivery :: Maybe Created
+taxOnFirstDelivery = find (\c -> c.source == Fulfilling sale1 call1 && c.provider == soleil) (snd (outcomes importer (links importer))).created
+
+-- | Soleil Import pays the State on 20 June.
+taxPayment :: Payload
+taxPayment = happened extra payment (soleil, france) "570" (of_ euro) (instant 6 20)
+
+-- | A promise of money from Givre et Fils, for a test to link.
+moneyFrom :: UUID -> Commitment
+moneyFrom u = promise u moneyOwed (givre, soleil) "100" (of_ euro) (instant 6 1, instant 6 30)
+
+spec :: Spec
+spec = do
+    describe "the journals of the two cases" $ do
+        it "accepts every fact of the importer, each one after those before it" $
+            refused journal `shouldBe` []
+        it "accepts every fact of the members' association" $
+            refused Members.journal `shouldBe` []
+        it "accepts every fact of the association whose fee is a value" $
+            refused Association.journal `shouldBe` []
+        it "accepts every commitment of the importer entered again as it is" $
+            [(c.uuid, refusal) | AddedCommitment c <- journal, Left refusal <- [check importer (AddedCommitment c)]] `shouldBe` []
+
+    describe "what the importer's case says must be refused" $ do
+        it "refuses a delivery to Givre et Fils of more than it called" $ do
+            let s = importerWith [happened extra foodSoldInFrance (soleil, givre) "300" (lot lotA) (instant 5 21)]
+            check s (fulfils extra call2 300) `shouldBe` Left (FulfilledBeyondPromise call2 300)
+        it "refuses a call that takes more than what is left of the volume" $ do
+            let third howMuch = AddedCommitment (promise another call (soleil, givre) howMuch (of_ alphonso) (instant 6 1, instant 6 10)){within = Just givreVolume}
+            check importer (third "1800") `shouldBe` Right ()
+            check importer (third "2000") `shouldBe` Left (CalledBeyondPromise givreVolume 200)
+        it "refuses a payment that fulfils a commitment that does not exist" $
+            check importer (fulfils payGivre nowhere 100) `shouldBe` Left (Unknown commitments nowhere)
+        it "refuses goods handed over out of the warehouse by the customer, when only a keeper provides" $ do
+            let s = importerWith warehouse
+                out provider receiver = happened extra warehouseOut (provider, receiver) "900" (lot lotA) (instant 6 2)
+            check s (out givre quai) `shouldBe` Left (ProviderOutOfScope givre warehouseOut)
+            check s (out depot givre) `shouldBe` Right ()
+
+    describe "a quantity fulfilled" $ do
+        it "counts the tax a term adds to the price of an invoice line, and no more" $ do
+            let (_, owed, _) = storageLine 0
+                s = importerWith [happened extra payment (soleil, quai) "111" (of_ euro) (instant 7 1)]
+            check s (fulfils extra owed 110.40) `shouldBe` Right ()
+            check s (fulfils extra owed 110.41) `shouldBe` Left (FulfilledBeyondPromise owed (1 % 100))
+        it "may be that of a commitment a term created, up to its amount" $ do
+            (.amount) <$> taxOnFirstDelivery `shouldBe` Just 569.25
+            for_ taxOnFirstDelivery $ \owed -> do
+                check (importerWith [taxPayment]) (fulfils extra owed.uuid 569.25) `shouldBe` Right ()
+                check (importerWith [taxPayment]) (fulfils extra owed.uuid 570) `shouldBe` Left (FulfilledBeyondPromise owed.uuid (3 % 4))
+        it "is refused with both reasons when a term that may add to the price could not be computed" $ do
+            -- a taxed delivery against a commitment nothing is given in return for: the tax has no value to apply to
+            let unpriced =
+                    [ AddedCommitment (promise another goodsOrder (soleil, givre) "100" (of_ alphonso) (instant 6 1, instant 6 5))
+                    , happened extra foodSoldInFrance (soleil, givre) "100" (lot lotA) (instant 6 5)
+                    , fulfils extra another 100
+                    ]
+            refused (journal <> unpriced) `shouldBe` []
+            check (importerWith unpriced) (fulfils payGivre givreOwes 30000) `shouldBe` Left (FulfilledBeyondKnownPromise givreOwes 8389.20 (NoReturn another))
+        it "is refused with the reason when what is promised cannot be computed" $ do
+            let s = importerWith [AddedCommitment (promise another goodsOrder (ratna, soleil) "a lot" (of_ kesar) (instant 6 1, instant 6 30))]
+            check s (fulfils shipK another 1) `shouldBe` Left (Uncomputable (NoQuantity another (NotANumber "a lot")))
+
+    describe "what a fact points at" $ do
+        it "must be in the journal" $ do
+            check importer (AddedAgent (Agent TType.Agent newcomer nowhere)) `shouldBe` Left (Unknown (HType HType.AgentType) nowhere)
+            check importer (happened extra goodsHandOver (quai, nowhere) "1" (lot lotA) (instant 6 2)) `shouldBe` Left (Unknown agents nowhere)
+            check importer (happened extra goodsHandOver (quai, givre) "1" (of_ nowhere) (instant 6 2)) `shouldBe` Left (Unknown resourceTypes nowhere)
+            check importer (AddedCommitment (moneyFrom another){contract = Just nowhere}) `shouldBe` Left (Unknown contracts nowhere)
+            check importer (Reconciled (Reconciliation 1 sale1 nowhere)) `shouldBe` Left (Unknown processes nowhere)
+            check importer (AddedEventType (handOver warehouseOut){providers = HasUserType agents nowhere}) `shouldBe` Left (Unknown (HType HType.AgentType) nowhere)
+        it "must be of the kind the fact needs" $
+            check importer (AddedAgent (Agent TType.Agent newcomer euro)) `shouldBe` Left (WrongKind (HType HType.AgentType) euro resourceTypes)
+        it "may be the resource an event creates, when its type says it creates one" $ do
+            let s = importerWith [AddedEventType (handOver packing){createResource = True}]
+                packed kind = happened extra kind (ratna, ocean) "500" (ResourceFlow (Resource TType.Resource newLot kesar 500)) (instant 6 1)
+            check s (packed packing) `shouldBe` Right ()
+            check s (packed goodsHandOver) `shouldBe` Left (Unknown lots newLot)
+
+    describe "what the association's case says must be refused" $ do
+        it "refuses a payment assigned to a fee for more than what is left to pay on it" $ do
+            check Members.members (fulfils Members.blaisePaid Members.blaiseFee 200) `shouldBe` Left (FulfilledBeyondPromise Members.blaiseFee 20)
+            let late = happened extra Members.payment (Members.ada, Members.jardiniers) "10" (of_ Members.euro) (instant 3 20)
+            check (Members.membersWith [late]) (fulfils extra Members.adaFee 10) `shouldBe` Left (FulfilledBeyondPromise Members.adaFee 10)
+        it "refuses a membership granted to an agent who is not a person" $ do
+            let granted receiver = happened extra Members.membershipGranted (Members.jardiniers, receiver) "1" (of_ Members.membership) (instant 1 5)
+            check Members.members (granted Members.jardiniers) `shouldBe` Left (ReceiverOutOfScope Members.jardiniers Members.membershipGranted)
+            check Members.members (granted Members.chloe) `shouldBe` Right ()
+
+    describe "the scopes of a type" $ do
+        it "refuse a membership granted to an agent who is not a person" $ do
+            let granted receiver = happened extra Association.membershipEvents (Association.hillWalkers, receiver) "1" Association.membershipFlow 0
+            check Association.association (granted Association.hillWalkers) `shouldBe` Left (ReceiverOutOfScope Association.hillWalkers Association.membershipEvents)
+            check Association.association (granted Association.alix) `shouldBe` Right ()
+        it "refuse a membership granted in something else than a membership" $
+            check Association.association (happened extra Association.membershipEvents (Association.hillWalkers, Association.alix) "1" (of_ Association.euro) 0)
+                `shouldBe` Left (ResourceOutOfScope Association.euro Association.membershipEvents)
+
+    describe "the partner of a commitment" $ do
+        it "is the only one: a second commitment given in return is refused" $ do
+            check importer (AddedCommitment (moneyFrom another){inReturnFor = Just givreVolume}) `shouldBe` Left (AlreadyPaired givreVolume)
+            check importer (AddedCommitment (moneyFrom another){inReturnFor = Just givreOwes}) `shouldBe` Left (AlreadyPaired givreOwes)
+        it "may be said on both sides of the pair" $ do
+            let given = (promise givreVolume volume (soleil, givre) "9000" (of_ alphonso) (instant 4 15, instant 9 30)){contract = Just saleContract}
+            check importer (AddedCommitment given{inReturnFor = Just givreOwes}) `shouldBe` Right ()
+        it "is never the commitment itself" $
+            check importer (AddedCommitment (moneyFrom another){inReturnFor = Just another}) `shouldBe` Left (InReturnForItself another)
+
+    describe "a commitment made within another" $
+        it "is never within itself, directly or not" $ do
+            let broad = promise givreVolume volume (soleil, givre) "9000" (of_ alphonso) (instant 4 15, instant 9 30)
+            check importer (AddedCommitment broad{within = Just givreVolume}) `shouldBe` Left (WithinItself givreVolume)
+            check importer (AddedCommitment broad{within = Just call1}) `shouldBe` Left (WithinItself givreVolume)
+
+    describe "an item still in use" $ do
+        it "is not removed, and the refusal names what still uses it" $ do
+            check importer (RemovedAgent givre) `shouldBe` Left (StillInUse agents givre sale1)
+            check importer (RemovedResource lotA) `shouldBe` Left (StillInUse lots lotA shipA)
+            check importer (RemovedResourceType euro) `shouldBe` Left (StillInUse resourceTypes euro payFreight)
+            check importer (RemovedAgentType company) `shouldBe` Left (StillInUse (HType HType.AgentType) company soleil)
+            check importer (RemovedEventType rightsHandOver) `shouldBe` Left (StillInUse (HType HType.EventType) rightsHandOver goodsBoughtAbroad)
+            check importer (RemovedContractType plainTerms) `shouldBe` Left (StillInUse (HType HType.ContractType) plainTerms freightContract)
+            check importer (RemovedContract saleContract) `shouldBe` Left (StillInUse contracts saleContract givreVolume)
+            check importer (RemovedCommitment givreVolume) `shouldBe` Left (StillInUse commitments givreVolume call1)
+            check importer (RemovedCommitment orderA) `shouldBe` Left (StillInUse commitments orderA shipA)
+            check importer (RemovedProcess d2) `shouldBe` Left (StillInUse processes d2 shipK)
+        it "is an event type a process type lists, and a group another group is under" $ do
+            let listed = importerWith [eventType packing Nothing Rights, AddedProcessType (ProcessType HType.ProcessType another Nothing (Set.singleton packing))]
+                nested =
+                    importerWith
+                        [ AddedGroupType (GroupType HType.GroupType extra Nothing True Tree.Flat)
+                        , DefinedGroup (Group TType.Group newcomer extra Nothing Anything)
+                        , DefinedGroup (Group TType.Group another extra (Just newcomer) Anything)
+                        ]
+            check listed (RemovedEventType packing) `shouldBe` Left (StillInUse (HType HType.EventType) packing another)
+            check nested (RemovedGroup newcomer) `shouldBe` Left (StillInUse (TType TType.Group) newcomer another)
+            check nested (RemovedGroup another) `shouldBe` Right ()
+        it "is what a term names for the commitments it creates: the State of a tax law, the type of a tax owed" $ do
+            check importer (RemovedAgent france) `shouldBe` Left (StillInUse agents france (nth 304))
+            check importer (RemovedCommitmentType taxOwed) `shouldBe` Left (StillInUse (HType HType.CommitmentType) taxOwed (nth 304))
+        it "is removed once nothing names it" $ do
+            check (importerWith [AddedAgent (Agent TType.Agent newcomer company)]) (RemovedAgent newcomer) `shouldBe` Right ()
+            check importer (RemovedEvent out2) `shouldBe` Right ()
+        it "is not an event for what it fulfils or the process it belongs to: they leave with it, and its commitment can follow" $ do
+            let recorded =
+                    importerWith
+                        [ AddedCommitment (moneyFrom another)
+                        , happened extra payment (givre, soleil) "100" (of_ euro) (instant 6 30)
+                        , fulfils extra another 100
+                        , Reconciled (Reconciliation 100 extra d2)
+                        ]
+            check recorded (RemovedCommitment another) `shouldBe` Left (StillInUse commitments another extra)
+            check recorded (RemovedEvent extra) `shouldBe` Right ()
+            check (apply (RemovedEvent extra) recorded) (RemovedCommitment another) `shouldBe` Right ()
+        it "is not a resource type for its equivalences: those of the pallet leave with it" $
+            check importer (RemovedResourceType pallet) `shouldBe` Right ()
+        it "is a delivery while the tax a term created from it is paid: the payment is taken back first" $ do
+            taxOnFirstDelivery `shouldSatisfy` isJust
+            for_ taxOnFirstDelivery $ \owed -> do
+                let paid = importerWith [taxPayment, fulfils extra owed.uuid 569.25]
+                check paid (Unfulfilled (Fulfilment sale1 call1 4500)) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (RemovedEvent sale1) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (RemovedEvent extra) `shouldBe` Right ()
+                check (apply (RemovedEvent extra) paid) (RemovedEvent sale1) `shouldBe` Right ()
+                check paid (Unfulfilled (Fulfilment extra owed.uuid 569.25)) `shouldBe` Right ()
+                check importer (Unfulfilled (Fulfilment sale1 call1 4500)) `shouldBe` Right ()
+
+    describe "the kind of an item" $ do
+        it "is the one a removal says: removed as a group, an agent would only lose its place in the index" $ do
+            check importer (RemovedGroup givre) `shouldBe` Left (WrongKind (TType TType.Group) givre agents)
+            check importer (RemovedAgent goodsHandOver) `shouldBe` Left (WrongKind agents goodsHandOver (HType HType.EventType))
+            check importer (RemovedEvent orderA) `shouldBe` Left (WrongKind events orderA commitments)
+        it "is that of an item of the journal: nothing is removed that is not there" $
+            check importer (RemovedAgent nowhere) `shouldBe` Left (Unknown agents nowhere)
+        it "does not change: an identifier taken by an item is not given to an item of another kind" $ do
+            check importer (AddedAgent (Agent TType.Agent goodsHandOver company)) `shouldBe` Left (WrongKind agents goodsHandOver (HType HType.EventType))
+            check importer (AddedAgent (Agent TType.Agent givre company)) `shouldBe` Right ()
+
+    describe "the terms of a contract type" $ do
+        let terms ts = AddedContractType (ContractType HType.ContractType newTerms Nothing ts OwnContracts)
+            sound = term 420 (WhenCommitted (HasType commitments)) (Schedules (part 1 BeforeAdditions []))
+        it "are accepted when sound" $
+            check importer (terms [sound]) `shouldBe` Right ()
+        it "name items of the journal" $ do
+            check importer (terms [sound{trigger = WhenCommitted (HasUserType commitments nowhere)}]) `shouldBe` Left (Unknown (HType HType.CommitmentType) nowhere)
+            check importer (terms [sound{effect = tax (1 % 5) TriggerProvider (Named nowhere)}]) `shouldBe` Left (Unknown agents nowhere)
+
+    describe "an equivalence" $
+        it "links two resource types of the journal" $ do
+            check importer (DefinedEquivalence (Equivalence euro kilo 2 (instant 6 1))) `shouldBe` Right ()
+            check importer (DefinedEquivalence (Equivalence euro nowhere 2 (instant 6 1))) `shouldBe` Left (Unknown resourceTypes nowhere)
+
+    describe "the author of a message" $ do
+        let by who = Message (Metadata UUID.nil 0 [] Requested who) (AddedAgent (Agent TType.Agent newcomer company))
+        it "is an agent of the journal" $ do
+            checkMessage importer (by (Just nowhere)) `shouldBe` Left (UnknownAuthor nowhere)
+            checkMessage importer (by (Just soleil)) `shouldBe` Right ()
+        it "may be the agent the fact itself adds, or not be given" $ do
+            checkMessage importer (by (Just newcomer)) `shouldBe` Right ()
+            checkMessage importer (by Nothing) `shouldBe` Right ()
+        it "does not excuse the fact" $
+            checkMessage importer (Message (Metadata UUID.nil 0 [] Requested (Just soleil)) (fulfils payGivre nowhere 100)) `shouldBe` Left (Unknown commitments nowhere)
+
+    prop "answers about any fact after any others" $ \facts fact ->
+        let answer = check (foldl' (flip apply) importer (facts :: [Payload])) fact
+         in answer == answer
+
+    describe "the sentence of a refusal" $
+        it "names what is wrong, with the identifiers" $ do
+            Rules.describe (Unknown (HType HType.AgentType) nowhere)
+                `shouldBe` "This fact names the agent type 00000000-0000-0000-0000-0000000003e7, which is not in the journal. Add it first, or correct the identifier."
+            Rules.describe (FulfilledBeyondPromise call2 300)
+                `shouldBe` "The commitment 00000000-0000-0000-0000-00000000006d would be fulfilled 300 beyond what it promises. Lower the quantity fulfilled, or take back an event that already fulfils it."

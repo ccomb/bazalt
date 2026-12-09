@@ -1,0 +1,415 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | What a fact must respect to enter the journal, beyond what the types of
+@message@ and their decoders already say: everything that depends on the
+facts accepted before it (ADR 0018). A fact is checked against the state
+those facts make.
+-}
+module Rea.Rules (
+    Refusal (..),
+    describe,
+    check,
+    checkFrom,
+    checkMessage,
+) where
+
+import Agent.Agent (Agent (..))
+import AgentType.AgentType (AgentType (..))
+import Commitment.Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (..))
+import CommitmentType.CommitmentType (CommitmentType (..))
+import Contract.Contract (Contract (..))
+import ContractType.ContractType (ContractType (..))
+import ContractType.Term (Creation (..), Effect (..), Party (..), Term (..), Trigger (..))
+import Control.Monad (mfilter)
+import Data.Bifunctor (first)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (find, traverse_)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe, maybeToList)
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.UUID (UUID)
+import Data.UUID qualified as UUID
+import Event.Event (Event (..))
+import EventType.EventType (EventType (..))
+import Flow (Flow (..))
+import Group.Group (Group (..))
+import GroupType.GroupType (GroupType (..))
+import Hierarchy.Type qualified as HType
+import Message (Message, metadata, payload)
+import Metadata (Metadata (..))
+import Payload (Payload (..))
+import Process.Process (Process (..))
+import Process.Reconcile (Reconciliation (..))
+import ProcessType.ProcessType (ProcessType (..))
+import Rea.Eval (decimal)
+import Rea.Exchange (FollowUp (..), Links (..), followUp, fulfilledOf, links, lookupCommitment)
+import Rea.Exchange qualified as Exchange
+import Rea.Problem (Problem)
+import Rea.Problem qualified as Problem
+import Rea.Scope (member)
+import Rea.State (Entry (..), State (..), apply)
+import Rea.Terms (Addition (..), Created (..), Outcome (..), outcomes)
+import Resource.Resource (Resource (..))
+import ResourceType.Equivalence (Equivalence (..))
+import ResourceType.ResourceType (ResourceType (..))
+import Scope (Scope (..))
+import Type (Type (..))
+import Typed.Type qualified as TType
+
+-- | Why a fact is refused. Each reason carries the identifiers its sentence names.
+data Refusal
+    = -- | the fact names an item of that kind that is not in the journal
+      Unknown Type UUID
+    | -- | the fact needs an item of the first kind, and that item is of the second
+      WrongKind Type UUID Type
+    | -- | that agent is not among those the type, named second, lets provide
+      ProviderOutOfScope UUID UUID
+    | -- | that agent is not among those the type, named second, lets receive
+      ReceiverOutOfScope UUID UUID
+    | -- | that resource or resource type is not among those the type, named second, lets flow
+      ResourceOutOfScope UUID UUID
+    | -- | that commitment would be fulfilled that much beyond what it promises
+      FulfilledBeyondPromise UUID Rational
+    | -- | the same as far as its promise is known: that problem kept a term from being computed, which may add to its price
+      FulfilledBeyondKnownPromise UUID Rational Problem
+    | -- | the commitments made within that one would promise that much more than it does
+      CalledBeyondPromise UUID Rational
+    | -- | a quantity the check needs cannot be computed
+      Uncomputable Problem
+    | -- | that commitment already has a partner: it is given in return for one, or one is given in return for it
+      AlreadyPaired UUID
+    | -- | that commitment names itself as what it is given in return for
+      InReturnForItself UUID
+    | -- | that commitment would be made within itself, directly or not
+      WithinItself UUID
+    | -- | that item of that kind is removed while the item named last still names it, or still fulfils it
+      StillInUse Type UUID UUID
+    | -- | the fact would undo that commitment, which a term created, while something fulfils it
+      UndoesFulfilled UUID
+    | -- | the message is written by that agent, who is not in the journal
+      UnknownAuthor UUID
+    deriving (Eq, Show)
+
+-- | The reason of a refusal, for the person or the AI agent who has to correct the fact.
+describe :: Refusal -> Text
+describe = \case
+    Unknown kind u -> "This fact names the " <> kindWords kind <> " " <> text u <> ", which is not in the journal. Add it first, or correct the identifier."
+    WrongKind kind u actual -> "This fact names " <> text u <> " as its " <> kindWords kind <> ", but that item is of another kind: " <> kindWords actual <> "."
+    ProviderOutOfScope agent kind -> "The agent " <> text agent <> " cannot be the provider here: the type " <> text kind <> " does not let it provide. Name a provider that type allows, or use another type."
+    ReceiverOutOfScope agent kind -> "The agent " <> text agent <> " cannot be the receiver here: the type " <> text kind <> " does not let it receive. Name a receiver that type allows, or use another type."
+    ResourceOutOfScope item kind -> "The resource or resource type " <> text item <> " cannot flow here: the type " <> text kind <> " does not allow it. Name one that type allows, or use another type."
+    FulfilledBeyondPromise c excess -> "The commitment " <> text c <> " would be fulfilled " <> decimal excess <> " beyond what it promises. Lower the quantity fulfilled, or take back an event that already fulfils it."
+    FulfilledBeyondKnownPromise c excess problem -> "The commitment " <> text c <> " would be fulfilled " <> decimal excess <> " beyond what it is known to promise. A term could not be computed, and it may add to that promise: correct this first. " <> Problem.describe problem
+    CalledBeyondPromise c excess -> "The commitments made within the commitment " <> text c <> " would promise " <> decimal excess <> " more than it does. Lower the quantity, or agree on a further commitment and make these within it."
+    Uncomputable problem -> Problem.describe problem
+    AlreadyPaired c -> "The commitment " <> text c <> " already has a partner: it is given in return for a commitment, or a commitment is given in return for it. A commitment has one partner only."
+    InReturnForItself c -> "The commitment " <> text c <> " cannot be given in return for itself."
+    WithinItself c -> "The commitment " <> text c <> " would be made within itself, directly or through the commitments it is made within."
+    StillInUse kind u by -> "The " <> kindWords kind <> " " <> text u <> " cannot be removed: " <> text by <> " still names it. Remove or correct that item first."
+    UndoesFulfilled c -> "This fact would undo the commitment " <> text c <> ", which a term created, while an event still fulfils it. Take that event back first."
+    UnknownAuthor a -> "This message is written by the agent " <> text a <> ", who is not in the journal."
+  where
+    text = UUID.toText
+
+-- | A kind as a sentence names it: "agent", "resource type".
+kindWords :: Type -> Text
+kindWords =
+    T.toLower . \case
+        TType t -> T.pack (show t)
+        HType t -> T.replace "Type" " type" (T.pack (show t))
+
+{- | A message is accepted when its fact is, and when the agent who wrote
+it, if it names one, is in the journal or is added by this very fact.
+-}
+checkMessage :: State -> Message -> Either Refusal ()
+checkMessage s m = checkFrom s (metadata m).author (payload m)
+
+{- | The same for a fact not yet in a message: an interface checks what it is
+about to send, written by the agent it speaks for.
+-}
+checkFrom :: State -> Maybe UUID -> Payload -> Either Refusal ()
+checkFrom s author fact = traverse_ authored author *> check s fact
+  where
+    authored a = refuseIf (not (any (Map.member a . (.agents)) [s, apply fact s])) (UnknownAuthor a)
+
+-- | Whether a fact may enter the journal whose accepted facts make that state.
+check :: State -> Payload -> Either Refusal ()
+check s fact = case fact of
+    InitiatedConnection _ -> accepted
+    AddedResourceType x -> its (HType HType.ResourceType) x.uuid *> under HType.ResourceType x.parent
+    -- its equivalences leave with it, as the state drops them: no operation and no page removes one
+    RemovedResourceType u -> gone (HType HType.ResourceType) u (below s u <> flowing s (HType HType.ResourceType) u <> termsNaming s (HType HType.ResourceType) u)
+    AddedEventType x -> its (HType HType.EventType) x.uuid *> under HType.EventType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.resources]
+    RemovedEventType u -> gone (HType HType.EventType) u (below s u <> [p.uuid | p <- Map.elems s.processTypes, u `Set.member` p.eventTypes])
+    AddedAgentType x -> its (HType HType.AgentType) x.uuid *> under HType.AgentType x.parent
+    RemovedAgentType u -> gone (HType HType.AgentType) u (below s u)
+    AddedCommitmentType x -> its (HType HType.CommitmentType) x.uuid *> under HType.CommitmentType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.flowscope]
+    RemovedCommitmentType u -> gone (HType HType.CommitmentType) u (below s u <> termsNaming s (HType HType.CommitmentType) u)
+    AddedContractType x -> its (HType HType.ContractType) x.uuid *> under HType.ContractType x.parent *> traverse_ (checkTerm s) x.terms
+    RemovedContractType u -> gone (HType HType.ContractType) u (below s u)
+    AddedProcessType x -> its (HType HType.ProcessType) x.uuid *> under HType.ProcessType x.parent *> traverse_ (known s (HType HType.EventType)) x.eventTypes
+    RemovedProcessType u -> gone (HType HType.ProcessType) u (below s u)
+    AddedResource x -> its (TType TType.Resource) x.uuid *> known s (HType HType.ResourceType) x.type_
+    RemovedResource u -> gone (TType TType.Resource) u (flowing s (TType TType.Resource) u)
+    AddedEvent x -> its (TType TType.Event) x.uuid *> checkEvent s x
+    -- what it fulfils and the processes it belongs to are said with the event, and leave with it
+    RemovedEvent u -> known s (TType TType.Event) u *> keepsCreated s fact
+    AddedAgent x -> its (TType TType.Agent) x.uuid *> known s (HType HType.AgentType) x.type_
+    RemovedAgent u -> gone (TType TType.Agent) u ([m.uuid | m <- movements s, u `elem` [m.provider, m.receiver]] <> termsNaming s (TType TType.Agent) u)
+    AddedCommitment x -> its (TType TType.Commitment) x.uuid *> checkCommitment s x
+    -- an event that fulfils it is taken back first, though the state would drop the fulfilment
+    RemovedCommitment u -> keepsCreated s fact *> gone (TType TType.Commitment) u (map (.event) (uses u l.fulfilling) <> map (.uuid) (uses u l.madeWithin <> uses u l.givenFor))
+    AddedContract x -> its (TType TType.Contract) x.uuid *> known s (HType HType.ContractType) x.type_
+    RemovedContract u -> gone (TType TType.Contract) u [c.uuid | c <- Map.elems s.commitments, c.contract == Just u]
+    AddedProcess x -> its (TType TType.Process) x.uuid *> known s (HType HType.ProcessType) x.type_
+    -- what belongs to it is taken out of it first, though the state would drop the reconciliation
+    RemovedProcess u -> gone (TType TType.Process) u [r.event | r <- Map.elems s.reconciliations, r.process == u]
+    -- Identifiers, values, configurations and group links are not checked
+    -- yet: an identifier given to an item that is not in the journal passes.
+    AddedIdentifierType _ -> accepted
+    ChangedIdentifierType _ _ -> accepted
+    RemovedIdentifierType _ -> accepted
+    AddedIdentifier _ -> accepted
+    AddedValueType _ -> accepted
+    ChangedValueType _ _ -> accepted
+    RemovedValueType _ -> accepted
+    AddedValue _ -> accepted
+    Configured _ -> accepted
+    Unconfigured _ -> accepted
+    AddedGroupType x -> its (HType HType.GroupType) x.uuid *> under HType.GroupType x.parent
+    RemovedGroupType u -> gone (HType HType.GroupType) u (below s u)
+    DefinedGroup x -> its (TType TType.Group) x.uuid *> known s (HType HType.GroupType) x.type_ *> traverse_ (known s (TType TType.Group)) x.parent
+    RemovedGroup u -> gone (TType TType.Group) u [g.uuid | g <- Map.elems s.groups, g.parent == Just u]
+    Grouped _ -> accepted
+    Ungrouped _ -> accepted
+    Reconciled r -> known s (TType TType.Event) r.event *> known s (TType TType.Process) r.process
+    Unreconciled _ -> accepted
+    Fulfilled f -> checkFulfilment s f
+    Unfulfilled _ -> keepsCreated s fact
+    DefinedEquivalence e -> traverse_ (known s (HType HType.ResourceType)) [e.from, e.to]
+    RemovedEquivalence _ -> accepted
+  where
+    accepted = Right ()
+    -- an identifier names one item: added under it, an item of another kind would take the place of the first in the index
+    its kind u = traverse_ (Left . WrongKind kind u . (.kind)) (mfilter ((/= kind) . (.kind)) (Map.lookup u s.index))
+    -- what is removed is an item of the kind the fact says: a removal under another kind would only make the item unknown
+    gone kind u users = known s kind u *> unused kind u users
+    under kind = traverse_ (known s (HType kind))
+    l = links s
+    uses = Map.findWithDefault []
+
+-- | Refuse for that reason when what it says holds.
+refuseIf :: Bool -> Refusal -> Either Refusal ()
+refuseIf broken reason = if broken then Left reason else Right ()
+
+{- | That item is in the journal, and is of that kind. The reason tells an
+item of another kind from one that is not there.
+-}
+known :: State -> Type -> UUID -> Either Refusal ()
+known s kind u = first (const reason) (Exchange.known s kind u)
+  where
+    reason = maybe (Unknown kind u) (WrongKind kind u . (.kind)) (Map.lookup u s.index)
+
+-- | The item of that kind, taken from its collection.
+found :: State -> Type -> Map UUID a -> UUID -> Either Refusal a
+found s kind items u = known s kind u *> maybe (Left (Unknown kind u)) Right (Map.lookup u items)
+
+-- | The items a scope names are in the journal.
+checkScope :: State -> Scope -> Either Refusal ()
+checkScope s = \case
+    Empty -> Right ()
+    Anything -> Right ()
+    IsItem kind u -> known s kind u
+    HasUserType kind u -> known s (HType (typeKind kind)) u
+    HasType _ -> Right ()
+    And a b -> checkScope s a *> checkScope s b
+    Or a b -> checkScope s a *> checkScope s b
+    Not a -> checkScope s a
+    Identified _ -> Right ()
+
+-- | The kind of the types that items of a kind have above them: their type, or their parent.
+typeKind :: Type -> HType.Type
+typeKind = \case
+    HType kind -> kind
+    TType TType.Resource -> HType.ResourceType
+    TType TType.Event -> HType.EventType
+    TType TType.Agent -> HType.AgentType
+    TType TType.Commitment -> HType.CommitmentType
+    TType TType.Contract -> HType.ContractType
+    TType TType.Process -> HType.ProcessType
+    TType TType.Group -> HType.GroupType
+
+-- | Who gives what to whom: what an event and a commitment have in common.
+data Movement = Movement
+    { uuid :: UUID
+    , provider :: UUID
+    , receiver :: UUID
+    , flow :: Flow
+    }
+
+-- | What a type lets its events or its commitments move, and between whom.
+data Allowed = Allowed
+    { type_ :: UUID
+    , providers :: Scope
+    , receivers :: Scope
+    , resources :: Scope
+    }
+
+movements :: State -> [Movement]
+movements s =
+    [Movement{uuid = e.uuid, provider = e.provider, receiver = e.receiver, flow = e.flow} | e <- Map.elems s.events]
+        <> [Movement{uuid = c.uuid, provider = c.provider, receiver = c.receiver, flow = c.flow} | c <- Map.elems s.commitments]
+
+-- | The resource or the resource type a flow names.
+flowed :: Flow -> (Type, UUID)
+flowed = \case
+    ResourceFlow resource -> (TType TType.Resource, resource.uuid)
+    ResourceTypeFlow resourceType -> (HType HType.ResourceType, resourceType.uuid)
+
+-- | The agents and what flows are in the journal, and within what the type allows.
+checkMovement :: State -> Allowed -> Movement -> Either Refusal ()
+checkMovement s allowed m = do
+    known s agent m.provider
+    known s agent m.receiver
+    known s kind item
+    refuseIf (not (member s agent m.provider allowed.providers)) (ProviderOutOfScope m.provider allowed.type_)
+    refuseIf (not (member s agent m.receiver allowed.receivers)) (ReceiverOutOfScope m.receiver allowed.type_)
+    refuseIf (not (member s kind item allowed.resources)) (ResourceOutOfScope item allowed.type_)
+  where
+    agent = TType TType.Agent
+    (kind, item) = flowed m.flow
+
+checkEvent :: State -> Event -> Either Refusal ()
+checkEvent s e = do
+    t <- found s (HType HType.EventType) s.eventTypes e.type_
+    -- an event whose type makes it create its resource is entered before that resource
+    present <- if t.createResource then creating s e.flow else Right s
+    checkMovement
+        present
+        Allowed{type_ = t.uuid, providers = t.providers, receivers = t.receivers, resources = t.resources}
+        Movement{uuid = e.uuid, provider = e.provider, receiver = e.receiver, flow = e.flow}
+
+-- | The state once the resource of a flow is entered, its type being in the journal.
+creating :: State -> Flow -> Either Refusal State
+creating s = \case
+    ResourceFlow resource -> apply (AddedResource resource) s <$ known s (HType HType.ResourceType) resource.type_
+    ResourceTypeFlow _ -> Right s
+
+checkCommitment :: State -> Commitment -> Either Refusal ()
+checkCommitment s c = do
+    t <- found s (HType HType.CommitmentType) s.commitmentTypes c.type_
+    checkMovement
+        s
+        Allowed{type_ = t.uuid, providers = t.providers, receivers = t.receivers, resources = t.flowscope}
+        Movement{uuid = c.uuid, provider = c.provider, receiver = c.receiver, flow = c.flow}
+    traverse_ (known s (TType TType.Contract)) c.contract
+    traverse_ paired c.inReturnFor
+    traverse_ called c.within
+  where
+    -- a commitment entered again takes the place of its former self, so its links are read once it is in
+    after = apply (AddedCommitment c) s
+    l = links after
+    commitment = TType TType.Commitment
+    paired other = do
+        refuseIf (other == c.uuid) (InReturnForItself c.uuid)
+        known s commitment other
+        traverse_ (Left . AlreadyPaired) (find ((/= 1) . length . partners) [other, c.uuid])
+    -- a pair is one whether it is said on one side or on both
+    partners u = nubOrd (foldMap (maybeToList . (.inReturnFor)) (Map.lookup u after.commitments) <> map (.uuid) (Map.findWithDefault [] u l.givenFor))
+    called broader = do
+        refuseIf (c.uuid `elem` broaderThan after c.uuid) (WithinItself c.uuid)
+        known s commitment broader
+        volume <- first Uncomputable (lookupCommitment after broader >>= followUp after l)
+        refuseIf (volume.called > volume.promise) (CalledBeyondPromise broader (volume.called - volume.promise))
+
+{- | The commitments a commitment is made within, the nearest first. One met
+a second time ends the walk.
+-}
+broaderThan :: State -> UUID -> [UUID]
+broaderThan s = go Set.empty
+  where
+    go seen u = do
+        above <- filter (`Set.notMember` seen) (maybeToList (Map.lookup u s.commitments >>= (.within)))
+        above : go (Set.insert above seen) above
+
+{- | What fulfils a commitment never adds up to more than it promises. An
+entered commitment promises its quantity and what terms add to its price,
+less what the commitments made within it promise in its place, as the
+schedule counts it. A commitment created by a term promises its amount.
+-}
+checkFulfilment :: State -> Fulfilment -> Either Refusal ()
+checkFulfilment s f = do
+    known s (TType TType.Event) f.event
+    done <- first Uncomputable (fulfilledOf after l f.commitment)
+    (promise, doubts) <- case Map.lookup f.commitment after.commitments of
+        Just c -> do
+            follow <- first Uncomputable (followUp after l c)
+            -- a term that could not be computed may be one that adds to this price
+            pure (follow.promise - follow.called + sum [a.amount | a <- outcome.additions, a.to == c.uuid], problems)
+        Nothing -> maybe (Left (Unknown (TType TType.Commitment) f.commitment)) (\created -> Right (created.amount, [])) (find ((== f.commitment) . (.uuid)) outcome.created)
+    refuseIf (done > promise) $ case doubts of
+        [] -> FulfilledBeyondPromise f.commitment (done - promise)
+        doubt : _ -> FulfilledBeyondKnownPromise f.commitment (done - promise) doubt
+  where
+    after = apply (Fulfilled f) s
+    l = links after
+    (problems, outcome) = outcomes after l
+
+{- | A fact does not undo a commitment a term created while an event
+fulfils it: that event has to be taken back first (ADR 0023).
+-}
+keepsCreated :: State -> Payload -> Either Refusal ()
+keepsCreated s fact = traverse_ (Left . UndoesFulfilled) (find undone (created s))
+  where
+    after = apply fact s
+    kept = Set.fromList (created after)
+    undone u = u `Map.member` (links after).fulfilling && u `Set.notMember` kept
+    created state = map (.uuid) (snd (outcomes state (links state))).created
+
+-- | What a term names is in the journal: the items of the scope that fires it, and what its commitments will name.
+checkTerm :: State -> Term -> Either Refusal ()
+checkTerm s t = do
+    checkScope s $ case t.trigger of
+        WhenCommitted scope -> scope
+        WhenFulfilled scope -> scope
+    traverse_ (uncurry (known s)) (namedBy t)
+
+{- | What the commitments a term creates will name: their type, the parties
+it names, and the resource type they are promised in when it says one.
+-}
+namedBy :: Term -> [(Type, UUID)]
+namedBy t = case t.effect of
+    AddsToPrice _ -> []
+    Schedules _ -> []
+    Creates creation ->
+        (HType HType.CommitmentType, creation.type_)
+            : concatMap party [creation.provider, creation.receiver]
+                <> [(HType HType.ResourceType, u) | u <- maybeToList creation.expressedIn]
+  where
+    party = \case
+        TriggerProvider -> []
+        TriggerReceiver -> []
+        Named agent -> [(TType TType.Agent, agent)]
+
+-- | The terms whose commitments will name that item.
+termsNaming :: State -> Type -> UUID -> [UUID]
+termsNaming s kind u = [t.uuid | contractType <- Map.elems s.contractTypes, t <- contractType.terms, (kind, u) `elem` namedBy t]
+
+-- | An item is removed only once nothing names it: the first item that still does refuses it.
+unused :: Type -> UUID -> [UUID] -> Either Refusal ()
+unused kind u = traverse_ (Left . StillInUse kind u) . listToMaybe
+
+-- | The items of a type and the types it is the parent of.
+below :: State -> UUID -> [UUID]
+below s u = [item | (item, entry) <- Map.toList s.index, item /= u, entry.above == Just u]
+
+-- | The events and the commitments whose flow names that resource or that resource type.
+flowing :: State -> Type -> UUID -> [UUID]
+flowing s kind u = [m.uuid | m <- movements s, flowed m.flow == (kind, u)]

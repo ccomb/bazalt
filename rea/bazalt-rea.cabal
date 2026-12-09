@@ -30,6 +30,7 @@ library
         , Rea.Position
         , Rea.Problem
         , Rea.Process
+        , Rea.Rules
         , Rea.Schedule
         , Rea.Scope
         , Rea.State
@@ -63,6 +64,7 @@ test-suite bazalt-rea-test
         , MembersSpec
         , NameSpec
         , ProcessSpec
+        , RulesSpec
         , ScheduleSpec
         , ScopeSpec
         , StateSpec
