@@ -4,8 +4,8 @@ import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Data (Data)
 import Data.UUID (UUID)
 import GHC.Generics (Generic)
-import Json (taggedOptions)
 import Hierarchy.Type qualified as HType
+import Json (taggedOptions)
 
 data ContractType = ContractType
     { what :: HType.Type

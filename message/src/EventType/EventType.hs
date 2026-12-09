@@ -5,9 +5,9 @@ import Data.Data (Data)
 import Data.UUID (UUID)
 import Expression (Expression)
 import GHC.Generics (Generic)
+import Hierarchy.Type qualified as HType
 import Json (taggedOptions)
 import Scope (Scope)
-import Hierarchy.Type qualified as HType
 
 data EventType = EventType
     { what :: HType.Type

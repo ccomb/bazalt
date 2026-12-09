@@ -4,9 +4,9 @@ import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Data (Data)
 import Data.UUID (UUID)
 import GHC.Generics (Generic)
+import Hierarchy.Type qualified as HType
 import Json (taggedOptions)
 import Tree qualified
-import Hierarchy.Type qualified as HType
 
 data GroupType = GroupType
     { what :: HType.Type

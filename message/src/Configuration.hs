@@ -8,8 +8,8 @@ import Configuration.Zone.Fragment (Fragment)
 import Data.Data (Data)
 import Data.UUID (UUID)
 import GHC.Generics (Generic)
-import Scope (Scope)
 import Hierarchy.Type qualified as HType
+import Scope (Scope)
 
 data Configuration
     = -- the list of identifier types to display on each zone
