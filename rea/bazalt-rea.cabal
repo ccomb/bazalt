@@ -34,6 +34,7 @@ library
         , Rea.Schedule
         , Rea.Scope
         , Rea.State
+        , Rea.Statement
         , Rea.Terms
 
     other-modules:    Rea.State.Types

@@ -1,7 +1,9 @@
 {-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 module ScheduleSpec (spec) where
 
+import Commitment.Commitment (Commitment (within))
 import ContractType.ContractType (ContractType (ContractType))
 import ContractType.Term (Base (..), Creation (Creation), DueStep (..), Effect (..), Party (..), Reach (..), Share (Share), Trigger (..))
 import Data.Ratio ((%))
@@ -9,12 +11,14 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
 import Importer
-import Payload (Payload (AddedContractType, AddedResourceType))
+import Payload (Payload (AddedCommitment, AddedContractType, AddedResourceType))
 import Rea.Calendar (dueDay)
 import Rea.Due (Line (..), Way (..), seenBy)
 import Rea.Position (positions)
 import Rea.Problem (Problem (Missing, NoEquivalence))
 import Rea.Schedule (Row (..), Schedule (..), schedule)
+import Rea.Statement (Account (Account), statement)
+import Rea.Statement qualified as Statement (Account (..))
 import ResourceType.ResourceType (ResourceType (ResourceType))
 import Scope (Scope (HasUserType))
 import Test.Hspec
@@ -104,3 +108,26 @@ spec = do
             let mine = [row | row <- book.rows, soleil `elem` [row.provider, row.receiver], row.resourceType `elem` [euro, dollar, franc]]
             [row.due | row <- mine, row.settled < row.amount, row.due < day 6 20] `shouldBe` []
             [row.due | row <- mine, row.settled > 0, row.due >= day 6 20] `shouldBe` []
+
+    describe "the statement of the importer with each of the others" $ do
+        let accounts = snd (statement importer soleil)
+            with partner = [a | a <- accounts, a.partner == partner]
+        it "has what its customer owes and what it owes its customer: the volume with its taxes, and the purée" $
+            -- partner, resource type, way, promised, settled, handed over beyond any promise
+            with givre `shouldBe` [Account givre euro Receives 21610.80 10919.25 0, Account givre alphonso Provides 9000 7200 0]
+        it "has what it owes the French State and what that State owes it" $
+            with france `shouldBe` [Account france euro Provides 1092.30 0 0, Account france euro Receives 249.90 0 0]
+        it "counts as handed over beyond any promise what fulfils a volume that its calls already take whole" $ do
+            -- a third call takes the 1,800 kg left of the volume, and 100 kg more are delivered against the volume itself
+            let beyond =
+                    importerWith
+                        [ AddedCommitment (promise (nth 951) call (soleil, givre) "1800" (of_ alphonso) (instant 6 1, instant 6 14)){within = Just givreVolume}
+                        , happened (nth 952) foodSoldInFrance (soleil, givre) "100" (lot lotA) (instant 6 14)
+                        , fulfils (nth 952) givreVolume 100
+                        ]
+            [a | a <- snd (statement beyond soleil), a.partner == givre, a.resourceType == alphonso]
+                `shouldBe` [Account givre alphonso Provides 9000 7200 100]
+        it "counts as handed over beyond any promise what a payment moves and assigns to nothing" $ do
+            let tip = importerWith [happened (nth 950) payment (givre, soleil) "50" (of_ euro) (instant 6 13)]
+            [a | a <- snd (statement tip soleil), a.partner == givre, a.resourceType == euro]
+                `shouldBe` [Account givre euro Receives 21610.80 10919.25 50]
