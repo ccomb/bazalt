@@ -199,6 +199,11 @@ answer it gets, so two processors that disagree leave one request with two
 answers. `dumb` takes its kinds from the ontology, not from what the other
 connected processors announce.
 
+**Known gap**: an answer lost on its way from a processor to the store is
+not sent again. The processor holds it and says so when it connects again,
+so nothing tells either side that the store lacks it, and the request stays
+pending.
+
 ## Engineering rules
 
 ### Code safety (Haskell & Elm)
