@@ -4,16 +4,18 @@
 module ProcessSpec (spec) where
 
 import Data.Ratio ((%))
+import Data.Text qualified as T
 import Data.UUID (UUID)
 import Data.Word (Word32)
+import EventType.EventType (Transfer (RightsBack))
 import Importer hiding (quantity)
 import Payload (Payload (Reconciled, RemovedEquivalence))
 import Process.Reconcile (Reconciliation (Reconciliation))
 import Rea.Balance (Stocked (..))
 import Rea.Problem (Problem (..))
-import Rea.Process (At (..), Key (..), Margin (..), Sold (..), Summary (..), split, summary)
+import Rea.Process (At (..), Key (..), Margin (..), Piece (event), Sold (..), Summary (..), split, summary)
 import Rea.Schedule (Row (..), Schedule (..), schedule)
-import Rea.State (State)
+import Rea.State (State, apply)
 import ResourceType.Equivalence (Equivalence (Equivalence))
 import Test.Hspec
 import Type (Type (..))
@@ -113,6 +115,85 @@ spec = do
                             , Reconciled (Reconciliation 10 paid d1)
                             ]
                     (.cost) <$> summary (importerWith taken) soleil euro d1 `shouldBe` Left (NoReturn due)
+    describe "what a deal hands back or is handed back, said by the type of the event" $ do
+        let with more = allSplit >>= \s -> summary (foldl' (flip apply) s more) soleil euro d1
+            -- Soleil Import hands a thing back to its grower, which owes an amount in euros in return
+            handedBack thing howMany amount =
+                let (goodsReturned, back, owedBack, done) = (nth 960, nth 961, nth 962, nth 963)
+                    quantity = T.pack (show (howMany :: Integer))
+                 in [eventType goodsReturned (Just rightsHandOver) RightsBack]
+                        <> exchange
+                            purchaseContract
+                            (promise back goodsOrder (soleil, ratna) quantity thing (instant 5 28, instant 5 28))
+                            (promise owedBack moneyOwed (ratna, soleil) amount (of_ euro) (instant 5 28, instant 6 28))
+                        <> [ happened done goodsReturned (soleil, ratna) quantity thing (instant 5 28)
+                           , fulfils done back (fromInteger howMany)
+                           , Reconciled (Reconciliation (fromInteger howMany) done d1)
+                           ]
+            afterCredit = Sold Margin{stocked = Lot lotA alphonso, bought = 18000, unitCost = 1194 % 1000, quantity = 7200, costOfSold = 8596.80, margin = 7963.20}
+        it "takes a credit note for what it is: storage handed back to the keeper lowers the cost, and is no sale" $ do
+            map (.event) . (.givenBack) <$> with creditNote `shouldBe` Right [credited]
+            (.cost) <$> with creditNote `shouldBe` Right 21492
+            (.revenue) <$> with creditNote `shouldBe` Right 16560
+            (.sold) <$> with creditNote `shouldBe` Right afterCredit
+        it "lowers the cost all the same when the credit names a service the deal never received" $ do
+            (.cost) <$> with (creditFor roadFreight) `shouldBe` Right 21492
+            (.sold) <$> with (creditFor roadFreight) `shouldBe` Right afterCredit
+        it "takes goods a customer returns off what was sold, and leaves its other sales what they were" $ do
+            map (.event) . (.provided) <$> with customerReturn `shouldBe` Right [sale1, sale2]
+            map (.event) . (.takenBack) <$> with customerReturn `shouldBe` Right [cameBack]
+            (.cost) <$> with customerReturn `shouldBe` Right 21528
+            (.revenue) <$> with customerReturn `shouldBe` Right 16330
+            (.sold) <$> with customerReturn
+                `shouldBe` Right (Sold Margin{stocked = Lot lotA alphonso, bought = 18000, unitCost = 1196 % 1000, quantity = 7100, costOfSold = 8491.60, margin = 7838.40})
+        it "takes for a sale a lot sold to who had supplied it, when the type of the event does not say it hands back" $ do
+            let (given, owed, soldBack) = (nth 980, nth 981, nth 982)
+                resold =
+                    exchange
+                        purchaseContract
+                        (promise given goodsOrder (soleil, ratna) "100" (of_ alphonso) (instant 5 27, instant 5 27))
+                        (promise owed moneyOwed (ratna, soleil) "250" (of_ euro) (instant 5 27, instant 6 27))
+                        <> [ happened soldBack rightsHandOver (soleil, ratna) "100" (lot lotA) (instant 5 27)
+                           , fulfils soldBack given 100
+                           , Reconciled (Reconciliation 100 soldBack d1)
+                           ]
+            (.givenBack) <$> with resold `shouldBe` Right []
+            (.cost) <$> with resold `shouldBe` Right 21528
+            (.revenue) <$> with resold `shouldBe` Right 16810
+            (.sold) <$> with resold
+                `shouldBe` Right (Sold Margin{stocked = Lot lotA alphonso, bought = 18000, unitCost = 1196 % 1000, quantity = 7300, costOfSold = 8730.80, margin = 8079.20})
+        it "leaves the lot whole when a credit only lowers its price: the credit names the type, not the lot" $ do
+            (.sold) <$> with (handedBack (of_ alphonso) 1 "540")
+                `shouldBe` Right (Sold Margin{stocked = Lot lotA alphonso, bought = 18000, unitCost = 1166 % 1000, quantity = 7200, costOfSold = 8395.20, margin = 8164.80})
+        it "does not count as a lot of the deal one that went back whole to its supplier" $ do
+            let (given, owed, cameIn) = (nth 970, nth 971, nth 972)
+                secondLot =
+                    exchange
+                        purchaseContract
+                        (promise given goodsOrder (ratna, soleil) "2000" (of_ kesar) (instant 5 1, instant 5 1))
+                        (promise owed moneyOwed (soleil, ratna) "4000" (of_ euro) (instant 5 1, instant 6 1))
+                        <> [ happened cameIn rightsHandOver (ratna, soleil) "2000" (lot lotK) (instant 5 1)
+                           , fulfils cameIn given 2000
+                           , Reconciled (Reconciliation 2000 cameIn d1)
+                           ]
+            (.sold) <$> with secondLot `shouldBe` Right (OtherLotsReceived [Lot lotK kesar])
+            (.sold) <$> with (secondLot <> handedBack (lot lotK) 2000 "4000")
+                `shouldBe` Right (Sold Margin{stocked = Lot lotA alphonso, bought = 18000, unitCost = 1196 % 1000, quantity = 7200, costOfSold = 8611.20, margin = 7948.80})
+        it "has no cost to set against a lot handed back for more than came in" $
+            (.sold) <$> with (handedBack (lot lotA) 18100 "21708") `shouldBe` Right (NeverReceived (Lot lotA alphonso))
+        it "has nothing sold in the end when all that went out came back" $ do
+            let (back, owedBack, all') = (nth 983, nth 984, nth 985)
+                everything =
+                    exchange
+                        saleContract
+                        (promise back goodsOrder (givre, soleil) "7200" (of_ alphonso) (instant 5 25, instant 5 25))
+                        (promise owedBack moneyOwed (soleil, givre) "16560" (of_ euro) (instant 5 25, instant 6 25))
+                        <> [ happened all' foodReturnedInFrance (givre, soleil) "7200" (lot lotA) (instant 5 25)
+                           , fulfils all' back 7200
+                           , Reconciled (Reconciliation 7200 all' d1)
+                           ]
+            (.revenue) <$> with everything `shouldBe` Right 0
+            (.sold) <$> with everything `shouldBe` Right NothingProvided
         it "has nothing sold yet for the deal D2, which cost its purchase, its freight and its storage" $ do
             let deal2 = allSplit >>= \s -> summary s soleil euro d2
             (.sold) <$> deal2 `shouldBe` Right NothingProvided

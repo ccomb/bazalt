@@ -48,6 +48,13 @@ spec = do
                                 ]
                            )
 
+        it "owes 7.20 more for June once the keeper takes 36.00 off its storage: the tax of a credit note goes back" $
+            Map.lookup (monthOf (day 6 1), euro) (snd (positions (importerWith creditNote) soleil france))
+                `shouldBe` Just (Position 188.70 249.90)
+        it "is owed 12.65 for May once a customer returns 230.00 of goods: the tax of a return comes back" $
+            Map.lookup (monthOf (day 5 1), euro) (snd (positions (importerWith customerReturn) soleil france))
+                `shouldBe` Just (Position 910.80 12.65)
+
     describe "the position of the importer towards the Swiss State" $
         it "owes 49.40 francs for June and is owed 24.30: francs only, and 25.10 to pay" $
             positions importer soleil switzerland

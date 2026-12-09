@@ -21,13 +21,11 @@ import Data.UUID (UUID)
 import Event.Event (Event (..))
 import EventType.EventType (EventType (..), Transfer (..))
 import Flow (Flow (..))
-import Hierarchy.Type qualified as HType
-import Rea.Exchange (moved)
+import Rea.Exchange (lookupEventType, moved)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
 import Resource.Resource (Resource (..))
 import ResourceType.ResourceType (ResourceType (..))
-import Type (Type (..))
 
 -- | What is counted: one resource (a lot), or a resource type with no resource named.
 data Stocked
@@ -64,7 +62,7 @@ balances s = Map.fromListWith (<>) . concat <$> partitionEithers (map movement (
   where
     movement :: Event -> Either Problem [((UUID, Stocked), Balance)]
     movement e = do
-        kind <- maybe (Left (Missing (HType HType.EventType) e.type_)) Right (Map.lookup e.type_ s.eventTypes)
+        kind <- lookupEventType s e.type_
         quantity <- moved s e
         let stocked = stockedBy e.flow
             handed q = case kind.transfers of
