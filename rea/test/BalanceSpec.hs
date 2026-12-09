@@ -2,7 +2,7 @@ module BalanceSpec (spec) where
 
 import Data.Map.Strict qualified as Map
 import Importer
-import Payload (Payload (RemovedEquivalence))
+import Payload (Payload (DefinedEquivalence, RemovedEquivalence))
 import Rea.Balance (Balance (..), Stocked (..), balances)
 import Rea.Equivalence (convert)
 import Rea.Past (asOf)
@@ -33,6 +33,11 @@ spec = describe "the stock of the importer on 31 May" $ do
         convert importer (day 3 3) dollar euro 100 `shouldBe` Right 92
         convert importer (day 3 20) dollar euro 100 `shouldBe` Right 90
         convert importer (day 3 1) dollar euro 100 `shouldBe` Left (NoEquivalence dollar euro (day 3 1))
+    it "reads the latest rate between two resource types, whichever way it was said" $ do
+        let since1June = importerWith [DefinedEquivalence (Equivalence euro dollar (5 / 4) (instant 6 1))]
+        convert since1June (day 5 31) dollar euro 100 `shouldBe` Right 91
+        convert since1June (day 6 10) dollar euro 100 `shouldBe` Right 80
+        convert since1June (day 6 10) euro dollar 100 `shouldBe` Right 125
     it "names the equivalence that is missing instead of counting zero" $
         convert (importerWith [RemovedEquivalence (Equivalence pallet kesar 900 (instant 1 1))]) (day 5 31) kesar pallet 2000
             `shouldBe` Left (NoEquivalence kesar pallet (day 5 31))
