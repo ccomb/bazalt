@@ -84,7 +84,8 @@ addGroup =
             , description =
                 "Add one group of a group type: the step 7 of the scale, the full-time employment, the family of tropical fruits. \
                 \\"holds\" is the kind of items it sorts (agent, resource_type, ...), and \"of_type\" narrows it to the items of one type of that kind: \
-                \a group of agents of the type Person. A group can carry figures (set_figure), which the quantity of a commitment type can read. \
+                \a group of agents of the type Person. This says what the group may hold; put_in_group says which items are in it. \
+                \A group can carry figures (set_figure), which the quantity of a commitment type can read. \
                 \The identifier of the new group is the \"uuid\" of the first fact written."
             }
         ( \context s (i :: AddGroup) ->
@@ -161,7 +162,9 @@ setFigure =
             , description =
                 "Give an item a named number that formulas can read: the index 600 of a step, the rate 0.4 of a kind of employment. \
                 \\"on\" is the identifier of the item (often a group), \"name\" the name of the figure, the same on every item that carries one \
-                \(\"Index\" on each step), and \"value\" the number. Setting it again replaces it."
+                \(\"Index\" on each step), and \"value\" the number. \
+                \The quantity of a commitment type reads a figure by this name, so spell it there as here. Setting it again replaces it: \
+                \every quantity computed from it changes, those already agreed included."
             }
         ( \_ s (i :: SetFigure) -> do
             entry <- found "item" s.index i.on

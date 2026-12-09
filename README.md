@@ -43,6 +43,38 @@ gateway/rundev.sh       # run the API and MCP server on :8082 (set BAZALT_GATEWA
 ./run.compose.sh        # run the full stack with docker compose
 ```
 
+## Talk to the engine
+
+Run the store, `dumb`, `ident` and the gateway, then point an MCP client at
+the gateway, with its token and the identifier of the agent the client
+speaks for:
+
+```json
+{
+  "mcpServers": {
+    "bazalt": {
+      "type": "http",
+      "url": "http://localhost:8082/mcp",
+      "headers": {
+        "Authorization": "Bearer <the token of BAZALT_GATEWAY_TOKEN>",
+        "X-Bazalt-Agent": "<the identifier of an agent>"
+      }
+    }
+  }
+}
+```
+
+An empty journal has no agent yet: add the first agent type and the first
+agent without the `X-Bazalt-Agent` header, then put the identifier of that
+agent in it. From there the client can be told a business in plain words:
+who the parties are, what is agreed, what happens, and what one wants to
+know.
+
+Every tool is also an HTTP route: `POST /api/v1/<operation>` with the same
+JSON input, and `GET /api/v1/openapi.json` describes them all. The tests of
+the gateway enter the two invented cases of [`docs/cases/`](docs/cases/)
+through these operations.
+
 ## License
 
 Apache-2.0.
