@@ -100,8 +100,9 @@ head. Page 122. State: absent.
 
 **Control**. Having a resource physically, without owning it. Importer:
 the carrier at sea, the warehouse keeper. Pages 56 to 58. State: an event
-type says whether its events hand over rights or the thing itself
-([ADR 0021](adr/0021-rights-and-control.md)), and the `rea` library
+type says whether its events hand over rights, the thing itself, or the
+rights back ([ADR 0021](adr/0021-rights-and-control.md),
+[ADR 0027](adr/0027-credit-note-as-return.md)), and the `rea` library
 computes what each agent holds apart from what it owns.
 
 **Custody**. The responsibility of an agent of the company for specific

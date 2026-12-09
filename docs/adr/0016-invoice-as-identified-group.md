@@ -2,7 +2,9 @@
 
 Date: 2026-11-06. Status: accepted, amended by
 [ADR 0024](0024-tax-law-as-contract-type.md): the payment and tax
-commitments an invoice brings together are created by terms, not entered.
+commitments an invoice brings together are created by terms, not entered;
+and by [ADR 0027](0027-credit-note-as-return.md): a credit note is an
+exchange the other way round, not a payment commitment made smaller.
 
 ## Context
 
