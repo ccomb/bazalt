@@ -153,24 +153,44 @@ handshake held = do
 send :: WS.Connection -> Message -> IO ()
 send conn = WS.sendTextData conn . JSON.encode
 
+-- | How the messages of a command are being sent.
+data Course
+    = -- | each after the answer to the one before
+      Waiting
+    | -- | one had no answer in time: the rest follows it without waiting
+      Following
+    | -- | one was refused: nothing more is sent
+      Stopped
+
 {- | The engine of a link. The messages of a command are sent in order, each
 after the answer to the one before, and nothing is sent after one that was
-not processed: a command is not left half written knowingly.
+refused: a command is not left half written knowingly. After one that has no
+answer in time, the rest is sent at once: the store then holds the whole
+command in its order, to be answered when a capability comes back.
 -}
 storeEngine :: Store -> Link s -> Engine s
 storeEngine store link =
     Engine
         { readState = state <$> readTVarIO (world link)
-        , submit = \context -> fmap snd . mapAccumM (hand context) (0, True)
+        , submit = \context -> fmap snd . mapAccumM (hand context) (0, Waiting)
         }
   where
-    hand :: Context -> (Int, Bool) -> Payload -> IO ((Int, Bool), Outcome)
-    hand context (position, going) fact
-        | going = (\outcome -> ((position + 1, outcome == Processed), outcome)) <$> deliver (requestFor context position fact)
-        | otherwise = pure ((position + 1, False), Refused "Not sent: an earlier message of this command was not processed.")
+    hand :: Context -> (Int, Course) -> Payload -> IO ((Int, Course), Outcome)
+    hand context (position, course) fact = case course of
+        Waiting -> next <$> deliver (timeout (patience store) . answerTo) request
+        Following -> next <$> deliver (fmap Just . answerSoFar) request
+        Stopped -> pure ((position + 1, Stopped), Refused "Not sent: an earlier fact of this request was refused.")
+      where
+        request = requestFor context position fact
+        next outcome = ((position + 1, after outcome), outcome)
+        after outcome = case (outcome, course) of
+            (Processed, _) -> course
+            (Pending, _) -> Following
+            (Refused _, _) -> Stopped
 
-    deliver :: Message -> IO Outcome
-    deliver msg = do
+    -- Send a request, then give its answer as the given way of waiting finds it.
+    deliver :: (UUID -> IO (Maybe Outcome)) -> Message -> IO Outcome
+    deliver await msg = do
         sent <- withMVar (wire link) $ \case
             Nothing -> pure False
             Just conn -> do
@@ -179,21 +199,26 @@ storeEngine store link =
                 -- request stays pending and is sent again at the next one.
                 True <$ attempt (send conn msg)
         if sent
-            then fromMaybe Pending <$> timeout (patience store) (answerTo (uuid (metadata msg)))
-            else pure (Refused "The store cannot be reached, so nothing was written. Try again later.")
+            then fromMaybe Pending <$> await (uuid (metadata msg))
+            else pure (Refused "The store cannot be reached, so this fact was not sent. Try again later.")
 
     answerTo :: UUID -> IO Outcome
     answerTo asked = atomically (readTVar (world link) >>= maybe retry pure . Map.lookup asked . answers)
 
+    answerSoFar :: UUID -> IO Outcome
+    answerSoFar asked = fromMaybe Pending . Map.lookup asked . answers <$> readTVarIO (world link)
+
 {- | The request that carries one message of a command: its identifier
-follows from the command's own, and its author is who made the request.
+follows from the command's own, and its author is who made the request. Each
+is dated one microsecond after the one before: wherever requests are sorted
+by time, the order of the command survives.
 -}
 requestFor :: Context -> Int -> Payload -> Message
 requestFor context position =
     Message
         Metadata
             { uuid = derivedUuid context ("message " <> T.pack (show position))
-            , when = arrivedAt context
+            , when = arrivedAt context + fromIntegral position / 1000000
             , from = [Gateway]
             , flow = Flow.Requested
             , author = callerId <$> caller context

@@ -55,10 +55,21 @@ spec = describe "the gateway behind the store" . around_ within $ do
         withStore [] (const (Answers (Flow.Error "This agent is still named by a contract."))) $ \port asked ->
             withGateway port $ \engine -> do
                 outcomes <- submit engine `flip` map (RemovedAgent . number) [1, 2] =<< bySeven
-                outcomes `shouldBe` [Refused "This agent is still named by a contract.", Refused "Not sent: an earlier message of this command was not processed."]
+                outcomes `shouldBe` [Refused "This agent is still named by a contract.", Refused "Not sent: an earlier fact of this request was refused."]
                 map payload <$> asked `shouldReturn` [RemovedAgent (number 1)]
 
-    it "says a fact is still pending when no answer comes in time, and asks again when the connection comes back" $
+    it "sends the rest of a request without waiting when a fact has no answer in time, and says all are pending" $
+        withStore [] (const StaysSilent) $ \port asked ->
+            withGateway port $ \engine -> do
+                outcomes <- submit engine `flip` map (RemovedAgent . number) [1, 2, 3] =<< bySeven
+                outcomes `shouldBe` [Pending, Pending, Pending]
+                eventually ((== 3) . length <$> asked)
+                sent <- asked
+                map payload sent `shouldBe` map (RemovedAgent . number) [1, 2, 3]
+                -- each fact is dated after the one before: sorted by time, they keep their order
+                map (when . metadata) sent `shouldSatisfy` (\times -> and (zipWith (<) times (drop 1 times)))
+
+    it "asks again, when the connection comes back, what had no answer" $
         withStore [] (\nth -> if nth == 1 then HangsUp else Answers Flow.Processed) $ \port asked ->
             withGateway port $ \engine -> do
                 outcomes <- submit engine `flip` [RemovedAgent (number 1)] =<< bySeven
@@ -71,7 +82,7 @@ spec = describe "the gateway behind the store" . around_ within $ do
     it "refuses at once when the store cannot be reached" $ do
         link <- newLink hold []
         outcomes <- submit (storeEngine (at 1) link) `flip` [RemovedAgent (number 1)] =<< bySeven
-        outcomes `shouldBe` [Refused "The store cannot be reached, so nothing was written. Try again later."]
+        outcomes `shouldBe` [Refused "The store cannot be reached, so this fact was not sent. Try again later."]
 
 -- | A test that waits for something that never comes fails, it does not hang.
 within :: IO () -> IO ()
@@ -107,7 +118,7 @@ withGateway port test = do
     bracket (forkIO (stayConnected (at port) link)) killThread $ \_ -> waitForSync link >> test (storeEngine (at port) link)
 
 -- | What the played store does with a request.
-data Reply = Answers Flow.MessageFlow | HangsUp
+data Reply = Answers Flow.MessageFlow | StaysSilent | HangsUp
 
 {- | A store played on a free port. It holds a journal, and does with each
 request what is said for the connection it came through, the first being
@@ -140,6 +151,7 @@ withStore journal reply test = bracket (WS.makeListenSocket "127.0.0.1" 0) close
         modifyIORef' asked (<> [msg])
         case reply nth of
             Answers flow -> send conn (setFlow flow (setCreator Service.Rules msg)) >> answering nth asked conn
+            StaysSilent -> answering nth asked conn
             HangsUp -> pure ()
 
 send :: WS.Connection -> Message -> IO ()
