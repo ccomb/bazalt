@@ -4,7 +4,7 @@
 
 The gateway does not know its users: a proxy in front of it does
 (@docs\/adr\/0012@). The proxy proves it is the proxy with one shared token,
-and names the REA agent each request is made for in a header. The header is
+and names the REA agent that makes each request in a header. The header is
 believed because the token was checked first.
 -}
 module Gateway.Auth (
