@@ -59,6 +59,8 @@ test-suite bazalt-rea-test
         , EvalSpec
         , ExchangeSpec
         , Importer
+        , Members
+        , MembersSpec
         , NameSpec
         , ProcessSpec
         , ScheduleSpec
