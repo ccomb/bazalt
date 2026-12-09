@@ -24,10 +24,11 @@ import CommitmentType.CommitmentType (CommitmentType (..))
 import Contract.Contract (Contract (..))
 import ContractType.ContractType (ContractType (..))
 import ContractType.Term (Creation (..), Effect (..), Party (..), Term (..), Trigger (..))
+import Control.Applicative ((<|>))
 import Control.Monad (mfilter)
 import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrd)
-import Data.Foldable (find, traverse_)
+import Data.Foldable (find, for_, traverse_)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe, maybeToList)
@@ -51,6 +52,7 @@ import ProcessType.ProcessType (ProcessType (..))
 import Rea.Eval (decimal)
 import Rea.Exchange (FollowUp (..), Links (..), followUp, fulfilledOf, links, lookupCommitment)
 import Rea.Exchange qualified as Exchange
+import Rea.Hierarchy (isAscendantOf)
 import Rea.Problem (Problem)
 import Rea.Problem qualified as Problem
 import Rea.Scope (member)
@@ -75,6 +77,8 @@ data Refusal
       ReceiverOutOfScope UUID UUID
     | -- | that resource or resource type is not among those the type, named second, lets flow
       ResourceOutOfScope UUID UUID
+    | -- | that commitment promises the thing named last, and the event moves the one named second
+      FulfilledInAnotherKind UUID UUID UUID
     | -- | that commitment would be fulfilled that much beyond what it promises
       FulfilledBeyondPromise UUID Rational
     | -- | the same as far as its promise is known: that problem kept a term from being computed, which may add to its price
@@ -105,6 +109,7 @@ describe = \case
     ProviderOutOfScope agent kind -> "The agent " <> text agent <> " cannot be the provider here: the type " <> text kind <> " does not let it provide. Name a provider that type allows, or use another type."
     ReceiverOutOfScope agent kind -> "The agent " <> text agent <> " cannot be the receiver here: the type " <> text kind <> " does not let it receive. Name a receiver that type allows, or use another type."
     ResourceOutOfScope item kind -> "The resource or resource type " <> text item <> " cannot flow here: the type " <> text kind <> " does not allow it. Name one that type allows, or use another type."
+    FulfilledInAnotherKind c moved promised -> "The commitment " <> text c <> " promises " <> text promised <> ", and an event that fulfils it moves " <> text moved <> ": an event fulfils a commitment with the resource it promises or, when it promises a type, with a thing of that type. Name the commitment the event answers, or have the event move what was promised."
     FulfilledBeyondPromise c excess -> "The commitment " <> text c <> " would be fulfilled " <> decimal excess <> " beyond what it promises. Lower the quantity fulfilled, or take back an event that already fulfils it."
     FulfilledBeyondKnownPromise c excess problem -> "The commitment " <> text c <> " would be fulfilled " <> decimal excess <> " beyond what it is known to promise. A term could not be computed, and it may add to that promise: correct this first. " <> Problem.describe problem
     CalledBeyondPromise c excess -> "The commitments made within the commitment " <> text c <> " would promise " <> decimal excess <> " more than it does. Lower the quantity, or agree on a further commitment and make these within it."
@@ -295,6 +300,12 @@ checkEvent s e = do
         present
         Allowed{type_ = t.uuid, providers = t.providers, receivers = t.receivers, resources = t.resources}
         Movement{uuid = e.uuid, provider = e.provider, receiver = e.receiver, flow = e.flow}
+    -- an event entered again still fulfils what it fulfilled: with what those commitments promise
+    for_ (Map.findWithDefault [] e.uuid l.fulfilledBy) $ \f -> traverse_ (inKind present f.commitment e.flow) (promised f.commitment)
+  where
+    l = links s
+    -- a commitment of the journal promises what its flow names, one a term created the resource type it is owed in
+    promised c = (whatFlows . (.flow) <$> Map.lookup c s.commitments) <|> ((.resourceType) <$> find ((== c) . (.uuid)) (snd (outcomes s l)).created)
 
 -- | The state once the resource of a flow is entered, its type being in the journal.
 creating :: State -> Flow -> Either Refusal State
@@ -312,6 +323,8 @@ checkCommitment s c = do
     traverse_ (known s (TType TType.Contract)) c.contract
     traverse_ paired c.inReturnFor
     traverse_ called c.within
+    -- a commitment entered again is still fulfilled by the same events: with what it now promises
+    for_ (Map.findWithDefault [] c.uuid l.fulfilling) $ \f -> traverse_ (\e -> inKind s c.uuid e.flow (whatFlows c.flow)) (Map.lookup f.event s.events)
   where
     -- a commitment entered again takes the place of its former self, so its links are read once it is in
     after = apply (AddedCommitment c) s
@@ -344,16 +357,32 @@ entered commitment promises its quantity and what terms add to its price,
 less what the commitments made within it promise in its place, as the
 schedule counts it. A commitment created by a term promises its amount.
 -}
+
+{- | An event fulfils a commitment with what it promises: that very resource
+or, when a type is promised, a thing of that type or of a type under it. A
+count of francs is no count of euros, whatever the quantity. What the event
+moves is read from the journal, not from the copy its flow carries.
+-}
+inKind :: State -> UUID -> Flow -> UUID -> Either Refusal ()
+inKind s commitment flow promised = refuseIf (not (isAscendantOf s moved promised)) (FulfilledInAnotherKind commitment moved promised)
+  where
+    moved = whatFlows flow
+
+-- | The resource or the resource type a flow names.
+whatFlows :: Flow -> UUID
+whatFlows = snd . flowed
+
 checkFulfilment :: State -> Fulfilment -> Either Refusal ()
 checkFulfilment s f = do
-    known s (TType TType.Event) f.event
+    e <- found s (TType TType.Event) s.events f.event
     done <- first Uncomputable (fulfilledOf after l f.commitment)
-    (promise, doubts) <- case Map.lookup f.commitment after.commitments of
+    (promised, promise, doubts) <- case Map.lookup f.commitment after.commitments of
         Just c -> do
             follow <- first Uncomputable (followUp after l c)
             -- a happening that could not be read may be one whose terms add to this price
-            pure (follow.promise - follow.called + sum [a.amount | a <- outcome.additions, a.to == c.uuid], unread)
-        Nothing -> maybe (Left (Unknown (TType TType.Commitment) f.commitment)) (\created -> Right (created.amount, [])) (find ((== f.commitment) . (.uuid)) outcome.created)
+            pure (whatFlows c.flow, follow.promise - follow.called + sum [a.amount | a <- outcome.additions, a.to == c.uuid], unread)
+        Nothing -> maybe (Left (Unknown (TType TType.Commitment) f.commitment)) (\created -> Right (created.resourceType, created.amount, [])) (find ((== f.commitment) . (.uuid)) outcome.created)
+    inKind s f.commitment e.flow promised
     refuseIf (done > promise) $ case doubts of
         [] -> FulfilledBeyondPromise f.commitment (done - promise)
         doubt : _ -> FulfilledBeyondKnownPromise f.commitment (done - promise) doubt

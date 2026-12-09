@@ -248,7 +248,9 @@ agent.
 **Known gap**: `rules` does not check identifiers (they go to `ident`, which
 checks nothing of this kind), values, configurations or group links, nor
 what an expression or a scope outside a type names. An item that only a
-scope or an expression names can still be removed. An event can be assigned
+scope or an expression names can still be removed. A resource entered again
+under another type, or a type moved under another one, is not checked against
+what already fulfils a commitment. An event can be assigned
 to commitments for more than it moved: a view that values it reports it.
 
 **Known gap**: the gateway cannot write while the store is out of reach: it

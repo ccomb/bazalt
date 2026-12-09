@@ -69,7 +69,8 @@ fulfils it, wholly or in part. State: recorded as a fact, with the
 quantity fulfilled, and counted by the `rea` library in the follow-up of
 a commitment, in what is settled of a due date and in the value of an
 event. The rules capability refuses a fulfilment beyond what the
-commitment promises.
+commitment promises, and one by an event that moves something else than
+what it promises.
 
 **Reservation**. A resource set aside for a commitment. Importer: the
 stock reserved "on the boat" for a customer who has not confirmed. State:

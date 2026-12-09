@@ -38,6 +38,8 @@ data Told = Told
     , payment :: UUID
     , beyondCall :: [Pair]
     -- ^ One more kilo delivered to Givre et Fils for its first call, which is delivered in full.
+    , otherPurée :: [Pair]
+    -- ^ One kilo of kesar purée delivered for the volume Givre et Fils agreed on, which is of alphonso purée and has room left.
     }
 
 {- | A State that collects a tax under its law, and the currency it is owed
@@ -149,6 +151,7 @@ story d = do
         void $ event foodSold (soleil, givre) lotA quantity due [(called, quantity)] (Just d1)
         called <$ move (quai, givre) lotA quantity due
     let beyondCall = ["type" .= foodSold, "provider" .= soleil, "receiver" .= givre, "resource" .= lotA, "quantity" .= n 1, "on" =: "2026-05-21", "fulfils" .= [object ["commitment" .= c, "quantity" .= n 1] | c <- take 1 calls]]
+    let otherPurée = ["type" .= foodSold, "provider" .= soleil, "receiver" .= givre, "resource" .= lotK, "quantity" .= n 1, "on" =: "2026-05-21", "fulfils" .= [object ["commitment" .= givreVolume, "quantity" .= n 1]]]
     void $ event payment (givre, soleil) euro 10919.25 "2026-06-12" [(givreOwes, 10919.25)] Nothing
     -- the storage invoice
     let monday day = ["on" =: day]
@@ -164,7 +167,7 @@ story d = do
     void $ event swissFood (soleil, glaces) apricot 1000 "2026-06-10" [(glacesOrder, 1000)] Nothing
     (carriageOrder, _) <- exchange carriageContract "2026-06-10" (promise serviceOrder (jura, soleil) roadFreight 1 "2026-06-10") (promise moneyOwed (soleil, jura) franc 300 "2026-07-10")
     void $ event swissService (jura, soleil) roadFreight 1 "2026-06-10" [(carriageOrder, 1)] Nothing
-    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall}
+    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée}
 
 {- | A line of a schedule as the case writes it: the day, the currency, the
 way and the amount. The lines of one day come in the order of the identifiers
@@ -260,6 +263,9 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
 
     it "refuses a delivery to Givre et Fils of more than it called" $ \(d, told) ->
         refused d "record_event" told.beyondCall `shouldReturn` Just "unprocessable"
+
+    it "refuses kesar purée delivered for a commitment that promises alphonso purée" $ \(d, told) ->
+        refused d "record_event" told.otherPurée `shouldReturn` Just "unprocessable"
 
     it "refuses goods handed over by an agent the type of the event does not let provide" $ \(d, told) -> do
         keeper <- new d "add_type" ["kind" =: "agent_type", "name" =: "Warehouse keeper"]

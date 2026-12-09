@@ -20,9 +20,9 @@ for the person or the AI agent who has to correct it.
 
 It checks what the types cannot: that everything a fact points at exists
 and is of the right kind, that the participants and the resource of an
-event or a commitment are within the scopes of its type, that a quantity
-fulfilled does not exceed what was promised, that an item still in use is
-not removed.
+event or a commitment are within the scopes of its type, that an event
+fulfils a commitment with what it promises and for no more than it
+promises, that an item still in use is not removed.
 
 A fact is checked against the state made of the facts already accepted, in
 the order `store` received them: between two conflicting entries, the

@@ -41,6 +41,7 @@ import Rea.State (apply, empty)
 import Rea.Terms (Created (amount, provider, source, uuid), Outcome (..), Source (..), outcomes)
 import Resource.Resource (Resource (Resource))
 import ResourceType.Equivalence (Equivalence (Equivalence))
+import ResourceType.ResourceType (ResourceType (ResourceType))
 import Scope (Scope (..))
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
@@ -135,6 +136,45 @@ spec = do
                 out provider receiver = happened extra warehouseOut (provider, receiver) "900" (lot lotA) (instant 6 2)
             check s (out givre quai) `shouldBe` Left (ProviderOutOfScope givre warehouseOut)
             check s (out depot givre) `shouldBe` Right ()
+
+    describe "what fulfils a commitment" $ do
+        it "is the thing it promises: dollars do not pay a debt in euros, whatever the quantity" $ do
+            let paid unit = importerWith [AddedCommitment (moneyFrom another), happened extra payment (givre, soleil) "100" (of_ unit) (instant 6 30)]
+            check (paid dollar) (fulfils extra another 100) `shouldBe` Left (FulfilledInAnotherKind another dollar euro)
+            check (paid euro) (fulfils extra another 100) `shouldBe` Right ()
+        it "is a lot of the type promised: kesar purée does not deliver alphonso purée" $ do
+            -- what is left of the volume Givre et Fils agreed on, which promises alphonso purée
+            let delivered thing = importerWith [happened extra foodSoldInFrance (soleil, givre) "1" thing (instant 5 21)]
+            check (delivered (lot lotK)) (fulfils extra givreVolume 1) `shouldBe` Left (FulfilledInAnotherKind givreVolume lotK alphonso)
+            check (delivered (lot lotA)) (fulfils extra givreVolume 1) `shouldBe` Right ()
+        it "may be of a type under the one promised" $ do
+            let cash = nth 407
+                paid = importerWith [AddedResourceType (ResourceType HType.ResourceType cash (Just euro)), AddedCommitment (moneyFrom another), happened extra payment (givre, soleil) "100" (of_ cash) (instant 6 30)]
+            check paid (fulfils extra another 100) `shouldBe` Right ()
+        it "is the currency of a commitment a term created" $
+            for_ taxOnFirstDelivery $ \owed ->
+                check (importerWith [happened extra payment (soleil, france) "570" (of_ dollar) (instant 6 20)]) (fulfils extra owed.uuid 569.25)
+                    `shouldBe` Left (FulfilledInAnotherKind owed.uuid dollar euro)
+        it "is the very lot, when the commitment names one: another lot of the same purée does not deliver it" $ do
+            let twin = nth 408
+                reserved thing =
+                    importerWith
+                        [ AddedResource (Resource TType.Resource twin alphonso 500)
+                        , AddedCommitment (promise another goodsOrder (soleil, givre) "100" (lot lotA) (instant 6 1, instant 6 5))
+                        , happened extra foodSoldInFrance (soleil, givre) "100" thing (instant 6 5)
+                        ]
+            check (reserved (ResourceFlow (Resource TType.Resource twin alphonso 500))) (fulfils extra another 100) `shouldBe` Left (FulfilledInAnotherKind another twin lotA)
+            check (reserved (lot lotA)) (fulfils extra another 100) `shouldBe` Right ()
+        it "is read from the journal: a flow that says the kesar lot is alphonso purée does not make it so" $ do
+            let lying = importerWith [happened extra foodSoldInFrance (soleil, givre) "1" (ResourceFlow (Resource TType.Resource lotK alphonso 2000)) (instant 5 21)]
+            check lying (fulfils extra givreVolume 1) `shouldBe` Left (FulfilledInAnotherKind givreVolume lotK alphonso)
+        it "holds when the event is entered again: the payment of Givre et Fils cannot become dollars" $ do
+            let paidIn unit = happened payGivre payment (givre, soleil) "10919.25" (of_ unit) (instant 6 12)
+            check importer (paidIn dollar) `shouldBe` Left (FulfilledInAnotherKind givreOwes dollar euro)
+            check importer (paidIn euro) `shouldBe` Right ()
+        it "holds when the commitment is entered again: what Givre et Fils owes, already paid in euros, cannot become dollars" $
+            [check importer (AddedCommitment c{flow = of_ dollar}) | AddedCommitment c <- journal, c.uuid == givreOwes]
+                `shouldBe` [Left (FulfilledInAnotherKind givreOwes euro dollar)]
 
     describe "a quantity fulfilled" $ do
         it "counts the tax a term adds to the price of an invoice line, and no more" $ do
@@ -313,5 +353,7 @@ spec = do
         it "names what is wrong, with the identifiers" $ do
             Rules.describe (Unknown (HType HType.AgentType) nowhere)
                 `shouldBe` "This fact names the agent type 00000000-0000-0000-0000-0000000003e7, which is not in the journal. Add it first, or correct the identifier."
+            Rules.describe (FulfilledInAnotherKind call2 kesar alphonso)
+                `shouldBe` "The commitment 00000000-0000-0000-0000-00000000006d promises 00000000-0000-0000-0000-000000000016, and an event that fulfils it moves 00000000-0000-0000-0000-000000000017: an event fulfils a commitment with the resource it promises or, when it promises a type, with a thing of that type. Name the commitment the event answers, or have the event move what was promised."
             Rules.describe (FulfilledBeyondPromise call2 300)
                 `shouldBe` "The commitment 00000000-0000-0000-0000-00000000006d would be fulfilled 300 beyond what it promises. Lower the quantity fulfilled, or take back an event that already fulfils it."
