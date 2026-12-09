@@ -51,9 +51,10 @@ data Hub = Hub
     { journalPath :: FilePath
     , stateMV :: MVar State
     , bus :: Chan (Origin, Message)
-    -- ^ every accepted message, duplicated for each browser
-    , toStore :: Chan (Origin, Message)
-    -- ^ the same messages, kept while the store is away
+    {- ^ every accepted message. Each browser reads a copy of the channel; the
+    link to the store reads the channel itself, which keeps the messages while
+    the store is away and lets go of them once they are forwarded.
+    -}
     }
 
 myself :: Service
@@ -140,7 +141,7 @@ clientApp hub conn = do
     -- again, in the order they were made
     mapM_ (send conn . addVisited myself) (oldestFirst (pending state))
     let forward = Monad.forever $ do
-            (origin, msg) <- readChan (toStore hub)
+            (origin, msg) <- readChan (bus hub)
             Monad.unless (origin == FromStore) $ send conn (addVisited myself msg)
         takeIn msg = case announced (payload msg) of
             Just _ -> putStrLn "Finished syncing from Store"
@@ -205,8 +206,7 @@ serve (Options d host port msgPath storeHost storePort) = do
     msgs <- loadJournal msgPath
     let state = foldl update emptyState msgs -- TODO foldr or strict foldl ?
     putStrLn $ "Computed State:" ++ show state
-    busChan <- newChan
-    hub <- Hub msgPath <$> newMVar state <*> pure busChan <*> dupChan busChan
+    hub <- Hub msgPath <$> newMVar state <*> newChan
     -- keep connection to the Store
     firstTime <- getPOSIXTime
     _ <- forkIO $ reconnectClient 1 firstTime storeHost storePort hub
