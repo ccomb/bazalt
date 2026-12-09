@@ -11,7 +11,7 @@ A refusal is a status and a body @{"error": {"code": …, "message": …}}@, the
 message being a sentence that says what to do next. A command answers what
 became of each message it asked to write, under the status that sums them up.
 -}
-module Gateway.Http (httpApp) where
+module Gateway.Http (httpApp, replied) where
 
 import Data.Aeson (ToJSON, Value (..), eitherDecode, encode, object, (.=))
 import Data.Aeson.Key (fromText)
@@ -43,27 +43,30 @@ httpApp server registry engine req respond = case (requestMethod req, pathInfo r
         context <- newContext caller
         answered <$> execute engine context operation input
     notJson :: String -> Response
-    notJson err = refusal (InvalidInput ("The body is not JSON: " <> T.pack err <> ". Send the input as a JSON object, {} when the operation takes none."))
+    notJson err = answered (Left (InvalidInput ("The body is not JSON: " <> T.pack err <> ". Send the input as a JSON object, {} when the operation takes none.")))
 
 {- | The answer to a call that ran: the output, or the refusal under the
 status that tells its kind. 'openApi' describes each status a command answers
 here, and a test holds the two together.
 -}
 answered :: Either Refusal Answer -> Response
-answered = \case
-    Left refused -> refusal refused
-    Right (Output output) -> jsonResponse status200 output
-    Right (Outcomes messages) -> case overall (map snd messages) of
-        Processed -> jsonResponse status200 (outcomesJson messages)
-        -- Taken, and not known to be done.
-        Pending -> jsonResponse status202 (outcomesJson messages)
-        Refused _ -> jsonResponse status422 (errorFields RefusedCode "The engine refused at least one message of this command. See the outcome of each; those marked processed were written." <> outcomesJson messages)
+answered = uncurry jsonResponse . replied
 
-refusal :: Refusal -> Response
-refusal refused = case refused of
-    InvalidInput _ -> refuse status400 InvalidInputCode (sentence refused)
-    Unprocessable _ -> refuse status422 RefusedCode (sentence refused)
-    NotFound _ -> refuse status404 NotFoundCode (sentence refused)
+-- | The same answer before it is a response: its status and its body. The command line gives the same.
+replied :: Either Refusal Answer -> (Status, Value)
+replied = \case
+    Left refused -> refused `under` sentence refused
+    Right (Output output) -> (status200, output)
+    Right (Outcomes messages) -> case overall (map snd messages) of
+        Processed -> (status200, Object (outcomesJson messages))
+        -- Taken, and not known to be done.
+        Pending -> (status202, Object (outcomesJson messages))
+        Refused _ -> (status422, Object (errorFields RefusedCode "The engine refused at least one message of this command. See the outcome of each; those marked processed were written." <> outcomesJson messages))
+  where
+    refused `under` message = case refused of
+        InvalidInput _ -> (status400, Object (errorFields InvalidInputCode message))
+        Unprocessable _ -> (status422, Object (errorFields RefusedCode message))
+        NotFound _ -> (status404, Object (errorFields NotFoundCode message))
 
 refuse :: Status -> ErrorCode -> Text -> Response
 refuse status code = jsonResponse status . errorFields code
