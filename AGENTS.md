@@ -262,6 +262,12 @@ under another type, or a type moved under another one, is not checked against
 what already fulfils a commitment. An event can be assigned
 to commitments for more than it moved: a view that values it reports it.
 
+**Known gap**: the studio keeps one value per name and per item, the one
+that holds from the latest instant, and computes with it whatever the day.
+Only the `rea` library reads the values of the day a quantity was agreed on
+(`docs/adr/0028`). A commitment entered in the studio is written as agreed on
+the day it is due, so it reads the values of that day.
+
 **Known gap**: the gateway cannot write while the store is out of reach: it
 refuses, where the vision wants every interface to keep the fact and send it
 later.

@@ -25,7 +25,7 @@ which carries a rate. The fee is the index times the rate.
 | Blaise | Step 4 | 450 | Full time | 0.4 | 180 € |
 | Chloé | Step 7 | 600 | Part time | 0.2 | 120 € |
 
-Changing the rate of an employment type changes the fee of every member
+Correcting the rate of an employment type changes the fee of every member
 who has it, with nothing else to touch.
 
 ## The year 2026
@@ -36,6 +36,12 @@ On 5 January the association grants each of the three a membership for
 - Ada pays 100 € on 15 January and 140 € on 10 March.
 - Blaise pays 200 € on 20 January: 20 € more than he owes.
 - Chloé pays nothing.
+
+## The year 2027
+
+From 1 January 2027 the rate of full time is 0.5. The fees of 2026 stay as
+they are. On 5 January 2027 the association grants Ada a membership for
+2027: her fee is 600 times 0.5, which makes 300 €.
 
 ## What the association wants to know
 
