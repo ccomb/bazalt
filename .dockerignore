@@ -1,0 +1,9 @@
+# Build products and local state. None of it belongs in an image, and data/
+# holds event logs that may carry personal data.
+.git
+dist-newstyle
+build
+studio/build
+**/data
+**/node_modules
+**/elm-stuff
