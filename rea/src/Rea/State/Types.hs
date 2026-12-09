@@ -17,6 +17,7 @@ module Rea.State.Types (
     LinkKey (..),
     ReconciliationKey (..),
     FulfilmentKey (..),
+    EquivalenceKey (..),
     empty,
     identifierKey,
     valueKey,
@@ -26,6 +27,7 @@ module Rea.State.Types (
     linkKey,
     reconciliationKey,
     fulfilmentKey,
+    equivalenceKey,
     scopeKey,
 ) where
 
@@ -43,6 +45,7 @@ import Data.Map.Strict qualified as Map
 import Data.Ord (comparing)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Time.Clock.POSIX (POSIXTime)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Event.Event (Event)
@@ -57,6 +60,7 @@ import Process.Process (Process)
 import Process.Reconcile qualified as Reconcile
 import ProcessType.ProcessType (ProcessType)
 import Resource.Resource (Resource)
+import ResourceType.Equivalence qualified as Equivalence
 import ResourceType.ResourceType (ResourceType)
 import Scope (Scope (..))
 import Type (Type (..))
@@ -91,6 +95,7 @@ data State = State
     , grouped :: Map LinkKey GroupLink.Link
     , reconciliations :: Map ReconciliationKey Reconcile.Reconciliation
     , fulfilments :: Map FulfilmentKey Fulfilment.Fulfilment
+    , equivalences :: Map EquivalenceKey Equivalence.Equivalence
     }
     deriving (Eq, Show)
 
@@ -160,6 +165,10 @@ quantity is not part of it: fulfilling again replaces.
 data FulfilmentKey = FulfilmentKey UUID UUID
     deriving (Eq, Ord, Show)
 
+-- | What tells two equivalences apart: the two resource types, then the date it holds from.
+data EquivalenceKey = EquivalenceKey UUID UUID POSIXTime
+    deriving (Eq, Ord, Show)
+
 empty :: State
 empty =
     State
@@ -186,6 +195,7 @@ empty =
         , grouped = Map.empty
         , reconciliations = Map.empty
         , fulfilments = Map.empty
+        , equivalences = Map.empty
         }
 
 identifierKey :: Identifier.Identifier -> FieldKey
@@ -213,6 +223,9 @@ reconciliationKey r = ReconciliationKey r.event r.process
 
 fulfilmentKey :: Fulfilment.Fulfilment -> FulfilmentKey
 fulfilmentKey f = FulfilmentKey f.event f.commitment
+
+equivalenceKey :: Equivalence.Equivalence -> EquivalenceKey
+equivalenceKey e = EquivalenceKey e.from e.to e.since
 
 -- | The port of @Scope.toString@.
 scopeKey :: Scope -> ScopeKey

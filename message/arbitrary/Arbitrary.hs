@@ -50,6 +50,7 @@ import Process.Process (Process)
 import Process.Reconcile (Reconciliation)
 import ProcessType.ProcessType (ProcessType)
 import Resource.Resource (Resource)
+import ResourceType.Equivalence (Equivalence)
 import ResourceType.ResourceType (ResourceType)
 import Scope (Scope (..))
 import Service (Service)
@@ -170,6 +171,7 @@ instance Arbitrary ProcessType where arbitrary = genericArbitraryU
 instance Arbitrary ProcessTypeLink where arbitrary = genericArbitraryU
 instance Arbitrary Reconciliation where arbitrary = genericArbitraryU
 instance Arbitrary Fulfilment where arbitrary = genericArbitraryU
+instance Arbitrary Equivalence where arbitrary = genericArbitraryU
 instance Arbitrary Transfer where arbitrary = genericArbitraryU
 instance Arbitrary Term where arbitrary = genericArbitraryU
 instance Arbitrary Trigger where arbitrary = genericArbitraryU

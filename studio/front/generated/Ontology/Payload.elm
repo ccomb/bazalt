@@ -34,6 +34,7 @@ import Ontology.Process.Process
 import Ontology.Process.Reconcile
 import Ontology.ProcessType.ProcessType
 import Ontology.Resource.Resource
+import Ontology.ResourceType.Equivalence
 import Ontology.ResourceType.ResourceType
 import Ontology.Value.Value
 import Ontology.Value.ValueType
@@ -90,6 +91,8 @@ type Payload
     | Unreconciled Ontology.Process.Reconcile.Reconciliation
     | Fulfilled Ontology.Commitment.Fulfilment.Fulfilment
     | Unfulfilled Ontology.Commitment.Fulfilment.Fulfilment
+    | DefinedEquivalence Ontology.ResourceType.Equivalence.Equivalence
+    | RemovedEquivalence Ontology.ResourceType.Equivalence.Equivalence
 
 
 payloadEncoder : Payload -> Json.Encode.Value
@@ -371,6 +374,18 @@ payloadEncoder a =
                 , ( "load", Ontology.Commitment.Fulfilment.fulfilmentEncoder b )
                 ]
 
+        DefinedEquivalence b ->
+            Json.Encode.object
+                [ ( "what", Json.Encode.string "DefinedEquivalence" )
+                , ( "load", Ontology.ResourceType.Equivalence.equivalenceEncoder b )
+                ]
+
+        RemovedEquivalence b ->
+            Json.Encode.object
+                [ ( "what", Json.Encode.string "RemovedEquivalence" )
+                , ( "load", Ontology.ResourceType.Equivalence.equivalenceEncoder b )
+                ]
+
 
 payloadDecoder : Json.Decode.Decoder Payload
 payloadDecoder =
@@ -568,6 +583,14 @@ payloadDecoder =
                     "Unfulfilled" ->
                         Json.Decode.succeed Unfulfilled
                             |> Json.Decode.Pipeline.required "load" Ontology.Commitment.Fulfilment.fulfilmentDecoder
+
+                    "DefinedEquivalence" ->
+                        Json.Decode.succeed DefinedEquivalence
+                            |> Json.Decode.Pipeline.required "load" Ontology.ResourceType.Equivalence.equivalenceDecoder
+
+                    "RemovedEquivalence" ->
+                        Json.Decode.succeed RemovedEquivalence
+                            |> Json.Decode.Pipeline.required "load" Ontology.ResourceType.Equivalence.equivalenceDecoder
 
                     _ ->
                         Json.Decode.fail "No matching constructor"

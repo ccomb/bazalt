@@ -30,6 +30,7 @@ library
         , bazalt-message
         , containers
         , text
+        , time
         , uuid
 
     hs-source-dirs:   src
