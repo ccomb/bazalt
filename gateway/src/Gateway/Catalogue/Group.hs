@@ -15,6 +15,7 @@ module Gateway.Catalogue.Group (
 ) where
 
 import Data.Aeson (FromJSON)
+import Data.List (sort)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -32,8 +33,9 @@ import Group.Link qualified as GroupLink
 import GroupType.GroupType qualified as GroupType
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedGroupType, AddedValue, AddedValueType, DefinedGroup, Grouped, Ungrouped))
-import Rea.Hierarchy (groupsOf)
-import Rea.State (Entry (..), State (..))
+import Rea.Calendar (dayOf)
+import Rea.Hierarchy (groupsOn)
+import Rea.State (Entry (..), LinkKey (..), Standing (..), State (..))
 import Scope (Scope (HasType, HasUserType))
 import Tree qualified
 import Type (Type (..))
@@ -99,6 +101,7 @@ addGroup =
 data PutInGroup = PutInGroup
     { item :: UUID
     , group :: UUID
+    , since :: Maybe Day
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed PutInGroup
@@ -112,20 +115,24 @@ putInGroup =
             , description =
                 "Say that an item is in a group: this member is on the step 7, this product is a tropical fruit. \"item\" is the identifier of any item \
                 \of the journal, \"group\" the identifier of the group. When the type of the group lets an item be in one group only, \
-                \the item leaves the group of that type it was in: a member put on the step 8 is no longer on the step 7."
+                \the item leaves the group of that type it was in: a member put on the step 8 is no longer on the step 7. \
+                \\"since\" is the day the item is in the group from: a quantity is computed with the groups of the day it was agreed on, \
+                \so a member who moves to another step on 1 March keeps the fees agreed before. Without \"since\" the item is in the group \
+                \from the beginning, which corrects where it was put that way: every quantity computed from it changes, those already agreed included. \
+                \A move entered for a wrong day is taken back by putting the item again, from that same day, in the group it was in."
             }
         ( \_ s (i :: PutInGroup) -> do
             entry <- found "item" s.index i.item
             into <- found "group" s.groups i.group
             kind <- found "group type" s.groupTypes into.type_
-            let left =
-                    [ Ungrouped (GroupLink.Link entry.kind i.item group 0)
-                    | kind.unique
-                    , group <- groupsOf s i.item
-                    , group /= i.group
-                    , fmap (.type_) (Map.lookup group s.groups) == Just into.type_
-                    ]
-            pure (left <> [Grouped (GroupLink.Link entry.kind i.item i.group 0)])
+            let from = maybe 0 instant i.since
+                link = GroupLink.Link entry.kind i.item
+                rival group = kind.unique && group /= i.group && fmap (.type_) (Map.lookup group s.groups) == Just into.type_
+                -- from that instant the item leaves the group of that type it is in by then
+                left = [Ungrouped (link group from) | group <- groupsOn (dayOf from) s i.item, rival group]
+                -- and it is in this one until it enters the next group of that type, when it was put in one for a later day
+                later = [since | (LinkKey item group since, way) <- Map.toList s.grouped, item == i.item, rival group, since > from, way == In]
+            pure (left <> [Grouped (link i.group from)] <> [Ungrouped (link i.group next) | next <- take 1 (sort later)])
         )
 
 takeOutOfGroup :: Operation State
@@ -134,14 +141,15 @@ takeOutOfGroup =
         About
             { name = "take_out_of_group"
             , title = "Take an item out of a group"
-            , description = "Say that an item is no longer in a group it was put in. \"item\" is the identifier of the item, \"group\" the identifier of the group."
+            , description =
+                "Say that an item is no longer in a group it is in. \"item\" is the identifier of the item, \"group\" the identifier of the group, \
+                \and \"since\" the day it is out of the group from: a day on which it is in the group. Without \"since\" it is out from the beginning. \
+                \It is out until the next day it was put in the group from, if there is one. \
+                \This does not take back a move between two groups of a type that lets an item be in one only: \
+                \to take such a move back, put the item again, from the same day, in the group it was in."
             }
-        ( \_ s (i :: PutInGroup) -> do
-            entry <- found "item" s.index i.item
-            if i.group `elem` groupsOf s i.item
-                then Right [Ungrouped (GroupLink.Link entry.kind i.item i.group 0)]
-                else Left (NotFound "This item is not in this group.")
-        )
+        -- the rules refuse it when the item is not in the group on that day
+        (\_ s (i :: PutInGroup) -> (\entry -> [Ungrouped (GroupLink.Link entry.kind i.item i.group (maybe 0 instant i.since))]) <$> found "item" s.index i.item)
 
 data SetFigure = SetFigure
     { on :: UUID

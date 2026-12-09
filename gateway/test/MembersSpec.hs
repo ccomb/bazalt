@@ -32,6 +32,10 @@ data Told = Told
     -- ^ A commitment type that computes no quantity.
     , blaise :: UUID
     , step7 :: UUID
+    , chloe :: UUID
+    , step4 :: UUID
+    , newStep :: [Pair]
+    -- ^ A step the case does not have: step 9.
     , rules :: UUID
     -- ^ The contract type of the memberships.
     , tooMuch :: [Pair]
@@ -87,6 +91,7 @@ story d = do
             let event kind (provider, receiver) resource quantity = ["type" .= kind, "provider" .= provider, "receiver" .= receiver, "resource" .= resource, "quantity" .= n quantity, "on" =: "2026-02-01"]
                 tooMuch = event payment (chloe, jardiniers) euro 150 <> ["fulfils" .= [object ["commitment" .= chloeFee, "quantity" .= n 150]]]
                 toNoPerson = event granted (jardiniers, jardiniers) membership 1
+                newStep = ["name" =: "Step 9", "type" .= step, "holds" =: "agent", "of_type" .= person]
                 nextYear =
                     [ "agreed" =: "2027-01-05"
                     , "given" .= promise owed (jardiniers, ada) membership 1 "2027-01-05"
@@ -96,7 +101,7 @@ story d = do
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
             blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, rules, tooMuch, toNoPerson, nextYear, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            pure Told{jardiniers, fees, blaisePaid, fullTime, owed, blaise, step7, chloe, step4, newStep, rules, tooMuch, toNoPerson, nextYear, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
         _ -> fail "the case has three members"
 
 -- | One more contract under the rules of the association.
@@ -180,5 +185,23 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         map (\(fee, _, _) -> fee) <$> followed d told [] `shouldReturn` [n 300, n 300, n 120]
 
     it "refuses to take a member out of a group it is not in" $ \(d, told) ->
-        refused d "take_out_of_group" ["item" .= told.blaise, "group" .= told.fullTime] *> refused d "take_out_of_group" ["item" .= told.jardiniers, "group" .= told.step7]
-            `shouldReturn` Just "not found"
+        refused d "take_out_of_group" ["item" .= told.jardiniers, "group" .= told.step7] `shouldReturn` Just "unprocessable"
+
+    it "keeps Chloé's fee of 2026 when she moves to step 4 on 1 March 2027" $ \(d, told) -> do
+        moved <- write d "put_in_group" ["item" .= told.chloe, "group" .= told.step4, "since" =: "2027-03-01"]
+        map (at ["what"] . toJSON) moved `shouldBe` ["Ungrouped", "Grouped"]
+        chloeFee d told `shouldReturn` [n 120]
+
+    it "refuses to take her out of step 4 from the beginning, where she is from 1 March 2027 only" $ \(d, told) -> do
+        refused d "take_out_of_group" ["item" .= told.chloe, "group" .= told.step4] `shouldReturn` Just "unprocessable"
+        refused d "take_out_of_group" ["item" .= told.chloe, "group" .= told.step4, "since" =: "2027-02-28"] `shouldReturn` Just "unprocessable"
+
+    it "ends a step corrected from the beginning where her later move begins, so that she is on one step each day" $ \(d, told) -> do
+        step9 <- new d "add_group" told.newStep
+        void $ write d "set_figure" ["on" .= step9, "name" =: "Index", "value" .= n 700]
+        corrected <- write d "put_in_group" ["item" .= told.chloe, "group" .= step9]
+        map (at ["what"] . toJSON) corrected `shouldBe` ["Ungrouped", "Grouped", "Ungrouped"]
+        -- the index 700 of step 9 times the rate 0.2 of part time
+        chloeFee d told `shouldReturn` [n 140]
+  where
+    chloeFee d told = for (drop 2 told.fees) (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c])
