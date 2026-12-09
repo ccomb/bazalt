@@ -1,6 +1,5 @@
 module Scope.View exposing (selectScope, toDisplay)
 
-import Ontology.Type as Type
 import Configuration.Zone.View exposing (displayZone)
 import Dict
 import Element exposing (Element, alignTop, column, el, fill, minimum, none, padding, paddingXY, row, shrink, spacing, text, width, wrappedRow)
@@ -11,6 +10,7 @@ import Hierarchy.Hierarchic as H
 import Hierarchy.Type as HType
 import Ontology.Configuration.Zone exposing (Zone(..))
 import Ontology.Scope exposing (Scope(..))
+import Ontology.Type as Type
 import Scope
 import State exposing (State)
 import Type
