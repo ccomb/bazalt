@@ -29,6 +29,7 @@ library
         , Rea.Past
         , Rea.Position
         , Rea.Problem
+        , Rea.Process
         , Rea.Schedule
         , Rea.Scope
         , Rea.State
@@ -59,6 +60,7 @@ test-suite bazalt-rea-test
         , ExchangeSpec
         , Importer
         , NameSpec
+        , ProcessSpec
         , ScheduleSpec
         , ScopeSpec
         , StateSpec
