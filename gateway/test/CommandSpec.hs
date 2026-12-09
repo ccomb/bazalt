@@ -9,8 +9,9 @@ module CommandSpec (spec) where
 import Data.Aeson (Value (..), encode, object, toJSON, (.=))
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.UUID qualified as UUID
 import Gateway.Engine (Engine (..))
-import Gateway.Operation (Context (..), callerText, derivedUuid)
+import Gateway.Operation (Context (..), callerId, derivedUuid)
 import Payload (Payload (..))
 import Test.Hspec
 import Toy
@@ -26,17 +27,17 @@ spec :: Spec
 spec = describe "a command" $ do
     it "hands its messages to the engine, in order, with who asked and one request for all" $ do
         (app, engine) <- toyGateway
-        reply <- send app (asking "POST" ["api", "v1", "remove_resources"] (bearer <> [("X-Bazalt-Agent", "agent-7")])) (encode (removing ["shelf", "crate"]))
+        reply <- send app (asking "POST" ["api", "v1", "remove_resources"] (bearer <> [("X-Bazalt-Agent", "00000000-0000-0000-0000-000000000007")])) (encode (removing ["shelf", "crate"]))
         written <- journal <$> readState engine
         status reply `shouldBe` 200
-        map (fmap callerText . caller . fst) written `shouldBe` [Just "agent-7", Just "agent-7"]
+        map (fmap (UUID.toText . callerId) . caller . fst) written `shouldBe` [Just "00000000-0000-0000-0000-000000000007", Just "00000000-0000-0000-0000-000000000007"]
         map (request . fst) written `shouldBe` map (request . fst) (take 1 written <> take 1 written)
         map snd written `shouldBe` [RemovedResource (derivedUuid asked label) | ((asked, _), label) <- zip written ["shelf", "crate"]]
 
-    it "names no one when the proxy names no one, and refuses a name it cannot read" $ do
+    it "names no one when the proxy names no one, and refuses a name that is not the identifier of an agent" $ do
         (app, engine) <- toyGateway
         anonymous <- callApi app "remove_resources" (removing ["shelf"])
-        blank <- send app (asking "POST" ["api", "v1", "remove_resources"] (bearer <> [("X-Bazalt-Agent", " ")])) (encode (removing ["crate"]))
+        blank <- send app (asking "POST" ["api", "v1", "remove_resources"] (bearer <> [("X-Bazalt-Agent", "agent-7")])) (encode (removing ["crate"]))
         written <- journal <$> readState engine
         (status anonymous, status blank) `shouldBe` (200, 400)
         map (caller . fst) written `shouldBe` [Nothing]

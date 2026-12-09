@@ -33,7 +33,7 @@ module Gateway.Operation (
     Context (..),
     Caller,
     callerNamed,
-    callerText,
+    callerId,
     RequestId (..),
     derivedUuid,
 
@@ -83,6 +83,7 @@ import Data.Text.Encoding (encodeUtf8)
 import Data.Time.Clock.POSIX (POSIXTime)
 import Data.Typeable (Typeable)
 import Data.UUID (UUID)
+import Data.UUID qualified as UUID
 import Data.UUID.V5 (generateNamed)
 import GHC.Generics (Generic, Rep)
 import Payload (Payload)
@@ -294,21 +295,20 @@ data Context = Context
     }
     deriving (Eq, Show)
 
-{- | The REA agent a request is made for, as the proxy in front of the engine
-names it. The gateway does not know the agents: whoever reads the state
-resolves the name.
+{- | The REA agent that makes a request, as the proxy in front of the engine
+names it: by its identifier. The facts the request writes name it as their
+author (ADR 0020). The gateway does not know the agents: whether this one
+exists is checked with the rest of the journal.
 -}
-newtype Caller = Caller Text
+newtype Caller = Caller UUID
     deriving (Eq, Ord, Show)
 
--- | A caller, unless the name is blank.
+-- | A caller, when the text is the identifier of an agent.
 callerNamed :: Text -> Maybe Caller
-callerNamed text
-    | T.null (T.strip text) = Nothing
-    | otherwise = Just (Caller (T.strip text))
+callerNamed = fmap Caller . UUID.fromText . T.strip
 
-callerText :: Caller -> Text
-callerText (Caller text) = text
+callerId :: Caller -> UUID
+callerId (Caller agent) = agent
 
 -- | The identifier of one request, drawn once when it arrives.
 newtype RequestId = RequestId UUID
