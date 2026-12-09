@@ -121,13 +121,13 @@ journal =
            , AddedValueType (ValueType "Index" (Leaf (Variable "Index" "")) (HasUserType groups step) True)
            , DefinedGroup (Group TType.Group partTime employmentType Nothing (HasType agents))
            , named groups partTime "Part-time"
-           , AddedValue (Value groups partTime "Rate" (Leaf (Variable "Rate" "0.4")))
+           , AddedValue (Value groups partTime "Rate" (Leaf (Variable "Rate" "0.4")) 0)
            , DefinedGroup (Group TType.Group fullTime employmentType Nothing (HasType agents))
            , named groups fullTime "Full-time"
-           , AddedValue (Value groups fullTime "Rate" (Leaf (Variable "Rate" "1")))
+           , AddedValue (Value groups fullTime "Rate" (Leaf (Variable "Rate" "1")) 0)
            , DefinedGroup (Group TType.Group step3 step Nothing (HasType agents))
            , named groups step3 "Step 3"
-           , AddedValue (Value groups step3 "Index" (Leaf (Variable "Index" "600")))
+           , AddedValue (Value groups step3 "Index" (Leaf (Variable "Index" "600")) 0)
            , Grouped (GroupLink.Link agents alix partTime)
            , Grouped (GroupLink.Link agents alix step3)
            , -- what is exchanged, and the membership itself
@@ -161,7 +161,7 @@ journal =
                     , receiver = alix
                     , flow = membershipFlow
                     }
-           , AddedValue (Value events alixMembership "Fee" fee)
+           , AddedValue (Value events alixMembership "Fee" fee 0)
            ]
   where
     namedKinds = map HType [minBound ..] <> [agents, groups]

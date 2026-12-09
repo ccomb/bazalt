@@ -4,6 +4,7 @@ module EvalSpec (spec) where
 
 import Association
 import Data.Ratio ((%))
+import Data.Time.Calendar (Day, fromGregorian)
 import Expression (Expression (..))
 import Expression.Binary qualified as B
 import Expression.Deeplink (DeepLink (..))
@@ -13,6 +14,7 @@ import Expression.ValueSelection (ValueSelection (..))
 import Group.Group (Group (Group))
 import Group.Link qualified as GroupLink
 import Payload (Payload (..))
+import Rea.Calendar (startOf)
 import Rea.Eval (EvalError (..), decimal, eval, fraction, number)
 import Rea.Eval qualified as Eval
 import Scope (Scope (..))
@@ -23,28 +25,32 @@ import Value.Value (Value (Value))
 constant :: Rational -> Expression
 constant = Leaf . Constant . fraction
 
+-- | The day the examples read the figures on: none of them says when it holds from, so any day does.
+today :: Day
+today = fromGregorian 2026 1 5
+
 spec :: Spec
 spec = do
     describe "the membership fee" $ do
         it "is the rate of the member's working time times the index of the member's step" $
-            eval association alixMembership fee `shouldBe` Right 240
+            eval association today alixMembership fee `shouldBe` Right 240
         it "is the same when read from the value written on the membership" $
-            eval association alixMembership (Leaf (ObsValue (SelectedValue events alixMembership "Fee"))) `shouldBe` Right 240
+            eval association today alixMembership (Leaf (ObsValue (SelectedValue events alixMembership "Fee"))) `shouldBe` Right 240
         it "has no result once the member has left the step" $
-            eval (after [Ungrouped (GroupLink.Link agents alix step3)]) alixMembership fee `shouldBe` Left NoResult
+            eval (after [Ungrouped (GroupLink.Link agents alix step3)]) today alixMembership fee `shouldBe` Left NoResult
         it "has several results when the member is in two steps" $ do
             let step4 = nth 25
                 twoSteps =
                     after
                         [ DefinedGroup (Group TType.Group step4 step Nothing (HasType agents))
-                        , AddedValue (Value groups step4 "Index" (Leaf (Constant "650")))
+                        , AddedValue (Value groups step4 "Index" (Leaf (Constant "650")) 0)
                         , Grouped (GroupLink.Link agents alix step4)
                         ]
-            eval twoSteps alixMembership fee `shouldBe` Left SeveralResults
+            eval twoSteps today alixMembership fee `shouldBe` Left SeveralResults
         it "has no result for an item that is not a membership" $
-            eval association alix fee `shouldBe` Left NoResult
+            eval association today alix fee `shouldBe` Left NoResult
     describe "an expression" $ do
-        let value = eval association alix
+        let value = eval association today alix
         it "adds, multiplies, negates and inverts exactly" $ do
             value (Binary B.Add (constant (1 % 3)) (constant (1 % 6))) `shouldBe` Right (1 % 2)
             value (Binary B.Multiply (Leaf (Constant "0.1")) (Leaf (Constant "3"))) `shouldBe` Right (3 % 10)
@@ -57,6 +63,10 @@ spec = do
         it "refuses a value that was not chosen or that is gone" $ do
             value (Leaf (ObsValue UndefinedValue)) `shouldBe` Left Undefined
             value (Leaf (ObsValue (SelectedValue agents alix "Age"))) `shouldBe` Left (ValueGone "Age")
+        it "says that a value holds from a later day only" $ do
+            let later = after [AddedValue (Value agents alix "Age" (Leaf (Constant "40")) (startOf (fromGregorian 2026 6 1)))]
+            eval later today alix (Leaf (ObsValue (SelectedValue agents alix "Age"))) `shouldBe` Left (NotYet "Age")
+            eval later (fromGregorian 2026 6 1) alix (Leaf (ObsValue (SelectedValue agents alix "Age"))) `shouldBe` Right 40
         it "refuses a link that ends nowhere" $
             value (Leaf (ObsLink Null)) `shouldBe` Left NoResult
         it "takes the chosen side of a choice, and refuses a choice not made" $ do
@@ -71,21 +81,21 @@ spec = do
             value (Binary B.Add (Leaf (ObsValue UndefinedValue)) (Leaf (Constant "?"))) `shouldBe` Left Undefined
         it "refuses a value that needs its own result" $ do
             let age = Leaf (ObsValue (SelectedValue agents alix "Age"))
-                direct = after [AddedValue (Value agents alix "Age" age)]
-                throughALink = after [AddedValue (Value agents alix "Age" (Leaf (ObsLink (EndPoint (HasType agents) "Age"))))]
-            eval direct alix age `shouldBe` Left (Circular "Age")
-            eval throughALink alix age `shouldBe` Left (Circular "Age")
+                direct = after [AddedValue (Value agents alix "Age" age 0)]
+                throughALink = after [AddedValue (Value agents alix "Age" (Leaf (ObsLink (EndPoint (HasType agents) "Age"))) 0)]
+            eval direct today alix age `shouldBe` Left (Circular "Age")
+            eval throughALink today alix age `shouldBe` Left (Circular "Age")
         it "refuses two values that need each other wherever it starts, even when each has a fallback" $ do
             let valueOf name = Leaf (ObsValue (SelectedValue agents alix name))
                 needingEachOther =
                     after
-                        [ AddedValue (Value agents alix "A" (Binary B.Otherwise (valueOf "B") (constant 1)))
-                        , AddedValue (Value agents alix "B" (Binary B.Otherwise (valueOf "A") (constant 2)))
-                        , AddedValue (Value agents alix "C" (valueOf "A"))
+                        [ AddedValue (Value agents alix "A" (Binary B.Otherwise (valueOf "B") (constant 1)) 0)
+                        , AddedValue (Value agents alix "B" (Binary B.Otherwise (valueOf "A") (constant 2)) 0)
+                        , AddedValue (Value agents alix "C" (valueOf "A") 0)
                         ]
-            eval needingEachOther alix (valueOf "A") `shouldBe` Left (Circular "A")
-            eval needingEachOther alix (valueOf "B") `shouldBe` Left (Circular "B")
-            eval needingEachOther alix (valueOf "C") `shouldBe` Left (Circular "A")
+            eval needingEachOther today alix (valueOf "A") `shouldBe` Left (Circular "A")
+            eval needingEachOther today alix (valueOf "B") `shouldBe` Left (Circular "B")
+            eval needingEachOther today alix (valueOf "C") `shouldBe` Left (Circular "A")
         it "says each failure in a sentence" $
             Eval.describe (NotANumber "a lot") `shouldBe` "\"a lot\" is not a number. It should look like an integer, a decimal, a fraction or a percentage."
     describe "a typed number" $ do

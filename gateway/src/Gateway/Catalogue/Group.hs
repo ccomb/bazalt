@@ -170,7 +170,7 @@ setFigure =
             entry <- found "item" s.index i.on
             let carriers = maybe (HasType entry.kind) (HasUserType entry.kind) entry.above
                 setup = [AddedValueType (ValueType i.name (Leaf (Variable i.name "")) carriers True) | not (any (\t -> t.name == i.name && t.scope == carriers) (Map.elems s.valueTypes))]
-            pure (setup <> [AddedValue (Value entry.kind i.on i.name (Leaf (Variable i.name (written i.value))))])
+            pure (setup <> [AddedValue (Value entry.kind i.on i.name (Leaf (Variable i.name (written i.value))) 0)])
         )
 
 -- ---------------------------------------------------------------------------

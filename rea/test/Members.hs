@@ -15,6 +15,7 @@ import Contract.Contract (Contract (Contract))
 import ContractType.ContractType (ContractType (ContractType))
 import ContractType.Term (Reach (OwnContracts))
 import Data.Text (Text)
+import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock.POSIX (POSIXTime)
 import Data.UUID (UUID)
 import EventType.EventType (EventType (..), Transfer (Rights))
@@ -30,6 +31,7 @@ import GroupType.GroupType (GroupType (GroupType))
 import Hierarchy.Type qualified as HType
 import Importer (day, exchange, fulfils, happened, instant, nth, of_, quantity)
 import Payload (Payload (..))
+import Rea.Calendar (startOf)
 import Rea.State (State, replay)
 import ResourceType.ResourceType (ResourceType (ResourceType))
 import Scope (Scope (..))
@@ -100,6 +102,10 @@ blaiseFee = nth 103
 chloeMembership = nth 104
 chloeFee = nth 105
 
+-- The year after: the fee of 2027 that Ada owes.
+adaFee2027 :: UUID
+adaFee2027 = nth 106
+
 -- Events.
 adaGranted, blaiseGranted, chloeGranted, adaPaid1, adaPaid2, blaisePaid :: UUID
 adaGranted = nth 200
@@ -119,9 +125,13 @@ ofProviderGroup groupType name =
 fee :: Expression
 fee = Binary B.Multiply (ofProviderGroup step "Index") (ofProviderGroup employmentType "Rate")
 
--- | The figure a group carries under that name.
+-- | The figure a group carries under that name, from the beginning.
 figure :: UUID -> Text -> Text -> Payload
-figure group name typed = AddedValue (Value groups group name (Leaf (Variable name typed)))
+figure = figureFrom 0
+
+-- | The figure a group carries under that name from an instant on.
+figureFrom :: POSIXTime -> UUID -> Text -> Text -> Payload
+figureFrom since group name typed = AddedValue (Value groups group name (Leaf (Variable name typed)) since)
 
 -- | A type of events that hand over the rights on one resource type.
 eventType :: UUID -> (Scope, Scope) -> UUID -> Payload
@@ -230,9 +240,46 @@ payments =
 journal :: [Payload]
 journal = configuration <> memberships <> payments
 
+{- | A member the case does not have: Dora, retired, on step 7. The rate 0.1
+of the retired holds from 1 June 2026 only, and she owes one fee agreed on
+5 January, before that day, and one agreed on 5 June.
+-}
+dora, retired, doraEarlyFee, doraLateFee :: UUID
+dora = nth 14
+retired = nth 26
+doraEarlyFee = nth 107
+doraLateFee = nth 108
+
+doraJoins :: [Payload]
+doraJoins =
+    [ AddedAgent (Agent TType.Agent dora person)
+    , DefinedGroup (Group TType.Group retired employmentType Nothing people)
+    , figureFrom (instant 6 1) retired "Rate" "0.1"
+    , Grouped (GroupLink.Link agents dora step7)
+    , Grouped (GroupLink.Link agents dora retired)
+    , AddedCommitment (promise doraEarlyFee feeOwed (dora, jardiniers) fee (of_ euro) (instant 9 30))
+    , AddedCommitment (promise doraLateFee feeOwed (dora, jardiniers) fee (of_ euro) (instant 9 30)){agreed = instant 6 5}
+    ]
+
+-- | An instant of 2027.
+in2027 :: Int -> Int -> POSIXTime
+in2027 month = startOf . fromGregorian 2027 month
+
+-- | From 1 January 2027 the rate of full time is 0.5.
+rateOf2027 :: Payload
+rateOf2027 = figureFrom (in2027 1 1) fullTime "Rate" "0.5"
+
+-- | The fee Ada owes for 2027, agreed on 5 January 2027 and to be paid by 31 March 2027.
+feeOf2027 :: Payload
+feeOf2027 = AddedCommitment (promise adaFee2027 feeOwed (ada, jardiniers) fee (of_ euro) (in2027 3 31)){agreed = in2027 1 5}
+
 -- | The state after the journal, and after more facts.
 members :: State
 members = membersWith []
 
 membersWith :: [Payload] -> State
 membersWith more = replay (map processed (journal <> more))
+
+-- | The state after a fact written before the whole journal, then more facts.
+writtenFirst :: Payload -> [Payload] -> State
+writtenFirst first more = replay (map processed ([first] <> journal <> more))

@@ -249,7 +249,7 @@ aggregate msg state =
 
         AddedValue v ->
             { commonState
-                | values = Dict.insert (Value.compare v) v state.values
+                | values = Dict.update (Value.compare v) (Value.latest v) state.values
             }
 
         AddedResourceType rt ->

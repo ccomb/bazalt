@@ -26,6 +26,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Read qualified as Read
+import Data.Time.Calendar (Day, addDays)
 import Data.UUID (UUID)
 import Event.Event qualified as Event
 import EventType.EventType qualified as EventType
@@ -38,9 +39,10 @@ import Expression.Unary qualified as U
 import Expression.ValueSelection (ValueSelection (..))
 import Flow (Flow (..))
 import Numeric (floatToDigits)
+import Rea.Calendar (startOf)
 import Rea.Hierarchy (groupsOf, parentOf, userTypeOf)
 import Rea.Scope (kindOf, member)
-import Rea.State (FieldKey (..), State (..), valueKey)
+import Rea.State (FieldKey (..), State (..), ValueKey (..))
 import Resource.Resource qualified as Resource
 import Scope (Scope)
 import Type (Type (..))
@@ -53,6 +55,8 @@ data EvalError
       Undefined
     | -- | the value picked, named here, is no longer in the state
       ValueGone Text
+    | -- | the value picked, named here, holds from a later day only
+      NotYet Text
     | -- | what was typed is not a number
       NotANumber Text
     | -- | a link leads to no value
@@ -70,6 +74,7 @@ describe :: EvalError -> Text
 describe = \case
     Undefined -> "No value was chosen."
     ValueGone name -> "The value \"" <> name <> "\" does not exist anymore."
+    NotYet name -> "The value \"" <> name <> "\" does not hold yet on that day."
     NotANumber input -> "\"" <> input <> "\" is not a number. It should look like an integer, a decimal, a fraction or a percentage."
     NoResult -> "The link leads to no value."
     SeveralResults -> "The link leads to several values."
@@ -77,12 +82,14 @@ describe = \case
     DivisionByZero -> "The expression divides by zero."
     Circular name -> "The value \"" <> name <> "\" depends on itself."
 
-{- | The value of an expression for an item: the links of the expression
-start from that item, also inside the values the expression refers to.
+{- | The value of an expression for an item, on a day: the links of the
+expression start from that item, also inside the values the expression
+refers to, and each value read is the one that holds on that day.
 -}
-eval :: State -> UUID -> Expression -> Either EvalError Rational
-eval s context = go Set.empty
+eval :: State -> Day -> UUID -> Expression -> Either EvalError Rational
+eval s day context = go Set.empty
   where
+    held = heldOn day s
     go :: Set FieldKey -> Expression -> Either EvalError Rational
     go path = \case
         Leaf obs -> observe path obs
@@ -93,17 +100,18 @@ eval s context = go Set.empty
         Variable _ input -> typed input
         ObsValue selection -> case selection of
             UndefinedValue -> Left Undefined
-            SelectedValue what for name -> maybe (Left (ValueGone name)) (stored path) (Map.lookup (FieldKey what for name) s.values)
-        ObsLink link -> case endpoints s link [context] of
+            SelectedValue what for name -> maybe (Left (missing (FieldKey what for name) name)) (stored path) (Map.lookup (FieldKey what for name) held)
+        ObsLink link -> case endpoints s held link [context] of
             [v] -> stored path v
             [] -> Left NoResult
             _ : _ : _ -> Left SeveralResults
+    missing field name = if any (\(ValueKey written _) -> written == field) (Map.keys s.values) then NotYet name else ValueGone name
     -- the path holds the values being computed, so that one needing itself is an error and not an endless walk
     stored path v
         | key `Set.member` path = Left (Circular v.name)
         | otherwise = go (Set.insert key path) v.expr
       where
-        key = valueKey v
+        key = FieldKey v.what v.for v.name
     typed input = maybe (Left (NotANumber input)) Right (number input)
 
 unary :: U.Operator -> Rational -> Either EvalError Rational
@@ -129,18 +137,25 @@ loops = \case
     Circular _ -> True
     Undefined -> False
     ValueGone _ -> False
+    NotYet _ -> False
     NotANumber _ -> False
     NoResult -> False
     SeveralResults -> False
     NoChoice _ -> False
     DivisionByZero -> False
 
--- | The values at the end of a link walked from the given items (@dleval@).
-endpoints :: State -> DeepLink -> [UUID] -> [Value.Value]
-endpoints s = \case
+{- | The value that holds on a day under each name of each item: the latest
+that holds from that day or before.
+-}
+heldOn :: Day -> State -> Map.Map FieldKey Value.Value
+heldOn day s = Map.fromAscListWith const [(field, v) | (ValueKey field since, v) <- Map.toAscList s.values, since < startOf (addDays 1 day)]
+
+-- | The values, among those given, at the end of a link walked from the given items (@dleval@).
+endpoints :: State -> Map.Map FieldKey Value.Value -> DeepLink -> [UUID] -> [Value.Value]
+endpoints s held = \case
     Null -> const []
-    Link hardlink next -> endpoints s next . concatMap (step s hardlink)
-    EndPoint scope name -> \us -> [v | u <- filter (within scope) us, v <- Map.elems s.values, v.for == u, v.name == name]
+    Link hardlink next -> endpoints s held next . concatMap (step s hardlink)
+    EndPoint scope name -> \us -> [v | u <- filter (within scope) us, v <- Map.elems held, v.for == u, v.name == name]
   where
     within :: Scope -> UUID -> Bool
     within scope u = maybe False (\t -> member s t u scope) (kindOf scope)

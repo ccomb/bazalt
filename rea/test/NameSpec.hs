@@ -26,6 +26,7 @@ import Ident.IdentifierType qualified as IdentifierType
 import Payload (Payload (..))
 import Process.Process (Process (Process))
 import Process.Reconcile (Reconciliation (Reconciliation))
+import Rea.Calendar (dayOf)
 import Rea.Eval (eval)
 import Rea.Name (display, identifiersOf, render)
 import Rea.Scope (member)
@@ -134,7 +135,7 @@ spec = do
             let s = foldl' (flip apply) empty (map entangle (payloads :: [Payload]))
                 answers =
                     [T.length (display s zone t u) | zone <- [SmallcardZone, MenuZone], t <- kinds, u <- few]
-                        <> [either (const 0) (const 1) (eval s v.for v.expr) | v <- Map.elems s.values]
+                        <> [either (const 0) (const 1) (eval s (dayOf v.since) v.for v.expr) | v <- Map.elems s.values]
                         <> [length (identifiersOf s t u) | t <- kinds, u <- few]
                         <> [fromEnum (member s t u idType.scope) | t <- kinds, u <- few, idType <- Map.elems s.identifierTypes]
              in sum answers >= 0

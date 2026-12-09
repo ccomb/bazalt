@@ -30,6 +30,7 @@ import Ident.Fragment qualified as Ident
 import Ident.Identifier (Identifier (..))
 import Ident.IdentifierType qualified as IdentifierType
 import Process.Reconcile qualified as Reconcile
+import Rea.Calendar (dayOf)
 import Rea.Eval (decimal, describe, eval, fraction)
 import Rea.Hierarchy (groupsOf, lineage, parentOf)
 import Rea.Scope (member)
@@ -57,7 +58,7 @@ display s zone = go Set.empty
         Zone.Parent -> maybe "" (go naming (TType TType.Group)) (parentOf s u)
         Zone.Fixed string -> string
         Zone.Quantity -> case subject s t u of
-            OfCommitment c -> maybe gap (\x -> either describe fraction (eval s u x.qty)) c
+            OfCommitment c -> maybe gap (\x -> either describe fraction (eval s (dayOf x.agreed) u x.qty)) c
             OfEvent _ -> ""
             OfProcess -> ""
             OfOther -> ""
