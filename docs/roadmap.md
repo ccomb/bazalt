@@ -35,7 +35,8 @@ importer first, a members' association second.
 10. What the association needs beyond the above. A scale that computes
     the fee and a fee paid in instalments are done; rounding the fee and
     figures that change with time are left.
-11. The command line of the gateway.
+11. (Done.) The command line of the gateway
+    ([ADR 0019](adr/0019-one-operation-one-tool-one-route.md)).
 12. The "requirements to configuration" skill, applied to an invented
     requirements document. It relies on the
     [business to REA glossary](business-to-rea.md) and enriches it.

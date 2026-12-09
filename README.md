@@ -22,7 +22,7 @@ The ontology, in `message/`, guarantees that neither a user nor an AI agent can 
 - `rea/` — pure Haskell library: rebuilds the REA state from the journal and answers questions about it (who is in a scope, what a formula is worth, how an item is named), as the studio does in the browser. It also computes the views over exchanges, which the studio does not: what falls due, what each agent owns and holds, what a deal cost and earned.
 - `store/` — central event store and orchestrator (WebSocket server on port 8081).
 - `studio/` — the configuration tool, enough to try a solution: `back/` (Haskell, serves the SPA and relays browser ↔ store on port 8080) and `front/` (Elm SPA doing event sourcing in the browser via IndexedDB).
-- `gateway/` — the API of the engine, for AI agents and programs: each operation is an MCP tool and an HTTP route (port 8082).
+- `gateway/` — the API of the engine, for AI agents and programs: each operation is an MCP tool, an HTTP route (port 8082) and a subcommand of its command line.
 - `ident/` — identifier capability (invoice, contract or quote numbers). `dumb/` — default capability, answering every fact that is not about identifiers.
 - `rules/` — the capability that checks each fact against the journal and refuses it with a reason: a payment for a commitment that does not exist, a delivery of more than was called. It takes the place of `dumb`: a solution runs one or the other, never both.
 
@@ -76,6 +76,22 @@ Every tool is also an HTTP route: `POST /api/v1/<operation>` with the same
 JSON input, and `GET /api/v1/openapi.json` describes them all. The tests of
 the gateway enter the two invented cases of [`docs/cases/`](docs/cases/)
 through these operations.
+
+The same operations answer from a terminal, once the store and its
+capabilities run:
+
+```bash
+cabal run -v0 gateway -- list
+cabal run -v0 gateway -- describe add_type
+cabal run -v0 gateway -- call add_type '{"kind": "agent_type", "name": "Company"}'
+```
+
+A call prints the JSON the route would answer, and exits with 0 when it is
+done, 1 when it is not, 2 when no answer came in time. `--as` names the agent
+who asks, and `-` in place of the input reads it from the standard input.
+The command line needs no token: it speaks to the store itself, so it runs
+where the store can be reached. Run the calls that write one after the
+other: two at the same moment can each replace what the other wrote.
 
 ## License
 
