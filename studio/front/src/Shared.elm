@@ -9,7 +9,7 @@ import Json.Encode as Encode
 import Message exposing (getTime)
 import Ontology.Message as Message exposing (Message)
 import Ontology.MessageFlow exposing (MessageFlow(..))
-import Ontology.Payload exposing (Payload(..))
+import Ontology.Payload exposing (Payload(..), Role(..))
 import Ontology.Service exposing (Service(..))
 import Prng.Uuid as Uuid exposing (Uuid)
 import Process
@@ -436,6 +436,7 @@ initiateConnection uuid model =
                     (InitiatedConnection
                         { lastMessageTime = model.state.lastMessageTime
                         , uuids = Dict.values model.state.uuids
+                        , role = Interface
                         }
                     )
             )

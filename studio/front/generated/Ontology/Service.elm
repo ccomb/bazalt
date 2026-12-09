@@ -9,20 +9,18 @@ import Json.Encode
 
 
 type Service
-    = None
-    | Front
+    = Front
     | Studio
     | Dumb
     | Store
     | Ident
+    | Gateway
+    | Rules
 
 
 serviceEncoder : Service -> Json.Encode.Value
 serviceEncoder a =
     case a of
-        None ->
-            Json.Encode.string "None"
-
         Front ->
             Json.Encode.string "Front"
 
@@ -38,6 +36,12 @@ serviceEncoder a =
         Ident ->
             Json.Encode.string "Ident"
 
+        Gateway ->
+            Json.Encode.string "Gateway"
+
+        Rules ->
+            Json.Encode.string "Rules"
+
 
 serviceDecoder : Json.Decode.Decoder Service
 serviceDecoder =
@@ -45,9 +49,6 @@ serviceDecoder =
         |> Json.Decode.andThen
             (\a ->
                 case a of
-                    "None" ->
-                        Json.Decode.succeed None
-
                     "Front" ->
                         Json.Decode.succeed Front
 
@@ -62,6 +63,12 @@ serviceDecoder =
 
                     "Ident" ->
                         Json.Decode.succeed Ident
+
+                    "Gateway" ->
+                        Json.Decode.succeed Gateway
+
+                    "Rules" ->
+                        Json.Decode.succeed Rules
 
                     _ ->
                         Json.Decode.fail "No matching constructor"
