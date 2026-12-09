@@ -98,6 +98,7 @@ test-suite bazalt-gateway-test
         , network
         , scientific
         , text
+        , time
         , uuid
         , wai
         , websockets

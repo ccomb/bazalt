@@ -349,19 +349,21 @@ data Holds = Holds
     }
 
 {- | The contract type with one more term. A term with no first day holds
-from the beginning of the journal.
+from the beginning of the journal, and one with a last day holds through that
+day: the ontology wants the first instant it no longer holds.
 -}
 withTerm :: Context -> State -> UUID -> Fires -> Holds -> Effect -> Either Refusal [Payload]
 withTerm context s contractType fires holds effect = do
     known <- found "contract type" s.contractTypes contractType
-    let term = Term (derivedUuid context "term") (trigger fires) (maybe 0 instant holds.since) (instant <$> holds.ended) effect
+    let term = Term (derivedUuid context "term") (trigger fires) (maybe 0 instant holds.since) (instant . succ <$> holds.ended) effect
     pure [AddedContractType known{terms = known.terms <> [term]}]
 
 whatFires :: Text
 whatFires =
     "\"on\" says what fires the term: {\"when\": \"committed\", \"type\": a commitment type} when a commitment of that type is agreed, \
     \or {\"when\": \"fulfilled\", \"type\": an event type} when an event of that type fulfils a commitment. \
-    \The term holds for what happens from \"since\" (from the beginning when absent) until \"ended\" (for ever when absent). "
+    \The term holds for what happens from the day \"since\" (from the beginning when absent) to the day \"ended\", that day included \
+    \(for ever when absent). "
 
 howDue :: Text
 howDue =
