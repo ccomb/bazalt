@@ -20,6 +20,7 @@ library
     exposed-modules:
         Rea.Eval
         , Rea.Hierarchy
+        , Rea.Name
         , Rea.Scope
         , Rea.State
 
@@ -43,6 +44,7 @@ test-suite bazalt-rea-test
     other-modules:
         Association
         , EvalSpec
+        , NameSpec
         , ScopeSpec
         , StateSpec
 
@@ -54,5 +56,6 @@ test-suite bazalt-rea-test
         , bazalt-rea
         , containers
         , hspec
+        , QuickCheck
         , text
         , uuid
