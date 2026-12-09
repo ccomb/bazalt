@@ -22,6 +22,7 @@ RUN ./update-hackage-index.sh
 
 COPY cabal.project versions.env gen-cabal-config.sh /srv/
 COPY message /srv/message
+COPY rea /srv/rea
 COPY store /srv/store
 COPY ident /srv/ident
 COPY dumb /srv/dumb

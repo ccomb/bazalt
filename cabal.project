@@ -2,6 +2,7 @@ jobs: $ncpus
 
 packages:
     message
+    rea
     studio/back
     store
     ident
