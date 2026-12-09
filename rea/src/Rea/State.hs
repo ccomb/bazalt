@@ -111,6 +111,7 @@ apply = \case
             s
                 { events = Map.delete u s.events
                 , fulfilments = Map.filter ((/= u) . (.event)) s.fulfilments
+                , reconciliations = Map.filter ((/= u) . (.event)) s.reconciliations
                 }
     AddedAgent x -> enter (TType TType.Agent) x.uuid (Just x.type_) . \s -> s{agents = Map.insert x.uuid x s.agents}
     RemovedAgent u -> leave u . \s -> s{agents = Map.delete u s.agents}

@@ -109,19 +109,18 @@ spec = do
         let renewal = nth 50
             processes = TType TType.Process
             commitments = TType TType.Commitment
-            removedSince =
+            neverEntered =
                 after
                     [ Configured (ZoneDisplay SmallcardZone [Zone.EventList " x " " + "] (HasType processes))
                     , Configured (ZoneDisplay SmallcardZone [Zone.Fixed "Event received by ", Zone.Receiver] (HasType events))
                     , Configured (ZoneDisplay SmallcardZone [Zone.Quantity, Zone.Fixed " x ", Zone.Flow] (HasType commitments))
                     , AddedProcess (Process TType.Process renewal (nth 51))
-                    , Reconciled (Reconciliation (1 / 2) alixMembership renewal)
-                    , RemovedEvent alixMembership
+                    , Reconciled (Reconciliation (1 / 2) (nth 61) renewal)
                     ]
-            event = UUID.toText alixMembership
+            event = UUID.toText (nth 61)
             neverPromised = UUID.toText (nth 60)
-        card removedSince processes renewal `shouldBe` "0.5 x Event received by " <> event
-        card removedSince commitments (nth 60) `shouldBe` neverPromised <> " x " <> neverPromised
+        card neverEntered processes renewal `shouldBe` "0.5 x Event received by " <> event
+        card neverEntered commitments (nth 60) `shouldBe` neverPromised <> " x " <> neverPromised
     it "lists the identifiers written for an item, and a blank one for each it should have" $ do
         let sam = nth 12
             withSam = after [AddedAgent (Agent TType.Agent sam person)]
