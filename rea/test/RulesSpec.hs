@@ -156,6 +156,11 @@ spec = do
                     ]
             refused (journal <> unpriced) `shouldBe` []
             check (importerWith unpriced) (fulfils payGivre givreOwes 30000) `shouldBe` Left (FulfilledBeyondKnownPromise givreOwes 8389.20 (NoReturn another))
+        it "is refused without that doubt when the term that failed adds nothing to a price: a tax that lacks the rate of its day" $ do
+            -- without a rate, the Swiss tax in francs cannot be computed, but the 52 € added to the invoice of Glaces du Léman are known
+            let unrated = importerWith [RemovedEquivalence (Equivalence euro franc (95 % 100) (instant 6 1)), happened extra payment (glaces, soleil) "2100" (of_ euro) (instant 7 10)]
+            check unrated (fulfils extra glacesOwes 2052) `shouldBe` Right ()
+            check unrated (fulfils extra glacesOwes 2100) `shouldBe` Left (FulfilledBeyondPromise glacesOwes 48)
         it "is refused with the reason when what is promised cannot be computed" $ do
             let s = importerWith [AddedCommitment (promise another goodsOrder (ratna, soleil) "a lot" (of_ kesar) (instant 6 1, instant 6 30))]
             check s (fulfils shipK another 1) `shouldBe` Left (Uncomputable (NoQuantity another (NotANumber "a lot")))
