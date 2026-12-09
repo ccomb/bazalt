@@ -36,6 +36,13 @@ spec = describe "the operations on any fact" $ do
         refusal <- refused d "write_facts" ["facts" .= [toJSON growers, object ["what" .= ("AddedAgentType" :: Text)]]]
         agentTypes <- rowsAt ["items"] <$> ask d "list_items" ["kind" .= ("agent_type" :: Text)]
         (refusal, agentTypes) `shouldBe` (Just "invalid input", [])
+    it "take back only an item that is there, of the kind that is said" $ do
+        d <- desk
+        _ <- write d "write_facts" ["facts" .= [toJSON growers]]
+        asEvent <- refused d "remove_item" ["kind" .= ("event" :: Text), "id" .= UUID.nil]
+        asItself <- refused d "remove_item" ["kind" .= ("agent_type" :: Text), "id" .= UUID.nil]
+        (asEvent, asItself) `shouldBe` (Just "not found", Nothing)
+
     it "name an item by the identifier its kind already shows, and leave that display as it is" $ do
         d <- desk
         _ <- write d "write_facts" ["facts" .= map toJSON [growers, AddedIdentifierType (IdentifierType "Nom" [Ident.Free ""] ofAgents True True), Configured (ZoneDisplay SmallcardZone [Zone.IdentifierName "Nom"] ofAgents)]]

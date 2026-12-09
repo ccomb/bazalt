@@ -22,7 +22,7 @@ import Data.UUID (UUID)
 import Event.Event (Event (..))
 import Expression (Expression)
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, asked, constant, exact, flowOf, found, instant, unprocessable)
+import Gateway.Catalogue.Common (Kind, Quantity, asked, constant, exact, flowOf, found, instant, kindType, present, unprocessable)
 import Gateway.Catalogue.Common qualified as Kind (Kind (..))
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Payload (Payload (..))
@@ -266,9 +266,10 @@ removeItem =
             , title = "Take an item back"
             , description =
                 "Correct a mistake by a fact that takes an item out: an event recorded twice, a commitment entered wrongly, a type nobody uses. \
-                \Nothing is erased: the journal keeps the first fact and the one that takes it back. \"kind\" is the kind of the item and \"id\" its identifier."
+                \Nothing is erased: the journal keeps the first fact and the one that takes it back. \"kind\" is the kind of the item and \"id\" its identifier: \
+                \an identifier that is not an item of that kind is refused."
             }
-        (\_ _ (i :: RemoveItem) -> Right [removal i.kind i.id])
+        (\_ s (i :: RemoveItem) -> [removal i.kind i.id] <$ present s (kindType i.kind) i.id)
 
 -- | The fact that takes an item of a kind out of the state.
 removal :: Kind -> UUID -> Payload
