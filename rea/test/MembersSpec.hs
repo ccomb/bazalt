@@ -6,14 +6,18 @@ module MembersSpec (spec) where
 import Data.Map.Strict qualified as Map
 import Data.UUID (UUID)
 import EventType.EventType (EventType (..))
+import Importer (fulfils)
 import Members
 import Rea.Balance (Balance (..), Stocked (..), balances)
+import Rea.Due (Way (..))
 import Rea.Exchange (FollowUp (..), assignedOf, followUp, links, lookupCommitment, lookupEvent, moved, promised, valueOf)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.Scope (member)
 import Rea.State (State (eventTypes))
+import Rea.Statement (Account (Account), statement)
+import Rea.Statement qualified as Statement (Account (..))
 import Test.Hspec
 
 -- | The fee a commitment promises, computed from the groups of the member who owes it.
@@ -75,6 +79,22 @@ spec = do
             [row.due | row <- book.rows, row.commitment `elem` [adaFee, blaiseFee, chloeFee]] `shouldBe` replicate 3 (day 3 31)
         it "has received 440 €" $
             (missing, Map.lookup (jardiniers, Kind euro) stock) `shouldBe` ([], Just (Balance 440 0))
+        it "has, in one statement, what each member owes, has paid towards it, and has paid in excess" $
+            -- partner, resource type, way, promised, settled, handed over beyond any promise
+            fmap (filter ((== euro) . (.resourceType))) (statement s jardiniers)
+                `shouldBe` ([], [Account ada euro Receives 240 240 0, Account blaise euro Receives 180 180 20, Account chloe euro Receives 120 0 0])
+        it "counts as paid in excess what Blaise paid towards a fee that has since become smaller" $ do
+            -- the case names no other index for step 4: 375 is chosen here, which makes his fee 150 €
+            let (problems, accounts) = statement (asOf (day 3 31) (membersWith [figure step4 "Index" "375"])) jardiniers
+            filter ((== blaise) . (.partner)) accounts `shouldContain` [Account blaise euro Receives 150 150 50]
+            problems `shouldBe` [Overfulfilled blaiseFee 30]
+        it "reports a payment assigned for more than it moved, which would settle more than was paid" $ do
+            let (problems, accounts) = statement (membersWith [fulfils blaisePaid chloeFee 120]) jardiniers
+            problems `shouldBe` [NotWhollyAssigned blaisePaid 200 300]
+            sum [a.unpromised | a <- accounts, a.partner == blaise] `shouldBe` 0
+        it "has, in the same statement, the membership it owed each member and has granted" $
+            filter ((== membership) . (.resourceType)) (snd (statement s jardiniers))
+                `shouldBe` [Account who membership Provides 1 1 0 | who <- [ada, blaise, chloe]]
         it "has received 240 € from Ada, 200 € from Blaise and nothing from Chloé" $
             [Map.lookup (who, Kind euro) stock | who <- [ada, blaise, chloe]]
                 `shouldBe` [Just (Balance (-240) 0), Just (Balance (-200) 0), Nothing]
