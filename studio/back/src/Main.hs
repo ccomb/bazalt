@@ -141,7 +141,7 @@ serverApp msgsMV msgPath chan pending_conn = do
                                 -- print esevs
                                 putStrLn "remote UUIDS = "
                                 print remoteUuids
-                                let msgs = filter (\m -> messageId m `notElem` remoteUuids) esevs
+                                let msgs = filter (\m -> messageId m `notElem` remoteUuids) (reverse esevs)
                                 mapM_ (WS.sendTextData conn . JSON.encode . (if creator msg == Just myself then id else addVisited myself)) msgs
                                 putStrLn $ "Sent all missing " ++ show (length msgs) ++ " messages to browsers:\n" ++ show msgs
                                 -- send the InitiatedConnection terminaison to signal the sync is over
@@ -314,7 +314,7 @@ serve (Options d host port msgPath storeHost storePort) = do
     -- Reconstruct the state
     putStrLn "Reconstructing the State..."
     msgs <- loadJournal msgPath
-    msgsMV <- newMVar msgs
+    msgsMV <- newMVar (reverse msgs) -- newest first, like every message added later
     stateMV <- newMVar emptyState -- shared application state
     state <- takeMVar stateMV
     let newState = foldl update state msgs -- TODO foldr or strict foldl ?
