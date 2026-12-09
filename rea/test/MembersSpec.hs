@@ -1,0 +1,76 @@
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+module MembersSpec (spec) where
+
+import Data.Map.Strict qualified as Map
+import Data.UUID (UUID)
+import EventType.EventType (EventType (..))
+import Members
+import Rea.Balance (Balance (..), Stocked (..), balances)
+import Rea.Exchange (FollowUp (..), followUp, links, lookupCommitment, lookupEvent, promised, valueOf)
+import Rea.Past (asOf)
+import Rea.Problem (Problem (..))
+import Rea.Schedule (Row (..), Schedule (..), schedule)
+import Rea.Scope (member)
+import Rea.State (State (eventTypes))
+import Test.Hspec
+
+-- | The fee a commitment promises, computed from the groups of the member who owes it.
+feeIn :: State -> UUID -> Either Problem Rational
+feeIn s owed = lookupCommitment s owed >>= promised s
+
+-- | What a fee amounts to and how much of it is paid, for each of its due dates.
+paid :: Schedule -> UUID -> [(Rational, Rational)]
+paid book owed = [(row.amount, row.settled) | row <- book.rows, row.commitment == owed]
+
+spec :: Spec
+spec = do
+    describe "the yearly fee of a member" $ do
+        it "is 240 € for Ada: the index 600 of step 7 times the rate 0.4 of full time" $
+            feeIn members adaFee `shouldBe` Right 240
+        it "is 180 € for Blaise: the index 450 of step 4 times the rate 0.4 of full time" $
+            feeIn members blaiseFee `shouldBe` Right 180
+        it "is 120 € for Chloé: the index 600 of step 7 times the rate 0.2 of part time" $
+            feeIn members chloeFee `shouldBe` Right 120
+        it "follows the rate of full time for Ada and Blaise who have it, with nothing else to touch" $ do
+            -- the case names no other rate for full time: 0.5 is chosen here
+            let raised = membersWith [figure fullTime "Rate" "0.5"]
+            map (feeIn raised) [adaFee, blaiseFee, chloeFee] `shouldBe` [Right 300, Right 225, Right 120]
+
+    describe "the memberships granted on 5 January" $ do
+        let s = asOf (day 1 5) members
+            (missing, stock) = balances s
+        it "give each of the three members one membership" $
+            (missing, [Map.lookup (who, Kind membership) stock | who <- [ada, blaise, chloe]])
+                `shouldBe` ([], replicate 3 (Just (Balance 1 0)))
+        it "are each worth the fee owed in return" $
+            [lookupEvent s granted >>= valueOf s (links s) | granted <- [adaGranted, blaiseGranted, chloeGranted]]
+                `shouldBe` [Right [(euro, 240)], Right [(euro, 180)], Right [(euro, 120)]]
+        it "can be received by a person, not by an association" $
+            (\kind -> [member s agents who kind.receivers | who <- [ada, jardiniers]]) <$> Map.lookup membershipGranted s.eventTypes
+                `shouldBe` Just [True, False]
+
+    describe "Ada's fee between her two payments" $
+        it "is paid for 100 € of its 240 € on 31 January" $
+            paid (schedule (asOf (day 1 31) members)) adaFee `shouldBe` [(240, 100)]
+
+    describe "what the association knows on 31 March" $ do
+        let s = asOf (day 3 31) members
+            book = schedule s
+            (missing, stock) = balances s
+        it "has the 240 € of Ada's fee, with nothing left to pay" $
+            paid book adaFee `shouldBe` [(240, 240)]
+        it "has the 180 € of Blaise's fee, with nothing left to pay" $
+            paid book blaiseFee `shouldBe` [(180, 180)]
+        it "has nothing of Chloé's fee: 120 € are left to pay" $
+            paid book chloeFee `shouldBe` [(120, 0)]
+        it "reports the 20 € Blaise paid in excess, and nothing else" $
+            book.problems `shouldBe` [Overfulfilled blaiseFee 20]
+        it "follows the 200 € Blaise paid on a fee that promises 180 €" $
+            (lookupCommitment s blaiseFee >>= followUp s (links s)) `shouldBe` Right (FollowUp 180 0 200)
+        it "has received 440 €" $
+            (missing, Map.lookup (jardiniers, Kind euro) stock) `shouldBe` ([], Just (Balance 440 0))
+        it "has received 240 € from Ada, 200 € from Blaise and nothing from Chloé" $
+            [Map.lookup (who, Kind euro) stock | who <- [ada, blaise, chloe]]
+                `shouldBe` [Just (Balance (-240) 0), Just (Balance (-200) 0), Nothing]
