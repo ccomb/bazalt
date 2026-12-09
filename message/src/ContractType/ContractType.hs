@@ -1,5 +1,6 @@
 module ContractType.ContractType where
 
+import ContractType.Term (Reach, Term)
 import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Data (Data)
 import Data.UUID (UUID)
@@ -11,6 +12,8 @@ data ContractType = ContractType
     { what :: HType.Type
     , uuid :: UUID
     , parent :: Maybe UUID
+    , terms :: [Term]
+    , reach :: Reach
     }
     deriving (Generic, Data, Show, Eq, Ord)
 

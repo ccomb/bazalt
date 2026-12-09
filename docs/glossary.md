@@ -70,7 +70,9 @@ absent.
 
 **Contract**. A set of reciprocal commitments and of clauses that can
 create other commitments (penalties). Importer: an annual contract with a
-bottler, with an incoterm. Page 101. State: empty shell.
+bottler, with an incoterm. Page 101. State: a contract type carries its
+terms as data ([ADR 0023](adr/0023-terms-create-commitments.md)); nothing
+is computed from them yet.
 
 **Schedule**. Future conversion commitments. Page 108. State: absent.
 
