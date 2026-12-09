@@ -1,6 +1,9 @@
-FROM haskell:9.12.4 AS build
+# Built by build.docker.sh, which passes the versions written in versions.env.
+ARG GHC_VERSION
+FROM haskell:${GHC_VERSION} AS build
 #########################
 
+ARG ELM_VERSION
 WORKDIR /srv
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -11,7 +14,7 @@ RUN apt-get update \
         markdown \
         npm \
         rsync \
-    && npm install -g elm@0.19.2-0 uglify-js \
+    && npm install -g elm@latest-${ELM_VERSION} uglify-js \
     && cabal update
 
 COPY cabal.project /srv/
