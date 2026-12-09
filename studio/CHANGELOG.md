@@ -2,6 +2,13 @@
 
 [Back to app](../)
 
+## version 19 -- 2026-12-09
+
+* An Event Type says whether it hands over the rights on a resource or the resource itself
+* Messages can name their author
+* Commitments and Contract Types keep what places them in an agreement, written through the gateway
+* The journals of earlier versions cannot be read any more: start from a new one
+
 ## version 18 -- 2023-10-22
 
 * Added buttons to create Events from a Process
