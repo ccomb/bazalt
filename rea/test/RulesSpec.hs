@@ -114,6 +114,8 @@ spec = do
     describe "the journals of the two cases" $ do
         it "accepts every fact of the importer, each one after those before it" $
             refused journal `shouldBe` []
+        it "accepts a credit note and goods a customer returns: each an exchange the other way round" $
+            refused (journal <> creditNote <> customerReturn) `shouldBe` []
         it "accepts every fact of the members' association" $
             refused Members.journal `shouldBe` []
         it "accepts every fact of the association whose fee is a value" $

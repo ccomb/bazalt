@@ -72,6 +72,15 @@ spec = do
                            , -- what Givre et Fils has not called yet, due with its volume
                              (day 9 30, euro, Receives, 4140)
                            ]
+        it "has the keeper owe a credit note with its tax, and the importer give that tax back to the State" $
+            [line | line@(due, _, _, _) <- cash soleil (schedule (importerWith creditNote)).rows, due `elem` [day 7 1, day 7 20]]
+                `shouldBe` [ (day 7 1, euro, Provides, 410.40)
+                           , (day 7 1, euro, Receives, 43.20)
+                           , (day 7 20, euro, Provides, 188.70)
+                           , (day 7 20, euro, Receives, 249.90)
+                           , (day 7 20, franc, Provides, 49.40)
+                           , (day 7 20, franc, Receives, 24.30)
+                           ]
         it "keeps what needs no rate when a tax is owed in a resource type the day has no rate for" $ do
             -- a law on carried freight: a tenth more on the invoice, due ten days on, and as much owed to the State and by it, in pounds
             let pound = nth 996

@@ -25,12 +25,13 @@ import Data.Set qualified as Set
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Event.Event (Event (..))
+import EventType.EventType (EventType (..), Transfer (..))
 import Hierarchy.Type qualified as HType
 import Process.Reconcile (Reconciliation (..))
 import Rea.Balance (Balance (..), Stocked (..), balances, stockedBy, unitOf)
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
-import Rea.Exchange (Links (..), known, links, lookupEvent, moved, valueOf)
+import Rea.Exchange (Links (..), known, links, lookupEvent, lookupEventType, moved, valueOf)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
@@ -48,13 +49,21 @@ data Piece = Piece
     }
     deriving (Eq, Show)
 
+{- | A deal for the agent who looks at it. An event whose type hands
+rights back (ADR 0027) is neither a purchase nor a sale: it takes away from
+one of them.
+-}
 data Summary = Summary
     { received :: [Piece]
+    , givenBack :: [Piece]
+    -- ^ What the agent handed back: goods returned to a supplier, a service a credit note takes off.
     , provided :: [Piece]
+    , takenBack :: [Piece]
+    -- ^ What was handed back to the agent: goods a customer returned, what a credit note it gave takes off.
     , cost :: Rational
-    -- ^ What everything received is worth.
+    -- ^ What everything received is worth, less what was given back.
     , revenue :: Rational
-    -- ^ What everything provided is worth.
+    -- ^ What everything provided is worth, less what was taken back.
     , sold :: Sold
     }
     deriving (Eq, Show)
@@ -65,7 +74,7 @@ data Sold
       SeveralProvided [Stocked]
     | -- | other lots came in than the one that went out: their cost is not a cost of that one
       OtherLotsReceived [Stocked]
-    | -- | what went out never came in through this process
+    | -- | what went out never came in through this process, or went back whole
       NeverReceived Stocked
     | Sold Margin
     deriving (Eq, Show)
@@ -85,6 +94,11 @@ promised in return for it, before the additions of terms, turned into the
 currency at the rate of the day of its event. The events of the process the
 agent takes no part in, such as a hand-over between a carrier and a warehouse
 keeper, are not its pieces.
+
+What the agent gives back to the one it had it from undoes a receipt, it is
+not a sale (the book's product return, p. 265): goods sent back to their
+supplier, or a service a credit note takes back. It lowers the cost by what
+is promised in return for it, and what was bought by its quantity.
 -}
 summary :: State -> UUID -> UUID -> UUID -> Either Problem Summary
 summary s agent currency process = do
@@ -93,35 +107,52 @@ summary s agent currency process = do
     known s (TType TType.Process) process
     taken <- traverse (\r -> (r,) <$> lookupEvent s r.event) [r | r <- Map.elems s.reconciliations, r.process == process]
     pieces <- traverse piece [(r, e) | (r, e) <- taken, agent `elem` [e.provider, e.receiver]]
-    let received = [p | (e, p) <- pieces, e.receiver == agent]
-        provided = [p | (e, p) <- pieces, e.provider == agent]
-        cost = sum (map (.value) received)
-        revenue = sum (map (.value) provided)
-    pure Summary{received, provided, cost, revenue, sold = trade received provided cost revenue}
+    let side back end = [p | (e, kind, p) <- pieces, handsBack kind.transfers == back, end e == agent]
+        (received, givenBack) = (side False (.receiver), side True (.provider))
+        (provided, takenBack) = (side False (.provider), side True (.receiver))
+        worth = sum . map (.value)
+        cost = worth received - worth givenBack
+        revenue = worth provided - worth takenBack
+    pure Summary{received, givenBack, provided, takenBack, cost, revenue, sold = trade (kept received givenBack) (kept provided takenBack) cost revenue}
   where
     l = links s
     -- a commitment that a term created has nothing promised in return for it
     created = Set.fromList (map (.uuid) (snd (outcomes s l)).created)
     piece (r, e) = do
+        kind <- lookupEventType s e.type_
         whole <- moved s e
         unless (whole /= 0) (Left (MovedNothing e.uuid))
         mapM_ (Left . NoReturn) [f.commitment | f <- Map.findWithDefault [] e.uuid l.fulfilledBy, f.commitment `Set.member` created]
         let day = dayOf e.when
         parts <- valueOf s l e >>= traverse (\(unit, amount) -> convert s day unit currency amount)
-        pure (e, Piece{event = e.uuid, on = day, stocked = stockedBy e.flow, quantity = r.qty, value = sum parts * r.qty / whole})
+        pure (e, kind, Piece{event = e.uuid, on = day, stocked = stockedBy e.flow, quantity = r.qty, value = sum parts * r.qty / whole})
 
-trade :: [Piece] -> [Piece] -> Rational -> Rational -> Sold
-trade received provided cost revenue = case nubOrd (map (.stocked) provided) of
+-- | Whether an event of a type that transfers this undoes an earlier one.
+handsBack :: Transfer -> Bool
+handsBack = \case
+    Rights -> False
+    Control -> False
+    RightsBack -> True
+
+{- | How much of each thing moved and stayed moved: what went one way, less
+what came back. A thing that came back in full, or that only came back, did
+not stay.
+-}
+kept :: [Piece] -> [Piece] -> Map.Map Stocked Rational
+kept went back = Map.filter (> 0) (Map.fromListWith (+) ([(p.stocked, p.quantity) | p <- went] <> [(p.stocked, negate p.quantity) | p <- back]))
+
+-- | What was sold, from what stayed in and what stayed out.
+trade :: Map.Map Stocked Rational -> Map.Map Stocked Rational -> Rational -> Rational -> Sold
+trade stayed out cost revenue = case Map.toList out of
     [] -> NothingProvided
-    [stocked] -> case (nubOrd [p.stocked | p <- received, isLot p.stocked, p.stocked /= stocked], sum [p.quantity | p <- received, p.stocked == stocked]) of
+    [(stocked, quantity)] -> case ([other | other <- Map.keys stayed, isLot other, other /= stocked], Map.findWithDefault 0 stocked stayed) of
         (other : others, _) -> OtherLotsReceived (other : others)
         ([], 0) -> NeverReceived stocked
         ([], bought) ->
-            let quantity = sum (map (.quantity) provided)
-                unitCost = cost / bought
+            let unitCost = cost / bought
                 costOfSold = quantity * unitCost
              in Sold Margin{stocked, bought, unitCost, quantity, costOfSold, margin = revenue - costOfSold}
-    several -> SeveralProvided several
+    several -> SeveralProvided (map fst several)
   where
     isLot = \case
         Lot _ _ -> True

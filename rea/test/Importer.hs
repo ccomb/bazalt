@@ -95,7 +95,7 @@ kinds of hand-over of rights are told apart because terms fire on them: a tax
 law does not treat a sale of food in France like a service, nor like food
 delivered in Switzerland.
 -}
-rightsHandOver, goodsBoughtAbroad, foodSoldInFrance, serviceInFrance, goodsBoughtInUnion, freightCarried, payment, goodsHandOver, foodDeliveredInSwitzerland, serviceInSwitzerland :: UUID
+rightsHandOver, goodsBoughtAbroad, foodSoldInFrance, serviceInFrance, goodsBoughtInUnion, freightCarried, payment, goodsHandOver, foodDeliveredInSwitzerland, serviceInSwitzerland, foodReturnedInFrance, serviceCreditedInFrance :: UUID
 rightsHandOver = nth 40
 goodsBoughtAbroad = nth 41
 foodSoldInFrance = nth 42
@@ -106,6 +106,8 @@ payment = nth 46
 goodsHandOver = nth 47
 foodDeliveredInSwitzerland = nth 48
 serviceInSwitzerland = nth 49
+foodReturnedInFrance = nth 38
+serviceCreditedInFrance = nth 39
 
 goodsOrder, moneyOwed, volume, call, serviceOrder, taxOwed :: UUID
 goodsOrder = nth 50
@@ -319,6 +321,8 @@ configuration =
            , eventType goodsHandOver Nothing Control
            ]
         <> [eventType u (Just rightsHandOver) Rights | u <- [goodsBoughtAbroad, foodSoldInFrance, serviceInFrance, goodsBoughtInUnion, freightCarried, payment, foodDeliveredInSwitzerland, serviceInSwitzerland]]
+        -- what is handed back is taxed as what was handed over: each type is under the one it undoes
+        <> [eventType u (Just undone) RightsBack | (u, undone) <- [(foodReturnedInFrance, foodSoldInFrance), (serviceCreditedInFrance, serviceInFrance)]]
         <> [AddedCommitmentType (CommitmentType HType.CommitmentType u Nothing (HasType agents) (HasType agents) Anything (quantity "1")) | u <- [goodsOrder, moneyOwed, volume, call, serviceOrder, taxOwed]]
         <> [ AddedContractType
                 ( ContractType
@@ -478,6 +482,51 @@ deals =
 
 journal :: [Payload]
 journal = configuration <> purchase <> freight <> sale <> storageInvoice <> apricotPurchase <> swissSale <> deals
+
+{- | A credit note, which the story does not hold: on 18 June Entrepôts du
+Quai takes 36.00 € off the storage of the lot A-01. Soleil Import hands one
+storage back for the deal D1, and the keeper owes 36.00 € in return, with the
+storage invoice on 1 July.
+-}
+creditNote :: [Payload]
+creditNote = creditFor storage
+
+{- | The same credit note on a service of the keeper, whichever it is: the
+deal need not have received it.
+-}
+creditFor :: UUID -> [Payload]
+creditFor service =
+    exchange
+        storageContract
+        (promise back serviceOrder (soleil, quai) "1" (of_ service) (instant 6 18, instant 6 18))
+        (promise owedBack moneyOwed (quai, soleil) "36" (of_ euro) (instant 6 18, instant 7 1))
+        <> [ happened credited serviceCreditedInFrance (soleil, quai) "1" (of_ service) (instant 6 18)
+           , fulfils credited back 1
+           , Reconciled (Reconciliation 1 credited d1)
+           ]
+  where
+    (back, owedBack) = (nth 990, nth 991)
+
+{- | Goods a customer sends back, which the story does not hold either: on
+25 May Givre et Fils returns 100 kg of the lot A-01, and Soleil Import owes
+it their price, 230.00 €, in return.
+-}
+customerReturn :: [Payload]
+customerReturn =
+    exchange
+        saleContract
+        (promise back goodsOrder (givre, soleil) "100" (of_ alphonso) (instant 5 25, instant 5 25))
+        (promise owedBack moneyOwed (soleil, givre) "230" (of_ euro) (instant 5 25, instant 6 25))
+        <> [ happened cameBack foodReturnedInFrance (givre, soleil) "100" (lot lotA) (instant 5 25)
+           , fulfils cameBack back 100
+           , Reconciled (Reconciliation 100 cameBack d1)
+           ]
+  where
+    (back, owedBack) = (nth 994, nth 995)
+
+credited, cameBack :: UUID
+credited = nth 992
+cameBack = nth 996
 
 -- | The state after the journal, and after more facts.
 importer :: State

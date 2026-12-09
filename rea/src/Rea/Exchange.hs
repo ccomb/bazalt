@@ -12,6 +12,7 @@ module Rea.Exchange (
     known,
     lookupCommitment,
     lookupEvent,
+    lookupEventType,
     promised,
     moved,
     counted,
@@ -37,7 +38,9 @@ import Data.Maybe (maybeToList)
 import Data.Set qualified as Set
 import Data.UUID (UUID)
 import Event.Event (Event (..))
+import EventType.EventType (EventType)
 import Flow (Flow (..))
+import Hierarchy.Type qualified as HType
 import Rea.Eval (eval)
 import Rea.Problem (Problem (..))
 import Rea.State (Entry (..), State (..))
@@ -78,6 +81,9 @@ lookupCommitment s u = maybe (Left (Missing (TType TType.Commitment) u)) Right (
 
 lookupEvent :: State -> UUID -> Either Problem Event
 lookupEvent s u = maybe (Left (Missing (TType TType.Event) u)) Right (Map.lookup u s.events)
+
+lookupEventType :: State -> UUID -> Either Problem EventType
+lookupEventType s u = maybe (Left (Missing (HType HType.EventType) u)) Right (Map.lookup u s.eventTypes)
 
 -- | The quantity a commitment promises.
 promised :: State -> Commitment -> Either Problem Rational
