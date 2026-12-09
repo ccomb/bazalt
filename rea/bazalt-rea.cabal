@@ -1,0 +1,56 @@
+cabal-version:      3.4
+name:               bazalt-rea
+version:            0.1.0.0
+synopsis:           The REA state rebuilt from the journal of messages
+homepage:           https://github.com/ccomb/bazalt
+license:            Apache-2.0
+author:             Christophe Combelles
+maintainer:         ccomb@free.fr
+category:           Development
+build-type:         Simple
+
+common warnings
+    -- No optimization level here: a flag in this file would win over the
+    -- project file, and the level follows what the build is for (see
+    -- gen-cabal-config.sh).
+    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors
+
+library
+    import:           warnings
+    exposed-modules:
+        Rea.Hierarchy
+        , Rea.Scope
+        , Rea.State
+
+    other-modules:    Rea.State.Types
+    build-depends:
+        base >=4.17
+        , bazalt-message
+        , containers
+        , text
+        , uuid
+
+    hs-source-dirs:   src
+    default-language: GHC2021
+
+test-suite bazalt-rea-test
+    import:             warnings
+    default-language:   GHC2021
+    type:               exitcode-stdio-1.0
+    hs-source-dirs:     test
+    main-is:            Main.hs
+    other-modules:
+        Association
+        , ScopeSpec
+        , StateSpec
+
+    build-tool-depends: hspec-discover:hspec-discover
+    build-depends:
+        base >=4.17
+        , bazalt-message
+        , bazalt-message:arbitrary
+        , bazalt-rea
+        , containers
+        , hspec
+        , text
+        , uuid
