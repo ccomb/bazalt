@@ -143,8 +143,11 @@ addCall =
                 "Record that a part of a broader commitment is now asked for a given day: a customer calls 4500 kg of the 9000 kg agreed for the season. \
                 \\"within\" is the identifier of the broader commitment; the call has the same provider, receiver and resource, and is worth its share \
                 \of what was agreed in return. \"type\" is the commitment type of the call, \"quantity\" how much is called, \"agreed\" the day of the call \
-                \and \"due\" the day it is to be delivered. The call is a clause of the same contract as the volume, \
-                \so the terms of that contract fire on its delivery. The delivery then fulfils the call, not the volume. The \"uuid\" of the fact written is the call's identifier."
+                \(the day the customer asks, not the day of the agreement on the volume) and \"due\" the day it is to be delivered. \
+                \The call names no contract of its own: it is within the volume, \
+                \so the terms of the contract of the volume fire on its delivery. The delivery then fulfils the call, not the volume. \
+                \A call has nothing owed in return of its own: the payment of what was called fulfils what is owed in return for the volume, for the amount paid. \
+                \The \"uuid\" of the fact written is the call's identifier."
             }
         ( \context s (i :: AddCall) -> do
             whole <- found "commitment" s.commitments i.within

@@ -363,6 +363,8 @@ whatFires :: Text
 whatFires =
     "\"on\" says what fires the term: {\"when\": \"committed\", \"type\": a commitment type} when a commitment of that type is agreed, \
     \or {\"when\": \"fulfilled\", \"type\": an event type} when an event of that type fulfils a commitment. \
+    \Either way the term acts on what is promised in return for that commitment: name the type of the goods or the service ordered or delivered, \
+    \not the type of the money owed for them. A term on a type fires for the types under it too. \
     \The term holds for what happens from the day \"since\" (from the beginning when absent) to the day \"ended\", that day included \
     \(for ever when absent). "
 
@@ -496,7 +498,8 @@ defineEquivalence =
             , description =
                 "Record that, from the day \"since\" on, 1 of the resource type \"from\" is worth \"factor\" of the resource type \"to\": \
                 \an exchange rate (1 dollar is worth 0.92 euro), a physical equivalence (1 pallet is 900 kg of a purée, 1 kg of a purée is 1 kilo). \
-                \It holds until a later one between the same two types, and is read both ways. Costs in another currency, counts in pallets \
+                \It holds until a later one between the same two types, and is read both ways, but two equivalences are never chained: \
+                \dollars to euros and euros to francs do not give dollars to francs. Costs in another currency, counts in pallets \
                 \and the split of a cost by weight all need the equivalence of their day: a missing one is reported, never counted as zero."
             }
         (\_ _ (i :: DefineEquivalence) -> Right [DefinedEquivalence (Equivalence i.from i.to (exact i.factor) (instant i.since))])
