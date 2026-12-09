@@ -63,6 +63,12 @@ an identifier computed from the term and its trigger, always the same, so
 that a payment can fulfil it by name. A due date set by a payment term
 needs no identifier: a payment fulfils the commitment entered in return.
 
+Whatever part of a commitment its terms give no due date to falls due on
+the date entered with the commitment itself. A commitment with no payment
+term is thus due on its own date, and so is what remains of one whose
+terms only cover a part: the volume of a season that has not been called
+yet shows at the date of the volume.
+
 Example of a payment term: shipment on 20 March of 18,000 kg agreed at
 1.20 dollar, under the terms "30 % on order, 70 % 45 days after shipment".
 The second term makes 15,120 dollars of the price fall due on 4 May.
