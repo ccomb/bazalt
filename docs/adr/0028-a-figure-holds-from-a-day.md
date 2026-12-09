@@ -64,9 +64,8 @@ naming that day again.
   yet.
 - A view asked about a past day still reads a corrected figure as
   corrected: a correction says the figure was never the other number.
-- Which group an item is in still has no day. A member who moves to
-  another step changes the fees already agreed. Group links that hold from
-  a day come next.
+- Which group an item is in on a day is the other half of the same
+  computation: [ADR 0029](0029-an-item-is-in-a-group-from-a-day.md).
 - The studio keeps one figure per name and per item, the one that holds
   from the latest instant, and computes with it whatever the day. A
   commitment entered there is written as agreed on the day it is due.

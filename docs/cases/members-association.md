@@ -43,6 +43,12 @@ From 1 January 2027 the rate of full time is 0.5. The fees of 2026 stay as
 they are. On 5 January 2027 the association grants Ada a membership for
 2027: her fee is 600 times 0.5, which makes 300 €.
 
+On 5 January 2027 the association also grants Blaise a membership for
+2027: his fee is 450 times 0.5, 225 €. On 1 March 2027 Blaise moves from
+step 4 to step 7. The fee he owes for 2026 stays 180 €, and the one of 2027
+stays 225 €. The membership he is granted on 5 January 2028 has a fee of
+600 times 0.5, 300 €.
+
 ## What the association wants to know
 
 On 31 March:

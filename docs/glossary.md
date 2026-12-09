@@ -56,7 +56,9 @@ hierarchy.
 
 **Group**. A heterogeneous collection of entities, defined by a **Scope**
 (a set algebra over types, groups and identifiers). Association: a local
-section. Page 84. State: done.
+section. Page 84. State: done. An item is in a group from a day, and a
+quantity reads the groups of the day it was agreed on
+([ADR 0029](adr/0029-an-item-is-in-a-group-from-a-day.md)).
 
 **Commitment**. A promise of a future economic event. Importer: the volume
 a customer announces for the next harvest. Page 93. State: a commitment
