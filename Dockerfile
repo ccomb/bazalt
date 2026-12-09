@@ -33,7 +33,7 @@ COPY gateway /srv/gateway
 # The image ships: its binaries are built at the highest level.
 RUN BAZALT_OPT_LEVEL=2 ./gen-cabal-config.sh
 RUN cabal build all
-RUN cabal install studio store ident dumb --installdir=build --install-method=copy
+RUN cabal install studio store ident dumb gateway --installdir=build --install-method=copy
 
 RUN cd studio/front && ./build.sh -o
 
@@ -57,6 +57,7 @@ COPY --from=build /srv/build/studio /srv/studio/
 COPY --from=build /srv/build/store /srv/store/
 COPY --from=build /srv/build/ident /srv/ident/
 COPY --from=build /srv/build/dumb /srv/dumb/
+COPY --from=build /srv/build/gateway /srv/gateway/
 COPY entrypoint.sh /srv/
 WORKDIR /srv/
 VOLUME /srv/store/data

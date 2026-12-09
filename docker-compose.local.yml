@@ -37,6 +37,18 @@ services:
     volumes:
       - dumb:/srv/dumb/data
 
+  # Needs BAZALT_GATEWAY_TOKEN in the environment of docker compose: without
+  # it the gateway says so and stops, and the rest runs.
+  gateway:
+    image: bazalt
+    command: /srv/gateway/gateway --store_host store --host 0.0.0.0
+    environment:
+      - BAZALT_GATEWAY_TOKEN
+    depends_on:
+      - store
+    ports:
+      - "127.0.0.1:8082:8082"
+
 volumes:
   store:
   studio:
