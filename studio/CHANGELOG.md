@@ -4,7 +4,7 @@
 
 ## version 19 -- 2026-12-09
 
-* An Event Type says whether it hands over the rights on a resource or the resource itself
+* An Event Type says whether it hands over the rights on a resource, the resource itself, or the rights back (a return, a credit note)
 * Messages can name their author
 * Commitments and Contract Types keep what places them in an agreement, written through the gateway
 * The journals of earlier versions cannot be read any more: start from a new one

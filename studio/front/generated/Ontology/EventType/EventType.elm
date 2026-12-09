@@ -62,6 +62,7 @@ eventTypeDecoder =
 type Transfer
     = Rights
     | Control
+    | RightsBack
 
 
 transferEncoder : Transfer -> Json.Encode.Value
@@ -72,6 +73,9 @@ transferEncoder a =
 
         Control ->
             Json.Encode.string "Control"
+
+        RightsBack ->
+            Json.Encode.string "RightsBack"
 
 
 transferDecoder : Json.Decode.Decoder Transfer
@@ -85,6 +89,9 @@ transferDecoder =
 
                     "Control" ->
                         Json.Decode.succeed Control
+
+                    "RightsBack" ->
+                        Json.Decode.succeed RightsBack
 
                     _ ->
                         Json.Decode.fail "No matching constructor"
