@@ -123,7 +123,7 @@ Page 207. State: absent.
 
 **Value**. Quantitative information computed by an **Expression** (a
 formula). Association: fee = index × rate. Page 226. State:
-done in the Elm front only, without units.
+done in the studio and in the `rea` library, without units.
 
 **Equivalence**. A link between two resource types, which composes with
 the others (a category). Three kinds: fixed and physical (1 tonne of
