@@ -141,6 +141,7 @@ definitions =
             , jsonDefinitions @Hierarchy.Type.Type
             , jsonDefinitions @Value.Value.Value
             , jsonDefinitions @Value.ValueType.ValueType
+            , jsonDefinitions @EventType.EventType.Transfer
             ]
 
 -- Primitives, whose Elm codecs are written by hand in Ontology.Prim.
@@ -347,6 +348,8 @@ deriving anyclass instance SOP.Generic Value.Value.Value
 deriving anyclass instance SOP.HasDatatypeInfo Value.Value.Value
 deriving anyclass instance SOP.Generic Value.ValueType.ValueType
 deriving anyclass instance SOP.HasDatatypeInfo Value.ValueType.ValueType
+deriving anyclass instance SOP.Generic EventType.EventType.Transfer
+deriving anyclass instance SOP.HasDatatypeInfo EventType.EventType.Transfer
 
 deriving via Tagged Agent.Agent.Agent instance HasElmType Agent.Agent.Agent
 deriving via Tagged Agent.Agent.Agent instance HasElmDecoder Aeson.Value Agent.Agent.Agent
@@ -528,6 +531,9 @@ deriving via Tagged Value.Value.Value instance HasElmEncoder Aeson.Value Value.V
 deriving via Tagged Value.ValueType.ValueType instance HasElmType Value.ValueType.ValueType
 deriving via Tagged Value.ValueType.ValueType instance HasElmDecoder Aeson.Value Value.ValueType.ValueType
 deriving via Tagged Value.ValueType.ValueType instance HasElmEncoder Aeson.Value Value.ValueType.ValueType
+deriving via Tagged EventType.EventType.Transfer instance HasElmType EventType.EventType.Transfer
+deriving via Tagged EventType.EventType.Transfer instance HasElmDecoder Aeson.Value EventType.EventType.Transfer
+deriving via Tagged EventType.EventType.Transfer instance HasElmEncoder Aeson.Value EventType.EventType.Transfer
 
 instance HasElmType Payload.Payload where
     elmDefinition = Just $ deriveElmTypeDefinition @Payload.Payload defaultOptions (elmName @Payload.Payload "")
