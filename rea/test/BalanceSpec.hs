@@ -1,13 +1,15 @@
 module BalanceSpec (spec) where
 
 import Data.Map.Strict qualified as Map
+import Hierarchy.Type qualified as HType
 import Importer
-import Payload (Payload (DefinedEquivalence, RemovedEquivalence))
+import Payload (Payload (AddedResourceType, DefinedEquivalence, RemovedEquivalence))
 import Rea.Balance (Balance (..), Stocked (..), balances)
 import Rea.Equivalence (convert)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
 import ResourceType.Equivalence (Equivalence (Equivalence))
+import ResourceType.ResourceType (ResourceType (ResourceType))
 import Test.Hspec
 
 spec :: Spec
@@ -41,6 +43,36 @@ spec = describe "the stock of the importer on 31 May" $ do
         convert since1June (day 5 31) dollar euro 100 `shouldBe` Right 91
         convert since1June (day 6 10) dollar euro 100 `shouldBe` Right 80
         convert since1June (day 6 10) euro dollar 100 `shouldBe` Right 125
+    it "counts in pallets a purée that has no pallet of its own, with the pallet of the type above it" $ do
+        -- the case names no type above the purées, and no pallet of 800 kg: both are chosen here
+        let purée = nth 985
+            under u = AddedResourceType (ResourceType HType.ResourceType u (Just purée))
+            s = importerWith ([AddedResourceType (ResourceType HType.ResourceType purée Nothing), DefinedEquivalence (Equivalence pallet purée 800 (instant 1 1))] <> map under [alphonso, apricot])
+        convert s (day 5 31) apricot pallet 1600 `shouldBe` Right 2
+        convert s (day 5 31) pallet apricot 2 `shouldBe` Right 1600
+        -- the purée that has its own pallet of 900 kg keeps it
+        convert s (day 5 31) alphonso pallet 10800 `shouldBe` Right 12
+        -- two purées under the same type are not worth each other for that
+        convert s (day 5 31) apricot alphonso 1 `shouldBe` Left (NoEquivalence apricot alphonso (day 5 31))
+        -- and the pallet above says nothing before the day it holds from
+        convert (importerWith [AddedResourceType (ResourceType HType.ResourceType purée Nothing), under apricot, DefinedEquivalence (Equivalence pallet purée 800 (instant 6 1))]) (day 5 31) apricot pallet 1600
+            `shouldBe` Left (NoEquivalence apricot pallet (day 5 31))
+    it "reads the same equivalence whichever way the question is asked, and reports two that are as near" $ do
+        -- the case names no type above the purées and no smaller pallet: both are chosen here
+        let (purée, smallPallet) = (nth 985, nth 986)
+            crossed =
+                [ AddedResourceType (ResourceType HType.ResourceType purée Nothing)
+                , AddedResourceType (ResourceType HType.ResourceType alphonso (Just purée))
+                , AddedResourceType (ResourceType HType.ResourceType smallPallet (Just pallet))
+                , DefinedEquivalence (Equivalence smallPallet purée 700 (instant 1 1))
+                ]
+        -- a small pallet of purée is 700 kg, a pallet of alphonso is 900 kg: nothing says which one a small pallet of alphonso follows
+        convert (importerWith crossed) (day 5 31) smallPallet alphonso 3 `shouldBe` Left (AmbiguousEquivalence smallPallet alphonso (day 5 31))
+        convert (importerWith crossed) (day 5 31) alphonso smallPallet 2100 `shouldBe` Left (AmbiguousEquivalence alphonso smallPallet (day 5 31))
+        -- said of the two types themselves, it is read both ways
+        let said = importerWith (crossed <> [DefinedEquivalence (Equivalence smallPallet alphonso 750 (instant 1 1))])
+        convert said (day 5 31) smallPallet alphonso 3 `shouldBe` Right 2250
+        convert said (day 5 31) alphonso smallPallet 2250 `shouldBe` Right 3
     it "names the equivalence that is missing instead of counting zero" $
         convert (importerWith [RemovedEquivalence (Equivalence pallet kesar 900 (instant 1 1))]) (day 5 31) kesar pallet 2000
             `shouldBe` Left (NoEquivalence kesar pallet (day 5 31))

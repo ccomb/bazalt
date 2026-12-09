@@ -35,6 +35,8 @@ data Problem
       NoRoundingStep UUID
     | -- | nothing says what the first resource type is worth in the second on that day
       NoEquivalence UUID UUID Day
+    | -- | types above the first and the second resource types say, as near to them, two different things about what one is worth in the other on that day
+      AmbiguousEquivalence UUID UUID Day
     | -- | its terms and the commitments made within it take that much more than this commitment promises
       Overdrawn UUID Rational
     | -- | that much more was fulfilled than this commitment promises
@@ -61,6 +63,7 @@ describe = \case
     WithinItself u -> "The commitment " <> UUID.toText u <> " is made within itself."
     NoRoundingStep u -> "The term " <> UUID.toText u <> " rounds to a step that is not above zero."
     NoEquivalence a b day -> "Nothing says what " <> UUID.toText a <> " is worth in " <> UUID.toText b <> " on " <> T.pack (show day) <> "."
+    AmbiguousEquivalence a b day -> "Two equivalences said of types above them, and as near to them, give two answers to what " <> UUID.toText a <> " is worth in " <> UUID.toText b <> " on " <> T.pack (show day) <> ": define the equivalence between these two types themselves."
     Overdrawn u by -> "The terms of the commitment " <> UUID.toText u <> " and the commitments made within it take " <> Eval.decimal by <> " more than it promises."
     Overfulfilled u by -> "The commitment " <> UUID.toText u <> " is fulfilled " <> Eval.decimal by <> " beyond what it promises."
     NoValue u -> "The event " <> UUID.toText u <> " fulfils no commitment, so nothing says what it is worth."
