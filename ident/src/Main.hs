@@ -4,7 +4,7 @@ import Control.Concurrent (Chan, MVar, dupChan, forkIO, newChan, newMVar, putMVa
 import Control.Exception (AsyncException (..), Handler (..), SomeException (..), catches)
 import Control.Monad qualified as Monad (forever, when)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
-import Data.Map.Strict as Map (Map, delete, empty, insert)
+import Data.Map.Strict as Map (empty)
 import Data.Map.Strict qualified as Map
 import Data.Maybe qualified as Maybe
 import Data.Set as Set (Set, empty, insert)
@@ -13,7 +13,7 @@ import Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import Data.UUID.V4 qualified as UUID (nextRandom)
 import Ident.Fragment (Fragment (..))
 import Ident.Kinds (identifierKinds)
-import Message (Message (Message), appendMessage, creator, getFragments, loadJournal, messageId, metadata, payload, setCreator, setFlow, setFragments)
+import Message (Message (Message), Pending, appendMessage, creator, getFragments, loadJournal, messageId, metadata, payload, setCreator, setFlow, setFragments, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata (..))
@@ -32,7 +32,7 @@ type Port = Int
 
 data State = State
     { lastNumbers :: Map.Map T.Text Int -- last identification number for each fragment name
-    , pending :: Map MessageId Message
+    , pending :: Pending
     , uuids :: Set MessageId
     , session :: Bool
     }
@@ -150,21 +150,10 @@ clientApp msgPath storeChan stateMV conn = do
 
 update :: State -> Message -> State
 update state msg =
-    case flow (metadata msg) of
-        Requested -> case payload msg of
-            InitiatedConnection _ -> state
-            _ ->
-                state
-                    { pending = Map.insert (messageId msg) msg $ pending state
-                    , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                    }
-        Processed ->
-            state
-                { pending = Map.delete (messageId msg) $ pending state
-                , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                -- , lastNumbers = Set.insert name Maybe.fromMaybe start (Map.lookup name (lastNumbers st))
-                }
-        Error _ -> state
+    state
+        { pending = trackPending msg (pending state)
+        , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
+        }
 
 processMessage :: StateMV -> Message -> IO [Message]
 processMessage stateMV msg = do

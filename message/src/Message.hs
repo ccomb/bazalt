@@ -12,17 +12,20 @@ import Data.ByteString.Char8 qualified as BS
 import Data.ByteString.Lazy (toStrict)
 import Data.Data (Data)
 import Data.List qualified as List
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8)
 import Data.Text.IO qualified as IO (appendFile)
 import Data.Text.IO qualified as TIO
 import Data.Time.Clock.POSIX (POSIXTime)
+import Data.UUID (UUID)
 import GHC.Generics (Generic)
 import Ident.Fragment (Fragment)
 import Ident.Identifier (fragments)
 import Json (taggedOptions)
-import MessageFlow (MessageFlow)
+import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata, flow, from, uuid, when)
 import Payload (Payload (..))
@@ -73,6 +76,25 @@ dropLastVisited (Message m p) = Message m{from = reverse $ drop 1 $ reverse $ fr
 
 lastVisited :: Message -> Maybe Service
 lastVisited = listToMaybe . reverse . from . metadata
+
+-- | The requests still waiting for their answer, by the uuid they share with it.
+type Pending = Map UUID Message
+
+{- | The waiting requests in the order they were made, and by uuid within the
+same instant. The map alone gives them by uuid, which says nothing of time:
+replayed that way, the removal of a thing can arrive before its creation.
+-}
+oldestFirst :: Pending -> [Message]
+oldestFirst = List.sortOn (when . metadata) . Map.elems
+
+-- | A request waits until its answer arrives, be it 'Processed' or 'Error'.
+trackPending :: Message -> Pending -> Pending
+trackPending msg = case getFlow msg of
+    Requested -> Map.insert request msg
+    Processed -> Map.delete request
+    Error _ -> Map.delete request
+  where
+    request = uuid (metadata msg)
 
 appendMessage :: FilePath -> Message -> IO ()
 appendMessage f msg = do
