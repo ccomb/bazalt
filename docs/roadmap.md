@@ -1,21 +1,44 @@
 # Roadmap
 
-Each step is usable on its own.
+Each step is usable on its own. Two invented cases set the order and test
+each step ([ADR 0009](adr/0009-tests-from-invented-cases.md)): a fruit
+importer first, a members' association second.
 
-1. (Done.) A single definition of the ontology: Elm types generated from `message`
-   ([ADR 0010](adr/0010-ontology-defined-once.md)), and a fix for the wrong
-   JSON key of `Scope` (`"scpe1"` written instead of `"scope2"`).
-2. The gateway service, with MCP and a command line
-   ([ADR 0011](adr/0011-gateway-api-mcp-cli.md)).
-3. The REA notions missing from `message`: duality, fulfilment,
-   reservation, claim, equivalence, contract. Each comes with a real or
-   imagined use case ([ADR 0006](adr/0006-rea-coverage-through-cases.md))
-   and a test ([ADR 0009](adr/0009-tests-from-invented-cases.md)).
-4. The balance capability
-   ([ADR 0014](adr/0014-external-data-and-views.md)).
-5. The "requirements to configuration" skill, applied to an invented
-   requirements document from a fruit importer. It relies on the
-   [business to REA glossary](business-to-rea.md) and enriches it.
+1. (Done.) A single definition of the ontology: Elm types generated from
+   `message` ([ADR 0010](adr/0010-ontology-defined-once.md)).
+2. Services that announce what they handle, and refusals that reach the
+   interfaces ([ADR 0001](adr/0001-ontology-and-capabilities.md)).
+3. The REA state on the Haskell side, as a pure library tested by
+   journals ([ADR 0017](adr/0017-views-in-the-gateway.md)).
+4. The gateway: an HTTP API and an MCP server from one registry of
+   operations ([ADR 0011](adr/0011-gateway-api-mcp-cli.md),
+   [ADR 0019](adr/0019-one-operation-one-tool-one-route.md)), and the
+   rules capability that checks each fact
+   ([ADR 0018](adr/0018-rules-capability.md)).
+5. Contracts, commitments and their fulfilment: what is promised, called,
+   delivered, left ([ADR 0022](adr/0022-clauses-call-offs-fulfilment.md)).
+6. Rights and physical control: what an agent owns, and who holds each lot
+   ([ADR 0021](adr/0021-rights-and-control.md)).
+7. Terms that create commitments, equivalences between resource types,
+   and from them the schedule and the treasury per day and per currency
+   ([ADR 0023](adr/0023-terms-create-commitments.md),
+   [ADR 0008](adr/0008-currency-as-resource-type.md)).
+8. Deals as processes, shared costs and margin
+   ([ADR 0025](adr/0025-deal-as-process-and-shared-costs.md)).
+9. Taxes, with each State as an agent
+   ([ADR 0024](adr/0024-tax-law-as-contract-type.md)).
+10. What the association needs beyond the above: a scale, rounding, a fee
+    paid in instalments.
+11. The command line of the gateway.
+12. The "requirements to configuration" skill, applied to an invented
+    requirements document. It relies on the
+    [business to REA glossary](business-to-rea.md) and enriches it.
+
+Then, in no fixed order: the life cycle of an entity (proposed, validated,
+cancelled; [ADR 0020](adr/0020-ai-agents-write-facts.md)), rights of each
+user ([ADR 0012](adr/0012-users-as-agents.md)), connectors to the outside
+([ADR 0014](adr/0014-external-data-and-views.md)), studio pages for the
+notions added since step 5.
 
 Out of scope for now: scaling (several instances of the same service,
 sharing the work between them).
