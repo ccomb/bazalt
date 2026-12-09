@@ -17,10 +17,19 @@ source-repository head
     type: git
     location: https://github.com/ccomb/bazalt
 
+common warnings
+    -- No optimization level here: a flag in this file would win over the
+    -- project file, and the level follows what the build is for (see
+    -- gen-cabal-config.sh).
+    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors
+
+common rtsdefaults
+    ghc-options: -threaded -rtsopts -with-rtsopts=-N
+
 executable ident
+    import:           warnings, rtsdefaults
     main-is:          Main.hs
     hs-source-dirs:   src
-    ghc-options: -Wall -O2 -threaded -rtsopts -with-rtsopts=-N
     build-depends:
         base >= 4.17
         , aeson >= 2.1
@@ -36,9 +45,6 @@ executable ident
 --        , unordered-containers
         , uuid
 --        , vector
-        , wai
-        , wai-websockets
-        , warp
         , websockets
 
     default-language: GHC2021

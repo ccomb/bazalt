@@ -8,7 +8,13 @@ maintainer:         ccomb@free.fr
 build-type:         Simple
 
 common warnings
-    ghc-options: -Wall
+    -- No optimization level here: a flag in this file would win over the
+    -- project file, and the level follows what the build is for (see
+    -- gen-cabal-config.sh).
+    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors
+
+common rtsdefaults
+    ghc-options: -threaded -rtsopts -with-rtsopts=-N
 
 library
     import:           warnings
@@ -28,7 +34,7 @@ library
     default-language: GHC2021
 
 executable bazalt-gen-elm
-    import:           warnings
+    import:           warnings, rtsdefaults
     main-is:          Main.hs
     build-depends:
         base >=4.17
@@ -44,7 +50,7 @@ executable bazalt-gen-elm
     default-language: GHC2021
 
 executable bazalt-fixtures
-    import:           warnings
+    import:           warnings, rtsdefaults
     main-is:          Fixtures.hs
     build-depends:
         base >=4.17
