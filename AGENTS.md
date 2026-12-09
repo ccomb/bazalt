@@ -69,7 +69,7 @@ its reason, `docs/glossary.md` defines the REA notions,
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
 - `dumb/` — default processor: marks as `Processed` every fact that is not about identifiers, so that each `Requested` message gets its answer. Pure WS client of store.
-- `gateway/` — the transport of the API: one registry of operations, served over MCP and HTTP. A library for now; its executable comes in the next change.
+- `gateway/` — the API of the engine: one registry of operations, each served as an MCP tool and as an HTTP route, on **8082**. An interface of the store, with no journal of its own.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
 
@@ -85,6 +85,7 @@ fourmolu --mode check $(git ls-files '*.hs')   # Haskell format check; -i format
 elm-format --validate studio/front/src         # Elm format check; --yes formats in place
 <svc>/rundev.sh               # run one service against ./data/messagestore.txt
 studio/rundev.sh              # build front + back, then run studio on :8080
+gateway/rundev.sh             # run the gateway on :8082; needs BAZALT_GATEWAY_TOKEN
 studio/front/rundev.sh        # Elm live-reload via elm-go on :8080
 studio/front/review.sh        # elm-review --fix-all
 gen-elm/check.sh              # generated Elm matches the Haskell types, studio compiles
@@ -120,7 +121,9 @@ Two hand-maintained knobs in `studio/front/build.sh`:
 browser (Elm + IndexedDB)
    ⇅ ws :8080
 studio/back  ── ws :8081 ──►  store  ◄── ident
-(HTTP :8080 serves SPA)         ▲────── dumb
+(HTTP :8080 serves SPA)        ▲  ▲───── dumb
+                               │
+MCP client, HTTP client ──► gateway (HTTP :8082)
 ```
 
 Everything is JSON over WebSockets. Three levels of event sourcing: IndexedDB
@@ -192,6 +195,26 @@ types, then run `cabal run exe:bazalt-gen-elm -- studio/front/generated`, and
 commit the result. Never edit `generated/` by hand; only
 `studio/front/src/Ontology/Prim.elm` (instants and rationals) is hand-written.
 Bump `IDBVERSION` whenever the JSON changes.
+
+**Gateway** (`gateway/`): an interface of the store that keeps no journal.
+At each connection it asks the store for what it lacks and folds it with
+`Rea.State.record`; a query reads that state. A command gives facts, sent as
+`Requested` messages one at a time, each after the answer to the one before,
+and nothing is sent after a fact that was refused. A request with no answer
+in time is reported as pending, and sent again at the next connection. Before
+anything is sent, every fact of a command must survive its own JSON round
+trip (`Gateway.Engine`): the decoders of `message` refuse some values its
+types let a program build. Every request carries the token held in
+`BAZALT_GATEWAY_TOKEN`. The proxy in front names the agent that makes the
+request, by its identifier, in the header `X-Bazalt-Agent`: it becomes the
+`author` of the facts written. Whoever reaches the gateway with the token can
+write as any agent, so it listens on localhost unless `--host` says
+otherwise. Adding an operation is writing one value and listing it in
+`Gateway.Catalogue`: the MCP tool, the route and the OpenAPI document follow.
+
+**Known gap**: the gateway cannot write while the store is out of reach: it
+refuses, where the vision wants every interface to keep the fact and send it
+later.
 
 **Known gap**: a kind must be announced by one processor only. The store
 sends a request to every processor that handles its kind and keeps every
