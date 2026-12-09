@@ -7,13 +7,13 @@ import Control.Monad.Fix (fix)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
 import Data.ByteString qualified as BS (append)
 import Data.Function ((&))
-import Data.Map.Strict as Map (Map, delete, empty, insert)
+import Data.Map.Strict as Map (empty)
 import Data.Set as Set (Set, empty, insert)
 import Data.Text qualified as T (Text, append, split, unpack)
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Data.Time.Clock.POSIX
 import Data.UUID.V4 qualified as UUID (nextRandom)
-import Message (Message (..), addVisited, appendMessage, creator, getFlow, lastVisited, loadJournal, messageId, metadata, payload)
+import Message (Message (..), Pending, addVisited, appendMessage, creator, getFlow, lastVisited, loadJournal, messageId, metadata, payload, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata (..))
@@ -35,7 +35,7 @@ type Host = String
 type Port = Int
 
 data State = State
-    { pending :: Map MessageId Message
+    { pending :: Pending
     , uuids :: Set MessageId
     , syncing :: Bool
     }
@@ -263,20 +263,10 @@ clientApp msgPath storeChan msgsMV stateMV conn = do
 
 update :: State -> Message -> State
 update state msg =
-    case flow (metadata msg) of
-        Requested -> case payload msg of
-            InitiatedConnection _ -> state
-            _ ->
-                state
-                    { pending = Map.insert (messageId msg) msg $ pending state
-                    , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                    }
-        Processed ->
-            state
-                { pending = Map.delete (messageId msg) $ pending state
-                , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                }
-        Error _ -> state
+    state
+        { pending = trackPending msg (pending state)
+        , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
+        }
 
 httpApp :: Options -> Wai.Application
 httpApp (Options d _ _ _ _ _) request respond = do

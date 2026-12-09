@@ -17,9 +17,9 @@ import Control.Monad qualified as Monad (forever, unless)
 import Control.Monad.Fix (fix)
 import Data.Aeson qualified as JSON
 import Data.List ()
-import Data.Map.Strict as Map (Map, delete, empty, insert)
+import Data.Map.Strict as Map (empty)
 import Data.Set as Set (Set, empty, insert)
-import Message (Message (..), addVisited, appendMessage, creator, getFlow, loadJournal, messageId, metadata, payload)
+import Message (Message (..), Pending, addVisited, appendMessage, creator, getFlow, loadJournal, messageId, metadata, payload, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata (Metadata), flow, from, uuid, when)
@@ -36,7 +36,7 @@ type Host = String
 type Port = Int
 
 data State = State
-    { pending :: Map MessageId Message
+    { pending :: Pending
     , uuids :: Set MessageId
     , journal :: [Message]
     {- ^ every message of the journal file, newest first: a connecting client
@@ -205,20 +205,10 @@ serverApp msgPath chan stateMV pending_conn = do
 
 update :: State -> Message -> State
 update state msg =
-    case flow (metadata msg) of
-        Requested -> case payload msg of
-            InitiatedConnection _ -> state
-            _ ->
-                state
-                    { pending = Map.insert (messageId msg) msg $ pending state
-                    , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                    }
-        Processed ->
-            state
-                { pending = Map.delete (messageId msg) $ pending state
-                , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                }
-        Error _ -> state
+    state
+        { pending = trackPending msg (pending state)
+        , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
+        }
 
 serve :: Options -> IO ()
 serve (Options storePath listHost listenPort) = do

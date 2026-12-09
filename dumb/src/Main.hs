@@ -4,12 +4,12 @@ import Control.Concurrent (Chan, MVar, dupChan, forkIO, newChan, newMVar, putMVa
 import Control.Exception (AsyncException (..), Handler (..), SomeException (..), catches)
 import Control.Monad qualified as Monad (forever, unless)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
-import Data.Map.Strict as Map (Map, delete, empty, insert)
+import Data.Map.Strict as Map (empty)
 import Data.Set as Set (Set, difference, empty, insert)
 import Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import Data.UUID.V4 qualified as UUID (nextRandom)
 import Ident.Kinds (identifierKinds)
-import Message (Message (Message), appendMessage, creator, loadJournal, messageId, metadata, payload, setCreator, setFlow)
+import Message (Message (Message), Pending, appendMessage, creator, loadJournal, messageId, metadata, payload, setCreator, setFlow, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata (..))
@@ -28,7 +28,7 @@ type Host = String
 type Port = Int
 
 data State = State
-    { pending :: !(Map MessageId Message)
+    { pending :: !Pending
     , uuids :: !(Set MessageId)
     , session :: !Bool
     }
@@ -146,20 +146,10 @@ clientApp msgPath storeChan stateMV conn = do
 
 update :: State -> Message -> State
 update state msg =
-    case flow (metadata msg) of
-        Requested -> case payload msg of
-            InitiatedConnection _ -> state
-            _ ->
-                state
-                    { pending = Map.insert (messageId msg) msg $ pending state
-                    , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                    }
-        Processed ->
-            state
-                { pending = Map.delete (messageId msg) $ pending state
-                , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
-                }
-        Error _ -> state
+    state
+        { pending = trackPending msg (pending state)
+        , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
+        }
 
 processMessage :: Message -> IO [Message]
 processMessage msg = do
