@@ -75,18 +75,18 @@ month of the delivery or of the invoice that bears it, and is settled with
 its State at the end of that month plus 20 days, whether Soleil Import owes
 it or recovers it.
 
-| Called | Delivered on | Value | Tax | Owed by the customer | Due on |
-|---|---|---|---|---|---|
-| 4,500 kg | 6 May | 10,350.00 € | 569.25 € | 10,919.25 € | 15 June |
-| 2,700 kg | 20 May | 6,210.00 € | 341.55 € | 6,551.55 € | 15 July |
+| Called on | Called | Delivered on | Value | Tax | Owed by the customer | Due on |
+|---|---|---|---|---|---|---|
+| 28 April | 4,500 kg | 6 May | 10,350.00 € | 569.25 € | 10,919.25 € | 15 June |
+| 12 May | 2,700 kg | 20 May | 6,210.00 € | 341.55 € | 6,551.55 € | 15 July |
 
 Each delivery is two facts: Soleil Import hands over the rights to the
 goods, and Entrepôts du Quai hands the goods themselves to Givre et Fils.
 
-After 6 May the customer has called half of its volume. After 20 May:
-9,000 kg promised, 7,200 kg called and delivered, 1,800 kg left to call.
-The customer has called 80 % of its volume, past the three quarters at
-which Soleil Import wants a warning.
+With its call of 28 April the customer has called half of its volume. With
+the one of 12 May it has called 80 %, past the three quarters at which
+Soleil Import wants a warning. After the delivery of 20 May: 9,000 kg
+promised, 7,200 kg called and delivered, 1,800 kg left to call.
 
 Givre et Fils pays 10,919.25 € on 12 June.
 
@@ -118,7 +118,8 @@ Services in France bear a tax of 20 %: 68.40 €. Soleil Import owes
 ## A purchase in another country of the Union
 
 On 3 June, Soleil Import buys 3,000 kg of apricot purée from Verger du
-Piémont for 3,300 €, payable at 30 days: 3 July. The invoice bears no tax.
+Piémont for 3,300 €, delivered that day and payable at 30 days: 3 July. The
+invoice bears no tax.
 Soleil Import owes 5.5 % of it, 181.50 €, to the French State, and the
 State owes it the same amount.
 
