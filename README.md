@@ -22,6 +22,7 @@ The ontology, in `message/`, guarantees that neither a user nor an AI agent can 
 - `rea/` — pure Haskell library: rebuilds the REA state from the journal and answers questions about it (who is in a scope, what a formula is worth, how an item is named), as the studio does in the browser. It also computes the views over exchanges, which the studio does not: what falls due, what each agent owns and holds, what a deal cost and earned.
 - `store/` — central event store and orchestrator (WebSocket server on port 8081).
 - `studio/` — the configuration tool, enough to try a solution: `back/` (Haskell, serves the SPA and relays browser ↔ store on port 8080) and `front/` (Elm SPA doing event sourcing in the browser via IndexedDB).
+- `gateway/` — the API of the engine, for AI agents and programs: each operation is an MCP tool and an HTTP route (port 8082).
 - `ident/` — identifier capability (invoice, contract or quote numbers). `dumb/` — default capability, answering every fact that is not about identifiers.
 
 Everything is JSON over WebSockets. Three levels of event sourcing: IndexedDB in the browser, one append-only JSON-lines file per service, and the store's file as the global source of truth.
@@ -37,6 +38,7 @@ studio/rundev.sh        # build front + back, run the app on http://localhost:80
 store/rundev.sh         # run the central store on :8081
 ident/rundev.sh         # run the identifier service
 dumb/rundev.sh          # run the placeholder processor
+gateway/rundev.sh       # run the API and MCP server on :8082 (set BAZALT_GATEWAY_TOKEN first)
 ./build.docker.sh       # build the Docker image
 ./run.compose.sh        # run the full stack with docker compose
 ```
