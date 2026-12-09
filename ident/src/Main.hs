@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-import Control.Concurrent (MVar, modifyMVar, modifyMVar_, newMVar, readMVar, threadDelay)
+import Control.Concurrent (MVar, modifyMVar_, newMVar, readMVar, threadDelay)
 import Control.Exception (AsyncException (..), Handler (..), SomeException (..), catches)
 import Control.Monad qualified as Monad (forever, unless)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
@@ -14,7 +14,7 @@ import Data.Traversable (mapAccumL)
 import Data.UUID.V4 qualified as UUID (nextRandom)
 import Ident.Fragment (Fragment (..))
 import Ident.Kinds (identifierKinds)
-import Message (Message (Message), Pending, appendMessage, getFragments, loadJournal, messageId, oldestFirst, payload, setCreator, setFlow, setFragments, trackPending)
+import Message (Message (Message), Pending, appendMessage, getFlow, getFragments, loadJournal, messageId, oldestFirst, payload, setCreator, setFlow, setFragments, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
 import Metadata (Metadata (..))
@@ -103,27 +103,34 @@ clientApp msgPath stateMV conn = do
     -- A journal written before roles existed can hold a request of another kind.
     answerPending = mapM_ answer . filter ((`Set.member` identifierKinds) . kindOf . payload) . oldestFirst . pending =<< readMVar stateMV
     answer request = do
-        reply <- modifyMVar stateMV (pure . process request)
+        reply <- (`process` request) . lastNumbers <$> readMVar stateMV
         send conn reply
         putStrLn $ "Sent back this msg to the store: " ++ show reply
         record reply
     record msg = appendMessage msgPath msg >> modifyMVar_ stateMV (pure . (`update` msg))
     undecodable err = putStrLn $ "### ERROR ### decoding incoming message:\n" ++ err
 
+{- | Take a message in. The numbers already given are read here, from the
+answers, and nowhere else: they are the same after a restart or a sync.
+-}
 update :: State -> Message -> State
 update state msg =
     state
-        { pending = trackPending msg (pending state)
+        { lastNumbers = case getFlow msg of
+            Processed -> foldl' given (lastNumbers state) (getFragments msg)
+            Requested -> lastNumbers state
+            Error _ -> lastNumbers state
+        , pending = trackPending msg (pending state)
         , Main.uuids = Set.insert (messageId msg) (Main.uuids state)
         }
 
 {- | Answer a request: give its next number to each sequence of the
 identifier it carries, if it carries one, and mark it processed.
 -}
-process :: Message -> State -> (State, Message)
-process msg state = (state{lastNumbers = numbers}, setFlow Processed . setCreator myself $ setFragments fragments msg)
+process :: Map.Map T.Text Int -> Message -> Message
+process numbers msg = setFlow Processed . setCreator myself $ setFragments numbered msg
   where
-    (numbers, fragments) = mapAccumL number (lastNumbers state) (getFragments msg)
+    numbered = snd $ mapAccumL number numbers (getFragments msg)
 
 -- | Give a sequence its next number. Every other fragment is kept as it is.
 number :: Map.Map T.Text Int -> Fragment -> (Map.Map T.Text Int, Fragment)
@@ -146,6 +153,25 @@ number numbers fragment = case fragment of
     DateFrom _ _ -> kept
   where
     kept = (numbers, fragment)
+
+-- | Remember the number an answer gave to a sequence. No other fragment carries one.
+given :: Map.Map T.Text Int -> Fragment -> Map.Map T.Text Int
+given numbers fragment = case fragment of
+    Sequence name _ _ _ (Just n) -> Map.insert name n numbers
+    Sequence _ _ _ _ Nothing -> numbers
+    Free _ -> numbers
+    Fixed _ -> numbers
+    Existing _ _ -> numbers
+    YYYY _ -> numbers
+    YY _ -> numbers
+    MMMM _ -> numbers
+    MM _ -> numbers
+    Weekday _ -> numbers
+    DoM _ -> numbers
+    Hour _ -> numbers
+    Minute _ -> numbers
+    Second _ -> numbers
+    DateFrom _ _ -> numbers
 
 maxWait :: Int
 maxWait = 10
