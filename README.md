@@ -27,10 +27,11 @@ Everything is JSON over WebSockets. Three levels of event sourcing: IndexedDB in
 
 ## Build and run
 
-Requires GHC 9.12.4 and Elm 0.19.2.
+Requires the versions of GHC, Elm and elm-format written in [`versions.env`](versions.env).
 
 ```bash
 ./build.sh              # build everything into build/
+cabal test all          # run the tests
 studio/rundev.sh        # build front + back, run the app on http://localhost:8080
 store/rundev.sh         # run the central store on :8081
 ident/rundev.sh         # run the identifier service

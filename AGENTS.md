@@ -5,7 +5,7 @@ Guidance for AI agents working in the Bazalt repository.
 ## What this is
 
 Bazalt is an ERP engine based on the REA ontology (Resources, Events, Agents),
-in Haskell (GHC 9.12.4) and Elm (0.19.2), with no database — pure event sourcing
+in Haskell and Elm (versions in `versions.env`), with no database — pure event sourcing
 over append-only JSON-lines files, state rebuilt in memory. The goal: model any
 organization by configuration alone, no business-specific code. The product
 positioning: **AI builds the configuration from the ontology; the code never
@@ -68,13 +68,19 @@ its reason, `docs/glossary.md` defines the REA notions,
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
 - `dumb/` — default processor: marks as `Processed` every message no other capability handles, so that each `Requested` message gets its answer. Pure WS client of store.
+- `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
 
 ## Commands
 
 ```bash
 ./build.sh                    # build everything into build/ (cabal build all + install)
+BAZALT_OPT_LEVEL=0 ./gen-cabal-config.sh       # choose the level of the cabal commands that follow
 cabal build store             # any single package, from the root
+cabal test all                # every test suite
+./lint.sh                     # hlint, then the ban on partial functions
+fourmolu --mode check $(git ls-files '*.hs')   # Haskell format check; -i formats in place
+elm-format --validate studio/front/src         # Elm format check; --yes formats in place
 <svc>/rundev.sh               # run one service against ./data/messagestore.txt
 studio/rundev.sh              # build front + back, then run studio on :8080
 studio/front/rundev.sh        # Elm live-reload via elm-go on :8080
@@ -84,6 +90,23 @@ gen-elm/roundtrip.sh          # random messages survive Haskell → Elm → Hask
 ./build.docker.sh             # docker image (two-stage, COPY of local sources)
 ./run.compose.sh              # docker compose up with docker-compose.local.yml
 ```
+
+**Optimization level.** No `.cabal` file sets one: `gen-cabal-config.sh`
+writes it, with the compiler, into the gitignored `cabal.project.local`, from
+`BAZALT_OPT_LEVEL`; the header of the script says which level suits which
+build. The file stays until the next generation, so every later `cabal`
+command uses the same level.
+Before any generation, `cabal` uses the `ghc` it finds on the path and its own
+default level.
+
+**Tool versions** are written once, in `versions.env`, and read from there by
+the scripts, the Docker build and CI. `update-hackage-index.sh` holds the
+Hackage index at the start of the current week, so that every build of the
+week resolves the same dependencies.
+
+**Continuous integration** (`.github/workflows/`) runs the checks above on
+every pull request, with the build at level 0 and its warnings refused
+(`cabal build all --ghc-options=-Werror`). Run them before pushing.
 
 Two hand-maintained knobs in `studio/front/build.sh`:
 - `APPVERSION` — the build refuses if `studio/CHANGELOG.md` has no matching `## version N --` entry.
@@ -162,7 +185,7 @@ constructor; `message/src/Service.hs` contains a commented-out
 - **No wildcard patterns on sum types** — exhaustive matches only. They hide incomplete matches from the compiler (applies to both Haskell and Elm).
 - **No runtime crashes**: never use `error`, `throw`, `undefined`, or partial functions (`head`, `fromJust`). Functions that can fail must return `Either Text a` or `Maybe a`, never crash.
 - **No silent errors or silent misbehaviour**: never return zero, empty, or a fallback value when a lookup fails or data is missing. Surface it — a value that silently undercounts is worse than a clear failure.
-- Builds are `-Wall`-clean — introduce no new warnings.
+- Builds are warning-clean, and CI refuses a warning (`-Werror`). The flags live in the `common warnings` stanza of each `.cabal` file; fix a warning, never silence it with a pragma.
 
 ### Code style
 - Prefer short point-free style over explicit case pattern matching.
@@ -179,9 +202,10 @@ constructor; `message/src/Service.hs` contains a commented-out
 - Use language servers for fast diagnostics (HLS for Haskell). Fix a diagnostic the moment you see it, even a pre-existing one — a separate small commit keeps it out of your feature's scope.
 
 ### Formatting
-- Haskell is formatted with `fourmolu` (0.19.0.1, style in `fourmolu.yaml`) and linted with `hlint` (3.5, baselines in `.hlint.yaml`). Don't hand-format.
+- Haskell is formatted with `fourmolu` (style in `fourmolu.yaml`) and linted with `hlint` (baselines in `.hlint.yaml`), both at the version written in `versions.env`. Don't hand-format.
+- Partial functions are banned outside the tests by `.hlint-partials.yaml`: fix the site, or baseline it there with what makes it safe.
 - Run `git config core.hooksPath .githooks` once per clone: each commit then formats its staged Haskell files with `fourmolu`.
-- Elm is formatted with `elm-format` (devDependency in `studio/front`).
+- Elm is formatted with `elm-format`, at the version written in `versions.env`: the generator of `studio/front/generated` runs it, so another version can make the committed ontology look stale.
 
 ### Commits & PRs
 - NEVER use `git add -A` — always add specific files explicitly.
