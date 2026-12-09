@@ -21,18 +21,22 @@ library
         , Gateway.Http
         , Gateway.Mcp
         , Gateway.Operation
+        , Gateway.Store
     build-depends:
-        base >=4.17
+        base >=4.18
         , aeson >= 2.1
         , bazalt-message
         , bytestring
+        , containers
         , http-types
         , lens
         , openapi3
+        , stm
         , text
         , time
         , uuid ^>=1.3
         , wai
+        , websockets
     hs-source-dirs:   src
     default-language: GHC2021
 
@@ -50,6 +54,7 @@ test-suite bazalt-gateway-test
         , ProtocolSpec
         , RegistrySpec
         , SchemaSpec
+        , StoreSpec
         , Toy
     build-tool-depends: hspec-discover:hspec-discover
     build-depends:
@@ -61,6 +66,8 @@ test-suite bazalt-gateway-test
         , containers
         , hspec
         , http-types
+        , network
         , text
         , uuid
         , wai
+        , websockets
