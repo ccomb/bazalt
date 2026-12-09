@@ -13,6 +13,7 @@ module Rea.Terms (
     Created (..),
     Outcome (..),
     outcomes,
+    outcomesWithDoubts,
 ) where
 
 import Commitment.Commitment (Commitment (..))
@@ -110,10 +111,23 @@ data Happening = Happening
 computed, each problem said once.
 -}
 outcomes :: State -> Links -> ([Problem], Outcome)
-outcomes s l = first nub (foldMap (either unread id) (map agreed (Map.elems s.commitments) <> map fulfilled (Map.elems s.fulfilments)))
+outcomes s = first nub . foldMap (either unread id) . happenings s
+
+{- | The same, with only the problems that leave a price in doubt: those of
+a happening that could not be read at all, whose terms may add to a price.
+A term that fails alone takes nothing away from a price.
+-}
+outcomesWithDoubts :: State -> Links -> ([Problem], Outcome)
+outcomesWithDoubts s = first nub . foldMap (either unread (first (const []))) . happenings s
+
+-- | A happening that cannot be read gives its problem and nothing else.
+unread :: Problem -> ([Problem], Outcome)
+unread problem = ([problem], mempty)
+
+-- | What the terms do with each thing that fires them: a commitment agreed, a commitment fulfilled.
+happenings :: State -> Links -> [Either Problem ([Problem], Outcome)]
+happenings s l = map agreed (Map.elems s.commitments) <> map fulfilled (Map.elems s.fulfilments)
   where
-    -- a happening that cannot be read gives its problem and nothing else
-    unread problem = ([problem], mempty)
     agreed c = do
         terms <- firing s c c.agreed $ \case
             WhenCommitted scope -> member s (TType TType.Commitment) c.uuid scope

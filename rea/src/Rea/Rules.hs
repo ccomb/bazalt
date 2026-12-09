@@ -55,7 +55,7 @@ import Rea.Problem (Problem)
 import Rea.Problem qualified as Problem
 import Rea.Scope (member)
 import Rea.State (Entry (..), State (..), apply)
-import Rea.Terms (Addition (..), Created (..), Outcome (..), outcomes)
+import Rea.Terms (Addition (..), Created (..), Outcome (..), outcomes, outcomesWithDoubts)
 import Resource.Resource (Resource (..))
 import ResourceType.Equivalence (Equivalence (..))
 import ResourceType.ResourceType (ResourceType (..))
@@ -351,8 +351,8 @@ checkFulfilment s f = do
     (promise, doubts) <- case Map.lookup f.commitment after.commitments of
         Just c -> do
             follow <- first Uncomputable (followUp after l c)
-            -- a term that could not be computed may be one that adds to this price
-            pure (follow.promise - follow.called + sum [a.amount | a <- outcome.additions, a.to == c.uuid], problems)
+            -- a happening that could not be read may be one whose terms add to this price
+            pure (follow.promise - follow.called + sum [a.amount | a <- outcome.additions, a.to == c.uuid], unread)
         Nothing -> maybe (Left (Unknown (TType TType.Commitment) f.commitment)) (\created -> Right (created.amount, [])) (find ((== f.commitment) . (.uuid)) outcome.created)
     refuseIf (done > promise) $ case doubts of
         [] -> FulfilledBeyondPromise f.commitment (done - promise)
@@ -360,7 +360,7 @@ checkFulfilment s f = do
   where
     after = apply (Fulfilled f) s
     l = links after
-    (problems, outcome) = outcomes after l
+    (unread, outcome) = outcomesWithDoubts after l
 
 {- | A fact does not undo a commitment a term created while an event
 fulfils it: that event has to be taken back first (ADR 0023).
