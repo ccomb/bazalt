@@ -1,0 +1,99 @@
+name: Build
+
+# Compiles every package with warnings refused, runs the tests, then proves
+# that the Elm side still agrees with the Haskell types.
+#
+# One job on purpose: the Elm checks run the generator that the Haskell build
+# has just produced, so a job of their own would compile everything twice.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# A new push to a branch makes the run of its previous commit pointless.
+concurrency:
+  group: build-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    # A first run compiles every dependency; a hang must not hold a runner for
+    # the six hours GitHub allows by default.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the pinned versions
+        run: grep -E '^[A-Z_]+=' versions.env >> "$GITHUB_ENV"
+
+      - name: Install GHC and cabal
+        id: haskell
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.GHC_VERSION }}
+          # update-hackage-index.sh fetches the index, at a state it chooses.
+          cabal-update: false
+
+      - name: Hold the Hackage index at the start of the week
+        id: index
+        # Two commands: a failed fetch must stop here, not leave an empty state.
+        run: |
+          state=$(./update-hackage-index.sh)
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+      # Restore and save are two steps so that the store is saved as soon as
+      # the dependencies are built, whatever Bazalt's own code does next. Only
+      # the cabal store is kept; Bazalt's own packages are compiled afresh,
+      # unoptimized, which is quick.
+      - name: Restore the cabal store
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.haskell.outputs.cabal-store }}
+          key: cabal-ghc${{ env.GHC_VERSION }}-${{ hashFiles('**/*.cabal', 'cabal.project') }}-${{ steps.index.outputs.state }}
+          # Same packages another week, then anything built by this compiler:
+          # cabal reuses what still fits and builds the rest.
+          restore-keys: |
+            cabal-ghc${{ env.GHC_VERSION }}-${{ hashFiles('**/*.cabal', 'cabal.project') }}-
+            cabal-ghc${{ env.GHC_VERSION }}-
+
+      - name: Ask for an unoptimized build
+        run: BAZALT_OPT_LEVEL=0 ./gen-cabal-config.sh
+
+      # Same flags as the build that follows, so that cabal does not configure
+      # again.
+      - name: Build the dependencies
+        run: cabal build all --only-dependencies --ghc-options=-Werror
+
+      # Only once every dependency is built: a store saved half-built under
+      # this key would be restored as complete by every later run.
+      - name: Save the cabal store
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.haskell.outputs.cabal-store }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build with warnings refused
+        run: cabal build all --ghc-options=-Werror
+
+      # Same flags as the build, so that cabal does not configure again.
+      - name: Test
+        run: cabal test all --ghc-options=-Werror --test-show-details=direct
+
+      # elm-format too: the generator formats what it writes.
+      - name: Install Elm and elm-format
+        run: npm install --global "elm@latest-$ELM_VERSION" "elm-format@$ELM_FORMAT_VERSION"
+
+      - name: Check that the generated Elm matches the Haskell types and that the studio compiles
+        run: gen-elm/check.sh
+
+      - name: Check that every message survives a Haskell to Elm round trip
+        run: gen-elm/roundtrip.sh

@@ -1,0 +1,40 @@
+name: Format
+
+# Refuses Haskell that fourmolu would rewrite and Elm that elm-format would
+# rewrite. Needs no build, so it answers long before the Build workflow. The
+# versions come from versions.env: the output of both tools changes between
+# versions, and the pre-commit hook has to format the way this checks.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: format-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fourmolu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the pinned versions
+        run: grep -E '^[A-Z_]+=' versions.env >> "$GITHUB_ENV"
+      # No pattern: the action's default is every Haskell file of the checkout.
+      - uses: haskell-actions/run-fourmolu@v13
+        with:
+          version: ${{ env.FOURMOLU_VERSION }}
+
+  elm-format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the pinned versions
+        run: grep -E '^[A-Z_]+=' versions.env >> "$GITHUB_ENV"
+      - name: Check the studio sources
+        run: npx --yes "elm-format@$ELM_FORMAT_VERSION" --validate studio/front/src
