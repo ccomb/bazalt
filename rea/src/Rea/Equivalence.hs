@@ -5,8 +5,10 @@ module Rea.Equivalence (
     convert,
 ) where
 
-import Control.Applicative ((<|>))
+import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe)
+import Data.Ord (Down (..))
 import Data.Time.Calendar (Day, addDays)
 import Data.UUID (UUID)
 import Rea.Calendar (startOf)
@@ -22,11 +24,12 @@ directly.
 convert :: State -> Day -> UUID -> UUID -> Rational -> Either Problem Rational
 convert s day from to quantity
     | from == to = Right quantity
-    | otherwise = maybe (Left (NoEquivalence from to day)) Right (direct <|> backwards)
+    | otherwise = maybe (Left (NoEquivalence from to day)) (Right . snd) (listToMaybe (sortOn (Down . fst) (direct <> backwards)))
   where
-    direct = (quantity *) <$> rate from to
-    backwards = rate to from >>= \factor -> if factor == 0 then Nothing else Just (quantity / factor)
+    -- the sort keeps the direct reading first when both were observed at the same instant
+    direct = [(since, quantity * factor) | (since, factor) <- rate from to]
+    backwards = [(since, quantity / factor) | (since, factor) <- rate to from, factor /= 0]
     -- keys sort by pair then by date: the one just below the next day is the latest that holds
     rate a b = case Map.lookupLT (EquivalenceKey a b (startOf (addDays 1 day))) s.equivalences of
-        Just (EquivalenceKey a' b' _, e) | a' == a && b' == b -> Just e.factor
-        _ -> Nothing
+        Just (EquivalenceKey a' b' since, e) | a' == a && b' == b -> [(since, e.factor)]
+        _ -> []
