@@ -59,7 +59,7 @@ commitments = TType TType.Commitment
 events = TType TType.Event
 
 -- Who.
-company, stateType, soleil, ratna, verger, givre, ocean, quai, france :: UUID
+company, stateType, soleil, ratna, verger, givre, ocean, quai, france, glaces, jura, switzerland :: UUID
 company = nth 1
 stateType = nth 2
 soleil = nth 10
@@ -69,9 +69,12 @@ givre = nth 13
 ocean = nth 14
 quai = nth 15
 france = nth 16
+glaces = nth 17
+jura = nth 18
+switzerland = nth 19
 
 -- What is counted, and the two lots.
-euro, dollar, alphonso, kesar, apricot, pallet, seaFreight, storage, insurance, kilo, lotA, lotK :: UUID
+euro, dollar, alphonso, kesar, apricot, pallet, seaFreight, storage, insurance, kilo, lotA, lotK, franc, roadFreight :: UUID
 euro = nth 20
 dollar = nth 21
 alphonso = nth 22
@@ -84,12 +87,15 @@ insurance = nth 28
 kilo = nth 29
 lotA = nth 30
 lotK = nth 31
+franc = nth 32
+roadFreight = nth 33
 
 {- Event types. An event hands over rights, or the goods themselves. The
 kinds of hand-over of rights are told apart because terms fire on them: a tax
-law does not treat a sale of food in France like a service.
+law does not treat a sale of food in France like a service, nor like food
+delivered in Switzerland.
 -}
-rightsHandOver, goodsBoughtAbroad, foodSoldInFrance, serviceInFrance, goodsBoughtInUnion, freightCarried, payment, goodsHandOver :: UUID
+rightsHandOver, goodsBoughtAbroad, foodSoldInFrance, serviceInFrance, goodsBoughtInUnion, freightCarried, payment, goodsHandOver, foodDeliveredInSwitzerland, serviceInSwitzerland :: UUID
 rightsHandOver = nth 40
 goodsBoughtAbroad = nth 41
 foodSoldInFrance = nth 42
@@ -98,6 +104,8 @@ goodsBoughtInUnion = nth 44
 freightCarried = nth 45
 payment = nth 46
 goodsHandOver = nth 47
+foodDeliveredInSwitzerland = nth 48
+serviceInSwitzerland = nth 49
 
 goodsOrder, moneyOwed, volume, call, serviceOrder, taxOwed :: UUID
 goodsOrder = nth 50
@@ -107,19 +115,22 @@ call = nth 53
 serviceOrder = nth 54
 taxOwed = nth 55
 
--- Contract types carry the terms; the tax law reaches every exchange.
-purchaseTerms, saleTerms, plainTerms, frenchTaxLaw :: UUID
+-- Contract types carry the terms; a tax law reaches every exchange.
+purchaseTerms, saleTerms, plainTerms, frenchTaxLaw, swissTaxLaw :: UUID
 purchaseTerms = nth 60
 saleTerms = nth 61
 plainTerms = nth 62
 frenchTaxLaw = nth 63
+swissTaxLaw = nth 64
 
-purchaseContract, saleContract, freightContract, storageContract, apricotContract :: UUID
+purchaseContract, saleContract, freightContract, storageContract, apricotContract, glacesContract, carriageContract :: UUID
 purchaseContract = nth 70
 saleContract = nth 71
 freightContract = nth 72
 storageContract = nth 73
 apricotContract = nth 74
+glacesContract = nth 75
+carriageContract = nth 76
 
 deal, d1, d2 :: UUID
 deal = nth 80
@@ -127,7 +138,7 @@ d1 = nth 81
 d2 = nth 82
 
 -- Commitments.
-orderA, owedA, orderK, owedK, freightOrder, freightOwed, givreVolume, givreOwes, call1, call2, apricotOrder, apricotOwed :: UUID
+orderA, owedA, orderK, owedK, freightOrder, freightOwed, givreVolume, givreOwes, call1, call2, apricotOrder, apricotOwed, glacesOrder, glacesOwes, carriageOrder, carriageOwed :: UUID
 orderA = nth 100
 owedA = nth 101
 orderK = nth 102
@@ -140,9 +151,13 @@ call1 = nth 108
 call2 = nth 109
 apricotOrder = nth 130
 apricotOwed = nth 131
+glacesOrder = nth 132
+glacesOwes = nth 133
+carriageOrder = nth 134
+carriageOwed = nth 135
 
 -- Events.
-shipA, shipK, loadA, loadK, pay1, pay2, freightDone, payFreight, arriveA, arriveK, sale1, out1, sale2, out2, payGivre, apricotIn :: UUID
+shipA, shipK, loadA, loadK, pay1, pay2, freightDone, payFreight, arriveA, arriveK, sale1, out1, sale2, out2, payGivre, apricotIn, apricotOut, carriageDone :: UUID
 shipA = nth 200
 shipK = nth 201
 loadA = nth 202
@@ -159,6 +174,8 @@ sale2 = nth 212
 out2 = nth 213
 payGivre = nth 214
 apricotIn = nth 230
+apricotOut = nth 231
+carriageDone = nth 232
 
 cent :: Rational
 cent = 1 % 100
@@ -229,45 +246,70 @@ term n trigger effect = Term{uuid = nth n, trigger, since = 0, ended = Nothing, 
 part :: Rational -> Base -> [DueStep] -> Amount
 part ratio base due = Amount{share = Share ratio cent, base, due}
 
--- | A tax owed to the French State, or by it, at the end of the month plus twenty days.
-tax :: Rational -> Party -> Party -> Effect
-tax rate provider receiver =
-    Creates Creation{type_ = taxOwed, provider, receiver, amount = part rate BeforeAdditions [EndOfMonth, AddDays 20], expressedIn = Nothing}
+{- | A State that collects a tax, and the resource type it is owed in when
+that is not the one of the price.
+-}
+data Collector = Collector
+    { state :: UUID
+    , owedIn :: Maybe UUID
+    }
 
-{- | The French tax law. A sale in France adds the tax to the price; the
-seller owes it to the State and the State owes it to the buyer. A purchase in
-another country of the Union adds nothing: the buyer owes the tax and is owed
-the same.
+-- | A tax owed to a State, or by it, at the end of the month plus twenty days.
+tax :: Collector -> Rational -> Party -> Party -> Effect
+tax to rate provider receiver =
+    Creates Creation{type_ = taxOwed, provider, receiver, amount = part rate BeforeAdditions [EndOfMonth, AddDays 20], expressedIn = to.owedIn}
+
+{- | A tax invoiced with what is sold: it adds to the price, the seller owes
+it to the State and the State owes it to the buyer.
+-}
+invoiced :: Collector -> Word32 -> UUID -> Rational -> [Term]
+invoiced to n kind rate =
+    [ term n sold (AddsToPrice (Share rate cent))
+    , term (n + 1) sold (tax to rate TriggerProvider (Named to.state))
+    , term (n + 2) sold (tax to rate (Named to.state) TriggerReceiver)
+    ]
+  where
+    sold = WhenFulfilled (HasUserType events kind)
+
+{- | The French tax law. A sale in France is invoiced with its tax. A
+purchase in another country of the Union adds nothing: the buyer owes the tax
+and is owed the same.
 -}
 frenchTax :: [Term]
 frenchTax =
-    invoiced 303 foodSoldInFrance (55 % 1000)
-        <> invoiced 306 serviceInFrance (20 % 100)
-        <> [ term 309 inUnion (tax (55 % 1000) TriggerReceiver (Named france))
-           , term 310 inUnion (tax (55 % 1000) (Named france) TriggerReceiver)
+    invoiced french 303 foodSoldInFrance (55 % 1000)
+        <> invoiced french 306 serviceInFrance (20 % 100)
+        <> [ term 309 inUnion (tax french (55 % 1000) TriggerReceiver (Named france))
+           , term 310 inUnion (tax french (55 % 1000) (Named france) TriggerReceiver)
            ]
   where
+    french = Collector france Nothing
     inUnion = WhenFulfilled (HasUserType events goodsBoughtInUnion)
-    invoiced n kind rate =
-        [ term n sold (AddsToPrice (Share rate cent))
-        , term (n + 1) sold (tax rate TriggerProvider (Named france))
-        , term (n + 2) sold (tax rate (Named france) TriggerReceiver)
-        ]
-      where
-        sold = WhenFulfilled (HasUserType events kind)
+
+{- | The Swiss tax law. What is delivered or done in Switzerland is invoiced
+with its tax, and the State is owed and owes in francs whatever the price is
+counted in: at the rate of the day of the delivery.
+-}
+swissTax :: [Term]
+swissTax =
+    invoiced swiss 311 foodDeliveredInSwitzerland (26 % 1000)
+        <> invoiced swiss 314 serviceInSwitzerland (81 % 1000)
+  where
+    swiss = Collector switzerland (Just franc)
 
 configuration :: [Payload]
 configuration =
     [AddedAgentType (AgentType HType.AgentType u Nothing) | u <- [company, stateType]]
-        <> [AddedAgent (Agent TType.Agent u company) | u <- [soleil, ratna, verger, givre, ocean, quai]]
-        <> [AddedAgent (Agent TType.Agent france stateType)]
-        <> [AddedResourceType (ResourceType HType.ResourceType u Nothing) | u <- [euro, dollar, alphonso, kesar, apricot, pallet, seaFreight, storage, insurance, kilo]]
+        <> [AddedAgent (Agent TType.Agent u company) | u <- [soleil, ratna, verger, givre, ocean, quai, glaces, jura]]
+        <> [AddedAgent (Agent TType.Agent u stateType) | u <- [france, switzerland]]
+        <> [AddedResourceType (ResourceType HType.ResourceType u Nothing) | u <- [euro, dollar, alphonso, kesar, apricot, pallet, seaFreight, storage, insurance, kilo, franc, roadFreight]]
         <> [ AddedResource (Resource TType.Resource lotA alphonso 18000)
            , AddedResource (Resource TType.Resource lotK kesar 2000)
            , -- a rate holds from its day until the next one is observed
              DefinedEquivalence (Equivalence dollar euro (92 % 100) (instant 3 2))
            , DefinedEquivalence (Equivalence dollar euro (90 % 100) (instant 3 20))
            , DefinedEquivalence (Equivalence dollar euro (91 % 100) (instant 5 4))
+           , DefinedEquivalence (Equivalence euro franc (95 % 100) (instant 6 1))
            , DefinedEquivalence (Equivalence pallet alphonso 900 (instant 1 1))
            , DefinedEquivalence (Equivalence pallet kesar 900 (instant 1 1))
            , -- a kilo of either purée weighs a kilo: what lets a cost be split by weight
@@ -276,7 +318,7 @@ configuration =
            , eventType rightsHandOver Nothing Rights
            , eventType goodsHandOver Nothing Control
            ]
-        <> [eventType u (Just rightsHandOver) Rights | u <- [goodsBoughtAbroad, foodSoldInFrance, serviceInFrance, goodsBoughtInUnion, freightCarried, payment]]
+        <> [eventType u (Just rightsHandOver) Rights | u <- [goodsBoughtAbroad, foodSoldInFrance, serviceInFrance, goodsBoughtInUnion, freightCarried, payment, foodDeliveredInSwitzerland, serviceInSwitzerland]]
         <> [AddedCommitmentType (CommitmentType HType.CommitmentType u Nothing (HasType agents) (HasType agents) Anything (quantity "1")) | u <- [goodsOrder, moneyOwed, volume, call, serviceOrder, taxOwed]]
         <> [ AddedContractType
                 ( ContractType
@@ -300,10 +342,11 @@ configuration =
                 )
            , AddedContractType (ContractType HType.ContractType plainTerms Nothing [] OwnContracts)
            , AddedContractType (ContractType HType.ContractType frenchTaxLaw Nothing frenchTax EveryExchange)
+           , AddedContractType (ContractType HType.ContractType swissTaxLaw Nothing swissTax EveryExchange)
            , AddedContract (Contract TType.Contract purchaseContract purchaseTerms)
            , AddedContract (Contract TType.Contract saleContract saleTerms)
            ]
-        <> [AddedContract (Contract TType.Contract u plainTerms) | u <- [freightContract, storageContract, apricotContract]]
+        <> [AddedContract (Contract TType.Contract u plainTerms) | u <- [freightContract, storageContract, apricotContract, glacesContract, carriageContract]]
         <> [ AddedProcessType (ProcessType HType.ProcessType deal Nothing mempty)
            , AddedProcess (Process TType.Process d1 deal)
            , AddedProcess (Process TType.Process d2 deal)
@@ -407,6 +450,23 @@ apricotPurchase =
            , fulfils apricotIn apricotOrder 3000
            ]
 
+-- | The sale of 10 June delivered in Switzerland, and its carriage, invoiced in francs.
+swissSale :: [Payload]
+swissSale =
+    exchange
+        glacesContract
+        (promise glacesOrder goodsOrder (soleil, glaces) "1000" (of_ apricot) (instant 6 10, instant 6 10))
+        (promise glacesOwes moneyOwed (glaces, soleil) "2000" (of_ euro) (instant 6 10, instant 7 10))
+        <> exchange
+            carriageContract
+            (promise carriageOrder serviceOrder (jura, soleil) "1" (of_ roadFreight) (instant 6 10, instant 6 10))
+            (promise carriageOwed moneyOwed (soleil, jura) "300" (of_ franc) (instant 6 10, instant 7 10))
+        <> [ happened apricotOut foodDeliveredInSwitzerland (soleil, glaces) "1000" (of_ apricot) (instant 6 10)
+           , fulfils apricotOut glacesOrder 1000
+           , happened carriageDone serviceInSwitzerland (jura, soleil) "1" (of_ roadFreight) (instant 6 10)
+           , fulfils carriageDone carriageOrder 1
+           ]
+
 -- | Each lot is followed as a deal: its purchase and its sales are reconciled with it.
 deals :: [Payload]
 deals =
@@ -417,7 +477,7 @@ deals =
     ]
 
 journal :: [Payload]
-journal = configuration <> purchase <> freight <> sale <> storageInvoice <> apricotPurchase <> deals
+journal = configuration <> purchase <> freight <> sale <> storageInvoice <> apricotPurchase <> swissSale <> deals
 
 -- | The state after the journal, and after more facts.
 importer :: State

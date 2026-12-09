@@ -12,6 +12,7 @@ import Control.Monad (void)
 import Data.Aeson (Value (..), object, toJSON, (.=))
 import Data.Aeson.Types (Pair)
 import Data.Foldable (for_, toList)
+import Data.List (sort)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
@@ -26,6 +27,7 @@ data Told = Told
     { soleil :: UUID
     , quai :: UUID
     , france :: UUID
+    , switzerland :: UUID
     , euro :: UUID
     , pallet :: UUID
     , givreVolume :: UUID
@@ -38,29 +40,40 @@ data Told = Told
     -- ^ One more kilo delivered to Givre et Fils for its first call, which is delivered in full.
     }
 
+{- | A State that collects a tax under its law, and the currency it is owed
+in when that is not the one of the price.
+-}
+data Collector = Collector
+    { state :: UUID
+    , law :: UUID
+    , owedIn :: Maybe UUID
+    }
+
 -- | The case, entered in the order it is told.
 story :: Desk -> IO Told
 story d = do
     -- who
     company <- new d "add_type" ["kind" =: "agent_type", "name" =: "Company"]
     stateType <- new d "add_type" ["kind" =: "agent_type", "name" =: "State"]
-    [soleil, ratna, verger, givre, ocean, quai] <-
-        for ["Soleil Import", "Ratna Orchards", "Verger du Piémont", "Givre et Fils", "Océan Transit", "Entrepôts du Quai"] $ \name ->
+    [soleil, ratna, verger, givre, ocean, quai, glaces, jura] <-
+        for ["Soleil Import", "Ratna Orchards", "Verger du Piémont", "Givre et Fils", "Océan Transit", "Entrepôts du Quai", "Glaces du Léman", "Transports du Jura"] $ \name ->
             new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= company]
-    france <- new d "add_item" ["kind" =: "agent", "name" =: "French State", "type" .= stateType]
+    [france, switzerland] <-
+        for ["French State", "Swiss State"] $ \name ->
+            new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= stateType]
     -- what is counted
-    [euro, dollar, alphonso, kesar, apricot, pallet, seaFreight, storage, insurance, kilo] <-
-        for ["Euro", "US dollar", "Alphonso mango purée", "Kesar mango purée", "Apricot purée", "Pallet", "Sea freight", "Storage", "Insurance", "Kilo"] $ \name ->
+    [euro, dollar, franc, alphonso, kesar, apricot, pallet, seaFreight, roadFreight, storage, insurance, kilo] <-
+        for ["Euro", "US dollar", "Swiss franc", "Alphonso mango purée", "Kesar mango purée", "Apricot purée", "Pallet", "Sea freight", "Road freight", "Storage", "Insurance", "Kilo"] $ \name ->
             new d "add_type" ["kind" =: "resource_type", "name" =: name]
     lotA <- new d "add_resource" ["name" =: "A-01", "type" .= alphonso, "quantity" .= n 18000]
     lotK <- new d "add_resource" ["name" =: "K-01", "type" .= kesar, "quantity" .= n 2000]
-    for_ [(dollar, euro, 0.92, "2026-03-02"), (dollar, euro, 0.90, "2026-03-20"), (dollar, euro, 0.91, "2026-05-04"), (pallet, alphonso, 900, "2026-01-01"), (pallet, kesar, 900, "2026-01-01"), (alphonso, kilo, 1, "2026-01-01"), (kesar, kilo, 1, "2026-01-01")] $ \(from, to, factor, since) ->
+    for_ [(dollar, euro, 0.92, "2026-03-02"), (dollar, euro, 0.90, "2026-03-20"), (dollar, euro, 0.91, "2026-05-04"), (euro, franc, 0.95, "2026-06-01"), (pallet, alphonso, 900, "2026-01-01"), (pallet, kesar, 900, "2026-01-01"), (alphonso, kilo, 1, "2026-01-01"), (kesar, kilo, 1, "2026-01-01")] $ \(from, to, factor, since) ->
         write d "define_equivalence" ["from" .= from, "to" .= to, "factor" .= n factor, "since" =: since]
     -- what can happen and be promised
     rights <- new d "add_event_type" ["name" =: "Hand-over of rights", "hands_over" =: "rights"]
     goods <- new d "add_event_type" ["name" =: "Hand-over of goods", "hands_over" =: "control"]
-    [boughtAbroad, foodSold, service, boughtInUnion, freightCarried, payment] <-
-        for ["Goods bought abroad", "Food sold in France", "Service in France", "Goods bought in the Union", "Freight carried", "Payment"] $ \name ->
+    [boughtAbroad, foodSold, service, boughtInUnion, freightCarried, payment, swissFood, swissService] <-
+        for ["Goods bought abroad", "Food sold in France", "Service in France", "Goods bought in the Union", "Freight carried", "Payment", "Food delivered in Switzerland", "Service in Switzerland"] $ \name ->
             new d "add_event_type" ["name" =: name, "parent" .= rights, "hands_over" =: "rights"]
     [goodsOrder, moneyOwed, volume, call, serviceOrder, taxOwed] <-
         for ["Order of goods", "Money owed", "Volume", "Call", "Order of a service", "Tax owed"] $ \name ->
@@ -73,20 +86,29 @@ story d = do
     saleTerms <- new d "add_contract_type" ["name" =: "30 days after delivery, then the 15th", "reach" =: "own_contracts"]
     void $ write d "add_payment_term" (["contract_type" .= saleTerms, "on" .= fires "fulfilled" foodSold, "ratio" .= n 1, "base" =: "with_additions", "due" .= [addDays 30, nextDayOfMonth 15]] <> cents)
     plainTerms <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
-    taxLaw <- new d "add_contract_type" ["name" =: "French tax law", "reach" =: "every_exchange"]
-    let tax kind rate provider receiver =
-            void $ write d "add_created_commitment" (["contract_type" .= taxLaw, "on" .= fires "fulfilled" kind, "type" .= taxOwed, "provider" .= provider, "receiver" .= receiver, "ratio" .= n rate, "base" =: "before_additions", "due" .= [endOfMonth, addDays 20]] <> cents)
-    for_ [(foodSold, 0.055), (service, 0.2)] $ \(kind, rate) -> do
-        void $ write d "add_price_addition" (["contract_type" .= taxLaw, "on" .= fires "fulfilled" kind, "ratio" .= n rate] <> cents)
-        tax kind rate (the "provider") (named france)
-        tax kind rate (named france) (the "receiver")
-    tax boughtInUnion 0.055 (the "receiver") (named france)
-    tax boughtInUnion 0.055 (named france) (the "receiver")
+    french <- (\law -> Collector france law Nothing) <$> new d "add_contract_type" ["name" =: "French tax law", "reach" =: "every_exchange"]
+    swiss <- (\law -> Collector switzerland law (Just franc)) <$> new d "add_contract_type" ["name" =: "Swiss tax law", "reach" =: "every_exchange"]
+    let tax :: Collector -> UUID -> Scientific -> Value -> Value -> IO ()
+        tax to kind rate provider receiver =
+            void . write d "add_created_commitment" $
+                ["contract_type" .= to.law, "on" .= fires "fulfilled" kind, "type" .= taxOwed, "provider" .= provider, "receiver" .= receiver, "ratio" .= n rate, "base" =: "before_additions", "due" .= [endOfMonth, addDays 20]]
+                    <> ["expressed_in" .= currency | currency <- toList to.owedIn]
+                    <> cents
+        -- a tax invoiced with what is sold: added to the price, owed by the seller to the State and by the State to the buyer
+        invoiced :: Collector -> (UUID, Scientific) -> IO ()
+        invoiced to (kind, rate) = do
+            void $ write d "add_price_addition" (["contract_type" .= to.law, "on" .= fires "fulfilled" kind, "ratio" .= n rate] <> cents)
+            tax to kind rate (the "provider") (named to.state)
+            tax to kind rate (named to.state) (the "receiver")
+    for_ [(foodSold, 0.055), (service, 0.2)] (invoiced french)
+    tax french boughtInUnion 0.055 (the "receiver") (named france)
+    tax french boughtInUnion 0.055 (named france) (the "receiver")
+    for_ [(swissFood, 0.026), (swissService, 0.081)] (invoiced swiss)
     -- the contracts and the deals
     purchaseContract <- new d "add_item" ["kind" =: "contract", "name" =: "Purchase from Ratna Orchards", "type" .= purchaseTerms]
     saleContract <- new d "add_item" ["kind" =: "contract", "name" =: "Season of Givre et Fils", "type" .= saleTerms]
-    [freightContract, storageContract, apricotContract] <-
-        for ["Freight of the container", "Storage of May", "Purchase from Verger du Piémont"] $ \name ->
+    [freightContract, storageContract, apricotContract, glacesContract, carriageContract] <-
+        for ["Freight of the container", "Storage of May", "Purchase from Verger du Piémont", "Sale to Glaces du Léman", "Carriage by Transports du Jura"] $ \name ->
             new d "add_item" ["kind" =: "contract", "name" =: name, "type" .= plainTerms]
     deal <- new d "add_type" ["kind" =: "process_type", "name" =: "Deal"]
     d1 <- new d "add_item" ["kind" =: "process", "name" =: "D1", "type" .= deal]
@@ -137,16 +159,25 @@ story d = do
     -- the purchase in another country of the Union
     (apricotOrder, _) <- exchange apricotContract "2026-06-03" (promise goodsOrder (verger, soleil) apricot 3000 "2026-06-03") (promise moneyOwed (soleil, verger) euro 3300 "2026-07-03")
     void $ event boughtInUnion (verger, soleil) apricot 3000 "2026-06-03" [(apricotOrder, 3000)] Nothing
-    pure Told{soleil, quai, france, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall}
+    -- the sale delivered in another country, and its carriage invoiced in francs
+    (glacesOrder, _) <- exchange glacesContract "2026-06-10" (promise goodsOrder (soleil, glaces) apricot 1000 "2026-06-10") (promise moneyOwed (glaces, soleil) euro 2000 "2026-07-10")
+    void $ event swissFood (soleil, glaces) apricot 1000 "2026-06-10" [(glacesOrder, 1000)] Nothing
+    (carriageOrder, _) <- exchange carriageContract "2026-06-10" (promise serviceOrder (jura, soleil) roadFreight 1 "2026-06-10") (promise moneyOwed (soleil, jura) franc 300 "2026-07-10")
+    void $ event swissService (jura, soleil) roadFreight 1 "2026-06-10" [(carriageOrder, 1)] Nothing
+    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall}
 
--- | A line of a schedule as the case writes it: the day, the currency, the way and the amount.
+{- | A line of a schedule as the case writes it: the day, the currency, the
+way and the amount. The lines of one day come in the order of the identifiers
+of their currencies, which the desk draws at random: they are sorted here.
+-}
 cash :: Value -> [(Value, Value, Value, Value)]
 cash answer =
-    [ (at ["due"] line, currency, at ["way"] line, at ["amount"] line)
-    | line <- rowsAt ["lines"] answer
-    , let currency = at ["resource_type", "name"] line
-    , currency `elem` ["Euro", "US dollar"]
-    ]
+    sort
+        [ (at ["due"] line, currency, at ["way"] line, at ["amount"] line)
+        | line <- rowsAt ["lines"] answer
+        , let currency = at ["resource_type", "name"] line
+        , currency `elem` ["Euro", "US dollar", "Swiss franc"]
+        ]
 
 spec :: Spec
 spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit importer, entered through the operations" $ do
@@ -165,9 +196,13 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
                        , ("2026-06-20", "Euro", "provides", n 910.80)
                        , ("2026-07-01", "Euro", "provides", n 410.40)
                        , ("2026-07-03", "Euro", "provides", n 3300)
+                       , ("2026-07-10", "Euro", "receives", n 2052)
+                       , ("2026-07-10", "Swiss franc", "provides", n 324.30)
                        , ("2026-07-15", "Euro", "receives", n 6551.55)
                        , ("2026-07-20", "Euro", "provides", n 181.50)
                        , ("2026-07-20", "Euro", "receives", n 249.90)
+                       , ("2026-07-20", "Swiss franc", "provides", n 49.40)
+                       , ("2026-07-20", "Swiss franc", "receives", n 24.30)
                        , ("2026-09-30", "Euro", "receives", n 4140)
                        ]
 
@@ -189,10 +224,16 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         [(at ["resource", "name"] row, at ["holds"] row) | row <- rowsAt ["rows"] answer, at ["resource"] row /= Null]
             `shouldMatchList` [("A-01", n 12), ("K-01", n 3)]
 
-    it "gives the position towards the State, month by month" $ \(d, told) -> do
+    it "gives the position towards the French State, month by month" $ \(d, told) -> do
         answer <- ask d "position" ["agent" .= told.soleil, "towards" .= told.france]
         [(at ["month"] row, at ["owes"] row, at ["is_owed"] row, at ["balance"] row) | row <- rowsAt ["rows"] answer]
             `shouldBe` [("2026-05", n 910.80, n 0, n (-910.80)), ("2026-06", n 181.50, n 249.90, n 68.40)]
+
+    it "gives the position towards the Swiss State in francs, at the rate of the day of the delivery" $ \(d, told) -> do
+        answer <- ask d "position" ["agent" .= told.soleil, "towards" .= told.switzerland]
+        at ["problems"] answer `shouldBe` toJSON ([] :: [Text])
+        [(at ["month"] row, at ["resource_type", "name"] row, at ["owes"] row, at ["is_owed"] row, at ["balance"] row) | row <- rowsAt ["rows"] answer]
+            `shouldBe` [("2026-06", "Swiss franc", n 49.40, n 24.30, n (-25.10))]
 
     it "sums up the first deal: its cost, what was sold and the margin" $ \(d, told) -> do
         answer <- ask d "process_summary" ["process" .= told.d1, "agent" .= told.soleil, "valued_in" .= told.euro]

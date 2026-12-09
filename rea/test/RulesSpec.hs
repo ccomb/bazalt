@@ -282,7 +282,7 @@ spec = do
             check importer (terms [sound]) `shouldBe` Right ()
         it "name items of the journal" $ do
             check importer (terms [sound{trigger = WhenCommitted (HasUserType commitments nowhere)}]) `shouldBe` Left (Unknown (HType HType.CommitmentType) nowhere)
-            check importer (terms [sound{effect = tax (1 % 5) TriggerProvider (Named nowhere)}]) `shouldBe` Left (Unknown agents nowhere)
+            check importer (terms [sound{effect = tax (Collector france Nothing) (1 % 5) TriggerProvider (Named nowhere)}]) `shouldBe` Left (Unknown agents nowhere)
 
     describe "an equivalence" $
         it "links two resource types of the journal" $ do

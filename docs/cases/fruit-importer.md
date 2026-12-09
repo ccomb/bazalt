@@ -15,21 +15,26 @@ it and check each figure below.
 - **Givre et Fils**, in France, makes ice cream.
 - **Océan Transit** carries containers by sea.
 - **Entrepôts du Quai**, in France, keeps goods for others.
+- **Glaces du Léman**, in Switzerland, makes ice cream.
+- **Transports du Jura**, in Switzerland, carries goods by road.
 - The **French State** collects a tax on sales.
+- The **Swiss State** collects its own tax, in Swiss francs.
 
 Soleil Import follows each lot it buys as a **deal**: what the lot cost to
 buy, to bring and to keep, and what its sales bring in.
 
 ## What is counted
 
-Euros and US dollars. Kilos of alphonso mango purée, of kesar mango purée
-and of apricot purée: three different things. Pallets: 900 kg of either
-mango purée fill one pallet, and a started pallet is a pallet. Services:
-sea freight, storage, insurance of the stock.
+Euros, US dollars and Swiss francs. Kilos of alphonso mango purée, of
+kesar mango purée and of apricot purée: three different things. Pallets:
+900 kg of either mango purée fill one pallet, and a started pallet is a
+pallet. Services: sea freight, road freight, storage, insurance of the
+stock.
 
 One dollar is worth 0.92 € on 2 March 2026, 0.90 € on 20 March and
 0.91 € on 4 May. A rate holds from its day until the next one is observed:
-on 3 March the dollar is still worth 0.92 €.
+on 3 March the dollar is still worth 0.92 €. From 1 June, one euro is
+worth 0.95 Swiss franc.
 
 ## The purchase
 
@@ -67,7 +72,7 @@ the season, which ends on 30 September, for 20,700 €, that is 2.30 € per
 kg, payable "30 days after delivery, then the 15th of the month". Sales of
 purée in France bear a tax of 5.5 %. Every tax of this case belongs to the
 month of the delivery or of the invoice that bears it, and is settled with
-the State at the end of that month plus 20 days, whether Soleil Import owes
+its State at the end of that month plus 20 days, whether Soleil Import owes
 it or recovers it.
 
 | Called | Delivered on | Value | Tax | Owed by the customer | Due on |
@@ -117,6 +122,23 @@ Piémont for 3,300 €, payable at 30 days: 3 July. The invoice bears no tax.
 Soleil Import owes 5.5 % of it, 181.50 €, to the French State, and the
 State owes it the same amount.
 
+## A sale delivered in another country
+
+On 10 June, Soleil Import sells 1,000 kg of apricot purée to Glaces du
+Léman, delivered in Switzerland, for 2,000 €, payable at 30 days: 10 July.
+Food delivered in Switzerland bears a Swiss tax of 2.6 %: 52.00 € are added
+to what the customer owes, 2,052.00 €. Soleil Import owes that tax to the
+Swiss State in francs, at the rate of the day of the delivery: 49.40 francs.
+
+Transports du Jura carries the goods that day for 300 francs, payable at
+30 days: 10 July. Services in Switzerland bear a Swiss tax of 8.1 %:
+24.30 francs. Soleil Import owes 324.30 francs to the carrier, and the Swiss
+State owes it 24.30 francs.
+
+Like every tax of the case, both belong to June and are settled at the end
+of the month plus 20 days: 20 July. The apricot purée belongs to no lot and
+no deal: the deals D1 and D2 are what they were before this sale.
+
 ## What Soleil Import wants to know
 
 **The deal D1 on 30 June**, once the storage of May is invoiced, in euros:
@@ -132,28 +154,35 @@ State owes it the same amount.
 | Cost of what was sold | 8,611.20 € |
 | Margin | 7,948.80 € |
 
-**Its position towards the French State:**
+**Its position towards the French State**, in euros:
 
 | Month | Tax due | Tax recoverable | Position |
 |---|---|---|---|
 | May | 910.80 € | 0.00 € | owes 910.80 € |
 | June | 181.50 € | 249.90 € | is owed 68.40 € |
 
+**Its position towards the Swiss State**, in francs:
+
+| Month | Tax due | Tax recoverable | Position |
+|---|---|---|---|
+| June | 49.40 francs | 24.30 francs | owes 25.10 francs |
+
 **What falls due, per day and per currency**, whether or not it has been
 settled since:
 
-| Day | Dollars | Euros |
-|---|---|---|
-| 2 March | pays 7,380 | |
-| 24 April | | pays 2,000.00 |
-| 4 May | pays 17,220 | |
-| 15 June | | receives 10,919.25 |
-| 20 June | | pays 910.80 to the State |
-| 1 July | | pays 410.40 |
-| 3 July | | pays 3,300.00 |
-| 15 July | | receives 6,551.55 |
-| 20 July | | pays 181.50 to the State, receives 249.90 from it |
-| 30 September | | receives 4,140.00 |
+| Day | Dollars | Euros | Swiss francs |
+|---|---|---|---|
+| 2 March | pays 7,380 | | |
+| 24 April | | pays 2,000.00 | |
+| 4 May | pays 17,220 | | |
+| 15 June | | receives 10,919.25 | |
+| 20 June | | pays 910.80 to the French State | |
+| 1 July | | pays 410.40 | |
+| 3 July | | pays 3,300.00 | |
+| 10 July | | receives 2,052.00 | pays 324.30 |
+| 15 July | | receives 6,551.55 | |
+| 20 July | | pays 181.50 to the French State, receives 249.90 from it | pays 49.40 to the Swiss State, receives 24.30 from it |
+| 30 September | | receives 4,140.00 | |
 
 The last line is the part of the volume that Givre et Fils has not called
 yet: 1,800 kg at 2.30 €. Nothing says when it will be delivered, so it

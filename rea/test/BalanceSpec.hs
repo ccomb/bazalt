@@ -33,6 +33,9 @@ spec = describe "the stock of the importer on 31 May" $ do
         convert importer (day 3 3) dollar euro 100 `shouldBe` Right 92
         convert importer (day 3 20) dollar euro 100 `shouldBe` Right 90
         convert importer (day 3 1) dollar euro 100 `shouldBe` Left (NoEquivalence dollar euro (day 3 1))
+    it "turns euros into Swiss francs from 1 June on, and not before" $ do
+        convert importer (day 6 10) euro franc 52 `shouldBe` Right 49.40
+        convert importer (day 5 31) euro franc 52 `shouldBe` Left (NoEquivalence euro franc (day 5 31))
     it "reads the latest rate between two resource types, whichever way it was said" $ do
         let since1June = importerWith [DefinedEquivalence (Equivalence euro dollar (5 / 4) (instant 6 1))]
         convert since1June (day 5 31) dollar euro 100 `shouldBe` Right 91
