@@ -5,8 +5,8 @@ import Data.Data (Data)
 import Data.Set (Set)
 import Data.UUID (UUID)
 import GHC.Generics (Generic)
-import Json (taggedOptions)
 import Hierarchy.Type qualified as HType
+import Json (taggedOptions)
 
 data ProcessType = ProcessType
     { what :: HType.Type
