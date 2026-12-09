@@ -9,7 +9,7 @@ views then give the figures of the case.
 module MembersSpec (spec) where
 
 import Control.Monad (void)
-import Data.Aeson (Value, object, toJSON, (.=))
+import Data.Aeson (Value (String), object, toJSON, (.=))
 import Data.Aeson.Types (Pair)
 import Data.Foldable (for_)
 import Data.Scientific (Scientific)
@@ -117,6 +117,15 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
 
     it "knows on 31 March what each paid towards the fee and what is left to pay" $ \(d, told) ->
         followed d told ["as_of" =: "2026-03-31"] `shouldReturn` [(n 240, n 240, n 0), (n 180, n 180, n 0), (n 120, n 0, n 120)]
+
+    it "gives in one statement, per member: the fee, what is paid towards it, what is left and what is paid in excess" $ \(d, told) -> do
+        answer <- ask d "statement" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
+        [ (at ["partner", "name"] row, at ["promised"] row, at ["settled"] row, at ["left"] row, at ["unpromised"] row)
+          | row <- rowsAt ["accounts"] answer
+          , at ["way"] row == String "receives"
+          ]
+            `shouldMatchList` [(String "Ada", n 240, n 240, n 0, n 0), (String "Blaise", n 180, n 180, n 0, n 20), (String "Chloé", n 120, n 0, n 120, n 0)]
+        rowsAt ["problems"] answer `shouldBe` []
 
     it "tells the 20 € Blaise paid in excess" $ \(d, told) -> do
         answer <- ask d "event_follow_up" ["event" .= told.blaisePaid]
