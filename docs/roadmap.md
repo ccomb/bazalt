@@ -11,8 +11,8 @@ importer first, a members' association second.
    ([ADR 0001](adr/0001-ontology-and-capabilities.md)).
 3. (Done.) The REA state on the Haskell side, as a pure library tested by
    journals ([ADR 0017](adr/0017-views-in-the-gateway.md)).
-4. The gateway: an HTTP API and an MCP server from one registry of
-   operations ([ADR 0011](adr/0011-gateway-api-mcp-cli.md),
+4. (Done.) The gateway: an HTTP API and an MCP server from one registry
+   of operations ([ADR 0011](adr/0011-gateway-api-mcp-cli.md),
    [ADR 0019](adr/0019-one-operation-one-tool-one-route.md)), and the
    rules capability that checks each fact
    ([ADR 0018](adr/0018-rules-capability.md)).

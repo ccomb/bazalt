@@ -35,7 +35,8 @@ its reason, `docs/glossary.md` defines the REA notions,
 - **Capabilities are optional services**, each a client of `store`, plugged
   in only when a solution needs them, so that no engine grows too big.
   `store` persists and orchestrates, `ident` assigns identifiers, `dumb` is
-  the default processor; rules and external connectors come next. Balances
+  the default processor and `rules` takes its place to check each fact
+  against the journal; external connectors come next. Balances
   and other views are computed by a pure library, in the gateway
   (`docs/adr/0017`).
 - **Every interface is autonomous and works offline.** `studio` and any
@@ -64,11 +65,12 @@ its reason, `docs/glossary.md` defines the REA notions,
 ## Monorepo layout
 
 - `message/` — shared Haskell library: message and REA domain types. All services depend on it.
-- `rea/` — pure Haskell library: folds the journal into the REA state and answers what the studio computes from it (who is in a scope, what an expression is worth, how an item is named). For these it is a port of `studio/front/src/State.elm` and of the modules around it: a change of behaviour on one side goes with the same change on the other. The views over exchanges (what falls due, what each agent owns and holds, what a deal cost and earned) exist only here, for the gateway to serve (`docs/adr/0017`): they are not to be ported to the studio.
+- `rea/` — pure Haskell library: folds the journal into the REA state and answers what the studio computes from it (who is in a scope, what an expression is worth, how an item is named). For these it is a port of `studio/front/src/State.elm` and of the modules around it: a change of behaviour on one side goes with the same change on the other. The views over exchanges (what falls due, what each agent owns and holds, what a deal cost and earned) exist only here, for the gateway to serve (`docs/adr/0017`): they are not to be ported to the studio. Neither is `Rea.Rules`, which says whether a fact may enter the journal (`docs/adr/0018`).
 - `store/` — central event store and message router. WS server on **8081**. The only service others connect to.
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
 - `dumb/` — default processor: marks as `Processed` every fact that is not about identifiers, so that each `Requested` message gets its answer. Pure WS client of store.
+- `rules/` — the processor that checks: it folds the journal into the REA state and answers each request `Processed`, or `Error` with the sentence of `Rea.Rules` that says what to correct (`docs/adr/0018`). It takes the place of `dumb`: a solution runs one or the other, never both. Pure WS client of store.
 - `gateway/` — the API of the engine: one registry of operations, each served as an MCP tool and as an HTTP route, on **8082**. An interface of the store, with no journal of its own.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
@@ -121,7 +123,7 @@ Two hand-maintained knobs in `studio/front/build.sh`:
 browser (Elm + IndexedDB)
    ⇅ ws :8080
 studio/back  ── ws :8081 ──►  store  ◄── ident
-(HTTP :8080 serves SPA)        ▲  ▲───── dumb
+(HTTP :8080 serves SPA)        ▲  ▲───── dumb, or rules
                                │
 MCP client, HTTP client ──► gateway (HTTP :8082)
 ```
@@ -148,7 +150,7 @@ handshake, whose load is a `Connection {lastMessageTime, uuids, role}`. A
 `Role` is `Interface`, a place where facts are entered and shown (the
 browser, `studio/back`, a gateway), or `Processor kinds`, a capability and
 the kinds it handles (`ident` announces `Ident.Kinds.identifierKinds`, `dumb`
-every other kind of fact). The store routes on the role alone, never on a
+or `rules` every other kind of fact). The store routes on the role alone, never on a
 service name: plugging in a service changes nothing in the store's code or
 routing. Its name must still exist in the `Service` type of `message`: every
 visit trail is decoded against that closed type, so a message from a service
@@ -175,7 +177,8 @@ processor, which rebuilds its state from them), then a `Processed`
 The browser and the studio replay their unanswered requests after every
 reconnect, oldest first. A processor only records what the store sends
 during the sync, where a past request comes before its answer; at the
-terminator it answers the requests of its kinds still waiting, oldest first,
+terminator it answers the requests of its kinds still waiting (`dumb` and
+`ident` oldest first, `rules` in the order the store sent them, see below),
 then each new request as it arrives. Reconnects back off exponentially.
 
 **Elm app** (`studio/front/src/`): elm-spa routes (`Route.elm`: List/Add/Edit/View
@@ -218,6 +221,30 @@ language model knows of it. The modules under `Gateway/Catalogue/` gather
 them by what they do; the two invented cases are entered through them in
 `gateway/test/`. `write_facts` stays for what no operation says yet.
 
+**What `rules` checks**: each fact against the state of the facts accepted
+before it, in the order the store received them. `docs/adr/0018` says what
+is checked; `Rea.Rules.check` has one case per kind of fact, and each reason
+to refuse is a constructor of `Refusal` with its sentence. Taking an item
+back is a bare removal, in `remove_item` as in the studio, and no operation
+and no page takes a fulfilment or an equivalence back: so an event leaves
+with what it fulfils and the processes it belongs to, and a resource type
+with its equivalences, as `Rea.State.apply` drops them. A commitment or a
+process stays until the events that fulfil it or belong to it are taken
+back. A correction that leaves a commitment fulfilled beyond its new promise
+is not refused: a view lists it (`docs/adr/0023`). After an outage, `rules`
+answers the waiting requests in the order the store sent them, not by their
+time: an interface gives one time to all the facts of one action.
+
+**Known gap**: the gateway does not run `Rea.Rules.check` before it sends
+the facts of a command, as `docs/adr/0018` wants: a command can be half
+written, its first facts accepted and a later one refused by `rules`.
+
+**Known gap**: `rules` does not check identifiers (they go to `ident`, which
+checks nothing of this kind), values, configurations or group links, nor
+what an expression or a scope outside a type names. An item that only a
+scope or an expression names can still be removed. An event can be assigned
+to commitments for more than it moved: a view that values it reports it.
+
 **Known gap**: the gateway cannot write while the store is out of reach: it
 refuses, where the vision wants every interface to keep the fact and send it
 later.
@@ -226,7 +253,8 @@ later.
 sends a request to every processor that handles its kind and keeps every
 answer it gets, so two processors that disagree leave one request with two
 answers. `dumb` takes its kinds from the ontology, not from what the other
-connected processors announce.
+connected processors announce, and `rules` announces the same kinds: with
+both running, every request gets two answers.
 
 **Known gap**: an answer lost on its way from a processor to the store is
 not sent again. The processor holds it and says so when it connects again,
