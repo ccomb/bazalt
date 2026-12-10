@@ -10,6 +10,7 @@
 * The reason of a refusal is shown whole, with the names of the items
 * The page of a Contract Type says each of its terms in a sentence, adds one, corrects one in its place, removes one, and says whether they apply to its own contracts or to every exchange
 * A display configured for Anything, the choice the form proposes first, now applies to every item that has no closer one
+* The facts of one action reach the engine in the order they were made: an Event entered here is no longer refused its Process
 
 ## version 19 -- 2026-12-09
 
