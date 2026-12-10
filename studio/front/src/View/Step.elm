@@ -1,4 +1,4 @@
-module View.Step exposing (Model, Msg(..), Step(..), buttons, nextMsg, onEnter, update)
+module View.Step exposing (Model, Msg(..), Step(..), buttons, nextMsg, onEnter, title, update)
 
 import Effect exposing (Effect)
 import Element exposing (Attribute, Element, none, paragraph, text)
@@ -58,6 +58,18 @@ onEnter next validate warning model result =
 
             Err err ->
                 warning err
+
+
+title : Bool -> String -> String
+title isNew what =
+    -- the same form adds an item and corrects one
+    (if isNew then
+        "Adding "
+
+     else
+        "Correcting "
+    )
+        ++ what
 
 
 nextMsg : Model model step -> (Msg -> msg) -> Msg -> Msg -> msg

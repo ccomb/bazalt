@@ -239,7 +239,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Resource Type"
+    { title = Step.title model.isNew "a Resource Type"
     , attributes = []
     , element = viewContent model
     , route = model.route
@@ -298,7 +298,7 @@ viewContent model s =
     in
     floatingContainer s
         (Just <| Button Step.Cancel)
-        "Adding a ResourceType"
+        (Step.title model.isNew "a Resource Type")
         (List.map (Element.map Button) (buttons model checkStep))
         [ step
         ]

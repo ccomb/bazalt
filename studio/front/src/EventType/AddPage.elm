@@ -313,7 +313,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding an Event Type"
+    { title = Step.title model.isNew "an Event Type"
     , attributes = []
     , element = viewContent model
     , route = model.route
@@ -411,7 +411,7 @@ viewContent model s =
     in
     floatingContainer2 s
         (Just <| Button Step.Cancel)
-        "Adding an Event Type"
+        (Step.title model.isNew "an Event Type")
         (List.map (Element.map Button) (buttons model (checkStep model)))
         [ step
         ]

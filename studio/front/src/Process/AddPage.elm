@@ -248,7 +248,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Process"
+    { title = Step.title model.isNew "a Process"
     , attributes = []
     , element = viewContent model
     , route = model.route
@@ -368,7 +368,7 @@ viewContent model s =
     in
     floatingContainer s
         (Just <| Button Step.Cancel)
-        "Adding a Process"
+        (Step.title model.isNew "a Process")
         (List.map (Element.map Button) (buttons model (checkStep model)))
         [ step
         ]

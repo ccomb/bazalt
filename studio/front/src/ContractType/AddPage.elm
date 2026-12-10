@@ -239,7 +239,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Contract Type"
+    { title = Step.title model.isNew "a Contract Type"
     , attributes = []
     , element = viewContent model
     , route = model.route
@@ -309,7 +309,7 @@ viewContent model s =
     in
     floatingContainer s
         (Just <| Button Step.Cancel)
-        "Adding a ContractType"
+        (Step.title model.isNew "a Contract Type")
         (List.map (Element.map Button) (buttons model checkStep))
         [ step
         ]
