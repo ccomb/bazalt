@@ -11,6 +11,7 @@ import Expression.Input
 import Expression.Rational as Rational
 import Expression.RationalInput as RationalInput exposing (RationalInput)
 import Flow
+import Flow.Input
 import Group.Group as Group
 import Group.Input exposing (inputGroups)
 import Group.Link as GroupLink
@@ -73,7 +74,7 @@ type alias Model =
     , provider : Maybe Uuid
     , receiver : Maybe Uuid
     , resourceType : Maybe Uuid -- the type that will be used to create the resource
-    , resource : Maybe Uuid -- the created or existing resource (as inflow or outflow)
+    , flow : Maybe Flow -- what the event moves, unless it is the resource it creates: a resource, or a resource type
     , qty : Maybe Expression
     , allocations : List ( Uuid, RationalInput ) -- a temporary partial allocation of this event to a process
     , calendar : DateTime.View.Model
@@ -109,7 +110,7 @@ type Msg
     | SelectProcesses (List Uuid)
     | SelectProvider (Maybe Uuid)
     | SelectReceiver (Maybe Uuid)
-    | SelectResource (Maybe Uuid)
+    | InputFlow (Maybe Flow)
     | SelectResourceType (Maybe Uuid)
     | InputQty Expression
     | InputPartialProcesses (List ( Uuid, RationalInput ))
@@ -185,23 +186,6 @@ init s f =
                     |> Dict.values
                 )
 
-        resource =
-            met
-                |> Maybe.map .createResource
-                |> Maybe.andThen
-                    (\create ->
-                        if create then
-                            Just newResUuid
-
-                        else
-                            chooseIfSingleton
-                                (s.state.resources
-                                    |> Dict.filter (\_ r -> met |> Maybe.map (\ct -> containsScope s.state.types (IsItem (Type.TType r.what) r.uuid) ct.resources) |> Maybe.withDefault True)
-                                    |> Dict.values
-                                    |> List.map .uuid
-                                )
-                    )
-
         ( calinit, calcmd ) =
             DateTime.View.init True s.zone <| Date.fromPosix s.zone <| millisToPosix 0
 
@@ -226,7 +210,7 @@ init s f =
                         |> Dict.values
                     )
             , resourceType = mrt
-            , resource = resource
+            , flow = moved s.state met
             , qty = Maybe.map .qty met
             , allocations = f.related |> Maybe.map (\r -> [ ( r, "0" ) ]) |> Maybe.withDefault []
             , calendar = calinit
@@ -306,7 +290,7 @@ init s f =
                     , eventType = realType |> Maybe.andThen (\puuid -> Dict.get (Uuid.toString puuid) s.state.eventTypes)
                     , provider = event |> Maybe.map .provider
                     , receiver = event |> Maybe.map .receiver
-                    , resource = event |> Maybe.map (.flow >> Flow.uuidOf)
+                    , flow = event |> Maybe.map .flow
                     , qty = event |> Maybe.map .qty
                     , allocations = toAllocations reconciliations
                     , calendar = Tuple.first caledit
@@ -328,6 +312,19 @@ init s f =
             )
 
 
+{-| What an event of a type moves, chosen for the user when the type leaves
+one thing to move. Nothing is chosen for a type that creates its resource:
+the event moves that one.
+-}
+moved : State -> Maybe { t | createResource : Bool, resources : Scope } -> Maybe Flow
+moved state met =
+    if Maybe.map .createResource met == Just True then
+        Nothing
+
+    else
+        chooseIfSingleton (Flow.Input.candidates state (met |> Maybe.map .resources |> Maybe.withDefault Anything))
+
+
 update : Shared.Model -> Msg -> Model -> ( Model, Effect Shared.Msg Msg )
 update s msg model =
     case msg of
@@ -339,6 +336,13 @@ update s msg model =
             ( { model
                 | eventType = met
                 , qty = Maybe.map .qty met
+                , flow =
+                    -- an event being corrected keeps what it moved: the resource it created is not chosen again
+                    if model.isNew then
+                        moved s.state met
+
+                    else
+                        model.flow
                 , provider =
                     chooseIfSingleton
                         (s.state.agents
@@ -385,30 +389,14 @@ update s msg model =
         InputQty qty ->
             ( { model | qty = Just qty }, Effect.none )
 
-        SelectResource uuid ->
-            ( { model | resource = uuid }, Effect.none )
+        InputFlow flow ->
+            ( { model | flow = flow }, Effect.none )
 
         SelectResourceType muuid ->
             ( { model
                 | resourceType = muuid
                 , resIdentifiers = getIdentifiers s.state (Type.TType TType.Resource) model.resUuid muuid True
                 , resValues = getValues s.state.types s.state.valueTypes s.state.values (Type.TType TType.Resource) model.resUuid muuid True
-                , resource =
-                    model.eventType
-                        |> Maybe.map .createResource
-                        |> Maybe.andThen
-                            (\create ->
-                                if create then
-                                    Just model.resUuid
-
-                                else
-                                    chooseIfSingleton
-                                        (s.state.resources
-                                            |> Dict.filter (\_ r -> model.eventType |> Maybe.map (\ct -> containsScope s.state.types (IsItem (Type.TType r.what) r.uuid) ct.resources) |> Maybe.withDefault True)
-                                            |> Dict.values
-                                            |> List.map .uuid
-                                        )
-                            )
               }
             , Effect.none
             )
@@ -528,9 +516,12 @@ checkStep model =
             checkMaybe model.receiver "You must select a Receiver" |> Result.map (\_ -> ())
 
         Step StepResource ->
-            model.resourceType
-                |> Result.fromMaybe "You must select a Resource or ResourceType"
-                |> Result.map (\_ -> ())
+            -- an event that creates a resource asks for its type, another one for what it moves
+            if Maybe.map .createResource model.eventType == Just True then
+                checkMaybe model.resourceType "You must select a Resource Type" |> Result.map (\_ -> ())
+
+            else
+                checkMaybe model.flow "You must select a Resource or a Resource Type" |> Result.map (\_ -> ())
 
         Step StepAllocate ->
             checkAllOk (Tuple.second >> Rational.fromString >> Result.map (always ())) model.allocations
@@ -544,7 +535,7 @@ checkStep model =
 
 validate : State -> Model -> Result String ( Event, Maybe Resource )
 validate s model =
-    -- the flow is a new resource when the event type creates one, else an existing resource
+    -- the flow is a new resource when the event type creates one, else the resource or the resource type chosen
     -- similar to haskell: f <$> a <*> b <*> c <*> d ...
     -- we apply multiple partial applications until we have the full value
     let
@@ -562,14 +553,11 @@ validate s model =
             else
                 Ok Nothing
 
-        resource =
+        flow =
             created
                 |> Result.andThen
-                    (Maybe.map Ok
-                        >> Maybe.withDefault
-                            (checkMaybe model.resource "You must select or create a Resource"
-                                |> Result.andThen (\uuid -> Dict.get (Uuid.toString uuid) s.resources |> Result.fromMaybe "The selected Resource does not exist")
-                            )
+                    (Maybe.map (ResourceFlow >> Ok)
+                        >> Maybe.withDefault (checkMaybe model.flow "You must select a Resource or a Resource Type")
                     )
 
         e =
@@ -579,7 +567,7 @@ validate s model =
                 |> andMapR (checkMaybe (Maybe.map .uuid model.eventType) "You must select an Event Type")
                 |> andMapR (checkMaybe model.provider "You must select a Provider")
                 |> andMapR (checkMaybe model.receiver "You must select a Receiver")
-                |> andMapR (Result.map ResourceFlow resource)
+                |> andMapR flow
     in
     Result.map2 Tuple.pair e created
 
@@ -728,7 +716,7 @@ viewContent model s =
                             |> Maybe.withDefault (text "This event has no type")
                         , -- if createResource, we already know the type of the resource
                           -- (it's defined in the scope of et.resources)
-                          -- If not createResource, we ask to select the resource to add in the event.
+                          -- If not createResource, we ask to select the resource or the resource type the event moves.
                           if Maybe.map .createResource model.eventType == Just True then
                             column [ spacing 20 ]
                                 [ flatSelect s.state
@@ -754,21 +742,8 @@ viewContent model s =
                                 |> Maybe.map .resources
                                 |> Maybe.map
                                     (\scope ->
-                                        column [ spacing 20 ]
-                                            [ flatSelect s.state
-                                                { what = Type.TType TType.Resource
-                                                , muuid = model.resource
-                                                , onInput = SelectResource
-                                                , title = "Resource:"
-                                                , explain = "Select the resource:"
-                                                , empty = "(There are no resources yet to choose from)"
-                                                , additional = Nothing
-                                                }
-                                                (s.state.resources
-                                                    |> Dict.filter (\_ r -> containsScope s.state.types (IsItem (Type.TType r.what) r.uuid) scope)
-                                                    |> Dict.map (\_ r -> r.uuid)
-                                                )
-                                            ]
+                                        Flow.Input.input { flow = model.flow, scope = scope, onSelect = InputFlow, onEnter = Step.nextMsg model Button Step.NextPage Step.Added } s
+                                            |> (\( chosen, choice ) -> column [ spacing 20 ] [ chosen, choice ])
                                     )
                                 |> Maybe.withDefault (text "No resource scope defined")
                         ]

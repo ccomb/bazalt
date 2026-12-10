@@ -1,4 +1,4 @@
-module Flow.Input exposing (Config, input)
+module Flow.Input exposing (Config, candidates, input)
 
 import Dict
 import Element exposing (Element, alignTop, centerY, column, el, fill, minimum, none, padding, spacing, text, width, wrappedRow)
@@ -8,6 +8,7 @@ import Ontology.Scope exposing (Scope(..))
 import Ontology.Type as Type
 import Scope.State exposing (containsScope)
 import Shared
+import State exposing (State)
 import View exposing (h2, p, withDefaultContent)
 import View.Smallcard exposing (tClickableCard, viewHalfCard)
 import View.Style exposing (color)
@@ -19,6 +20,22 @@ type alias Config msg =
     , onSelect : Maybe Flow -> msg
     , onEnter : msg
     }
+
+
+{-| What a scope lets move: its resources, then its resource types.
+-}
+candidates : State -> Scope -> List Flow
+candidates s scope =
+    (s.resources
+        |> Dict.values
+        |> List.filter (\r -> containsScope s.types (IsItem (Type.TType r.what) r.uuid) scope)
+        |> List.map ResourceFlow
+    )
+        ++ (s.resourceTypes
+                |> Dict.values
+                |> List.filter (\rt -> containsScope s.types (IsItem (Type.HType rt.what) rt.uuid) scope)
+                |> List.map ResourceTypeFlow
+           )
 
 
 input : Config msg -> Shared.Model -> ( Element msg, Element msg )
