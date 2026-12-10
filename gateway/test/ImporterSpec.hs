@@ -109,10 +109,11 @@ story d = do
                     <> cents
         -- a tax invoiced with what is sold: added to the price, owed by the seller to the State and by the State to the buyer
         invoiced :: Collector -> (UUID, Scientific) -> IO ()
-        invoiced to (kind, rate) = do
-            void $ write d "add_price_addition" (["contract_type" .= to.law, "on" .= fires "fulfilled" kind, "ratio" .= n rate] <> cents)
-            tax to kind rate (the "provider") (named to.state)
-            tax to kind rate (named to.state) (the "receiver")
+        invoiced to (kind, rate) =
+            void . write d "add_tax" $
+                ["contract_type" .= to.law, "on" .= fires "fulfilled" kind, "state" .= to.state, "type" .= taxOwed, "rate" .= n rate, "due" .= [endOfMonth, addDays 20]]
+                    <> ["expressed_in" .= currency | currency <- toList to.owedIn]
+                    <> cents
     for_ [(foodSold, 0.055), (service, 0.2)] (invoiced french)
     tax french boughtInUnion 0.055 (the "receiver") (named france)
     tax french boughtInUnion 0.055 (named france) (the "receiver")
