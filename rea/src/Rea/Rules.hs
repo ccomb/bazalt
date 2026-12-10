@@ -15,6 +15,7 @@ module Rea.Rules (
     checkFrom,
     checkMessage,
     room,
+    leftOf,
     typeKind,
 ) where
 
@@ -87,6 +88,8 @@ data Refusal
       FulfilledBeyondPromise UUID Rational
     | -- | the same as far as its promise is known: that problem kept a term from being computed, which may add to its price
       FulfilledBeyondKnownPromise UUID Rational Problem
+    | -- | what is left of that commitment is asked for while a term in doubt may add to its promise
+      LeftInDoubt UUID Problem
     | -- | the commitments made within that one would promise that much more than it does
       CalledBeyondPromise UUID Rational
     | -- | a quantity the check needs cannot be computed
@@ -119,6 +122,7 @@ describe = \case
     FulfilledBeyondPromise c excess -> "The commitment " <> text c <> " would be fulfilled " <> decimal excess <> " beyond what it promises. Lower the quantity fulfilled, or take back an event that already fulfils it."
     FulfilledBeyondKnownPromise c excess problem -> "The commitment " <> text c <> " would be fulfilled " <> decimal excess <> " beyond what it is known to promise. A term could not be computed, and it may add to that promise: correct this first. " <> Problem.describe problem
     CalledBeyondPromise c excess -> "The commitments made within the commitment " <> text c <> " would promise " <> decimal excess <> " more than it does. Lower the quantity, or agree on a further commitment and make these within it."
+    LeftInDoubt c problem -> "What is left on the commitment " <> text c <> " is not known: a term could not be computed, and it may add to what the commitment promises. Give the quantity, or correct this first. " <> Problem.describe problem
     Uncomputable problem -> Problem.describe problem
     AlreadyPaired c -> "The commitment " <> text c <> " already has a partner: it is given in return for a commitment, or a commitment is given in return for it. A commitment has one partner only."
     InReturnForItself c -> "The commitment " <> text c <> " cannot be given in return for itself."
@@ -421,7 +425,7 @@ promiseOf s l u = case Map.lookup u s.commitments of
         pure (whatFlows c.flow, follow.promise - follow.called + addedTo s l c, unread)
     Nothing -> maybe (Left (Unknown (TType TType.Commitment) u)) (\created -> Right (created.resourceType, created.amount, [])) (find ((== u) . (.uuid)) outcome.created)
   where
-    -- the terms of the whole journal: read only for a commitment a term created, and for the doubt of a refusal
+    -- the terms of the whole journal: read for a commitment a term created, for the doubt of a refusal, and by whoever asks what is left
     (unread, outcome) = outcomesWithDoubts s l
 
 {- | How much more a commitment can be fulfilled for before a fulfilment is
@@ -440,6 +444,18 @@ room s u offered = do
         else case doubts of
             [] -> Right left
             doubt : _ -> Left (FulfilledBeyondKnownPromise u (offered - left) doubt)
+  where
+    l = links s
+
+{- | What is left to fulfil of a commitment, entered or created by a term:
+what pays it off in full. Not known while a term that could not be computed
+may add to its promise.
+-}
+leftOf :: State -> UUID -> Either Refusal Rational
+leftOf s u = do
+    (_, promise, doubts) <- promiseOf s l u
+    done <- first Uncomputable (fulfilledOf s l u)
+    maybe (Right (promise - done)) (Left . LeftInDoubt u) (listToMaybe doubts)
   where
     l = links s
 

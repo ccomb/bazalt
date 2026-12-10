@@ -84,7 +84,8 @@ spec = describe "a term entered by mistake" $ do
         march <- filter ((== n 54) . snd) <$> owedToState
         case march of
             [(commitment, _)] -> do
-                payment <- new d "record_event" ["type" .= paid, "provider" .= workshop, "receiver" .= france, "resource" .= euro, "quantity" .= n 54, "on" =: "2026-04-20", "fulfils" .= [object ["commitment" .= commitment]]]
+                -- the event gives no quantity: it pays what is left on the tax, 54 €
+                payment <- new d "record_event" ["type" .= paid, "provider" .= workshop, "receiver" .= france, "resource" .= euro, "on" =: "2026-04-20", "fulfils" .= [object ["commitment" .= commitment]]]
                 for_ current $ \term -> refused d "remove_term" (back term) `shouldReturn` Just "unprocessable"
                 -- nor does the whole law leave, nor the term end before the sale
                 refused d "remove_item" ["kind" =: "contract_type", "id" .= law] `shouldReturn` Just "unprocessable"
@@ -113,7 +114,7 @@ spec = describe "a term entered by mistake" $ do
                 owedAmounts `shouldReturn` [n 27]
             _ -> expectationFailure "the workshop owes the State one commitment of 54 €"
 
-    it "is a tax entered in one gesture: three terms at one rate, corrected together by the identifier of the first" $ do
+    it "is a tax entered in one gesture, its three terms corrected together, and a price paid whole by an event with no quantity" $ do
         d <- desk
         [company, stateType] <- for ["Company", "State"] $ \name -> new d "add_type" ["kind" =: "agent_type", "name" =: name]
         workshop <- new d "add_item" ["kind" =: "agent", "name" =: "The Shared Bench", "type" .= company]
@@ -158,3 +159,13 @@ spec = describe "a term entered by mistake" $ do
         -- and taken back by any of them, it leaves whole
         for_ (take 1 (drop 1 three)) $ \part -> void $ write d "remove_term" ["contract_type" .= vat, "term" .= part]
         termsOf vat `shouldReturn` []
+        -- an event with no quantity pays what is left: the joinery pays its 270 € whole, and nothing is left to pay twice
+        let owedBy agent to = (\rows -> [at ["commitment"] row | row <- rows, at ["provider", "id"] row == toJSON agent, at ["receiver", "id"] row == toJSON to]) <$> rowsOf agent
+            whole kind agent to = (\commitments -> ["type" .= kind, "provider" .= agent, "receiver" .= to, "resource" .= euro, "on" =: "2026-03-31", "fulfils" .= [object ["commitment" .= c] | c <- commitments]]) <$> owedBy agent to
+        paid <- new d "add_event_type" ["name" =: "Payment", "hands_over" =: "rights"]
+        void $ whole paid joinery workshop >>= new d "record_event"
+        ((\rows -> [(at ["settled"] row, at ["left"] row) | row <- rows, at ["receiver", "id"] row == toJSON workshop]) <$> rowsOf joinery) `shouldReturn` [(n 270, n 0)]
+        (whole paid joinery workshop >>= refused d "record_event") `shouldReturn` Just "unprocessable"
+        refused d "record_event" ["type" .= paid, "provider" .= joinery, "receiver" .= workshop, "resource" .= euro, "on" =: "2026-03-31"] `shouldReturn` Just "invalid input"
+        -- nor does it name a commitment twice, which would move twice what is left
+        (owedBy joinery workshop >>= \cs -> refused d "record_event" ["type" .= paid, "provider" .= joinery, "receiver" .= workshop, "resource" .= euro, "on" =: "2026-03-31", "fulfils" .= [object ["commitment" .= c] | c <- cs <> cs]]) `shouldReturn` Just "invalid input"

@@ -24,6 +24,7 @@ module Gateway.Catalogue.Common (
 
     -- * Quantities and days
     Quantity,
+    exactly,
     exact,
     constant,
     single,
@@ -45,6 +46,7 @@ module Gateway.Catalogue.Common (
 import Configuration (Configuration (MenuDisplay, ZoneDisplay))
 import Configuration.Zone (Zone (SmallcardZone))
 import Configuration.Zone.Fragment qualified as Zone
+import Control.Monad (guard)
 import Data.Aeson (FromJSON (parseJSON), ToJSON, withScientific)
 import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
@@ -173,6 +175,10 @@ instance FromJSON Quantity where
 
 exact :: Quantity -> Rational
 exact (Quantity n) = toRational n
+
+-- | A number computed by the engine as a number of an input, when it is written exactly with twelve decimal places.
+exactly :: Rational -> Maybe Quantity
+exactly x = Quantity (shown x) <$ guard (toRational (shown x) == x)
 
 -- | A number of an input as the quantity of a commitment or an event.
 constant :: Quantity -> Expression

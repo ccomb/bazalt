@@ -13,18 +13,20 @@ module Gateway.Catalogue.Record (
 import Commitment.Commitment (Commitment (..))
 import Commitment.Fulfilment (Fulfilment (..))
 import CommitmentType.CommitmentType (CommitmentType (..))
-import Control.Monad (foldM)
+import Control.Monad (foldM, unless)
 import Data.Aeson (FromJSON)
 import Data.Bifunctor (bimap, first)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
+import Data.UUID qualified as UUID
 import Event.Event (Event (..))
 import Expression (Expression)
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, asked, constant, exact, flowOf, found, instant, kindType, present, unprocessable)
+import Gateway.Catalogue.Common (Kind, Quantity, asked, constant, exact, exactly, flowOf, found, instant, kindType, present, unprocessable)
 import Gateway.Catalogue.Common qualified as Kind (Kind (..))
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Payload (Payload (..))
@@ -200,7 +202,7 @@ data RecordEvent = RecordEvent
     , provider :: UUID
     , receiver :: UUID
     , resource :: UUID
-    , quantity :: Quantity
+    , quantity :: Maybe Quantity
     , on :: Day
     , fulfils :: Maybe [Part]
     , process :: Maybe UUID
@@ -222,6 +224,9 @@ recordEvent =
                 \leave the \"quantity\" of a part out to fulfil the commitment for all that fits, that is what the event has left once the quantities said for the other parts are taken off, up to what is left on the commitment \
                 \(a payment of 200 € on a fee of 180 € settles 180 € and leaves 20 € that fulfil nothing; a quantity beyond what is left is refused); \
                 \one payment can settle several commitments, and what it fulfils can also be said later with assign_event. \
+                \Leave the \"quantity\" of the event itself out to hand over exactly what is left on the commitments it fulfils, a tax or an invoice paid in full: \
+                \the event then moves all that is left on each commitment named with no quantity, every instalment of it together, plus the quantities said for the others. \
+                \To pay one instalment only, give the quantity its row of the schedule shows. \
                 \When terms cut a commitment into instalments, they all carry its identifier, and what fulfils it settles the instalment due first, then the next. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
                 \nothing has no value. \"process\" is the process (the deal, the project) the whole event belongs to: its purchases and its sales. \
                 \A payment and a movement of goods belong to no process: the first is not a revenue, the second fulfils nothing. \
@@ -230,12 +235,32 @@ recordEvent =
         ( \context s (i :: RecordEvent) -> do
             flow <- flowOf s i.resource
             let u = derivedUuid context "event"
-            fulfilled <- fulfilling s u (Right (exact i.quantity)) (fromMaybe [] i.fulfils)
+                parts = fromMaybe [] i.fulfils
+            quantity <- maybe (allLeft s parts) Right i.quantity
+            fulfilled <- fulfilling s u (Right (exact quantity)) parts
             pure $
-                AddedEvent Event{what = TType.Event, uuid = u, when = instant i.on, qty = constant i.quantity, type_ = i.type_, provider = i.provider, receiver = i.receiver, flow}
+                AddedEvent Event{what = TType.Event, uuid = u, when = instant i.on, qty = constant quantity, type_ = i.type_, provider = i.provider, receiver = i.receiver, flow}
                     : fulfilled
-                        <> [Reconciled Reconciliation{qty = exact i.quantity, event = u, process} | process <- toList i.process]
+                        <> [Reconciled Reconciliation{qty = exact quantity, event = u, process} | process <- toList i.process]
         )
+
+{- | What an event moves when it says no quantity: all that is left on the
+commitments it fulfils with no quantity, and what it says for the others.
+-}
+allLeft :: State -> [Part] -> Either Refusal Quantity
+allLeft _ [] = Left (InvalidInput "An event with no \"quantity\" hands over what is left on the commitments it fulfils: give \"fulfils\", or the \"quantity\".")
+allLeft s parts = do
+    unless (length (nubOrd named) == length named) $
+        Left (InvalidInput "An event with no \"quantity\" names each commitment it fulfils once, and one is named twice here: a commitment cut into instalments is one commitment, paid for all of them.")
+    whole <- sum <$> traverse (\p -> maybe (left p.commitment) (Right . exact) p.quantity) parts
+    maybe (Left (Unprocessable "What is left does not write as a decimal number, a third for example: give the \"quantity\" of the event.")) Right (exactly whole)
+  where
+    named = map (.commitment) parts
+    left commitment = do
+        still <- first (Unprocessable . Rules.describe) (Rules.leftOf s commitment)
+        if still > 0
+            then Right still
+            else Left (Unprocessable ("Nothing is left to hand over on the commitment " <> UUID.toText commitment <> ": it is fulfilled in full, or the commitments made within it call all it promises, and one of those is to be fulfilled."))
 
 {- | The facts that say which commitments an event fulfils, given what the
 event moved. A part of zero or less fulfils nothing, and would still tie the
