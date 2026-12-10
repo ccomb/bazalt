@@ -43,7 +43,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | fee in whole euros, fee rounded up to the next euro, amount rounded to the cent | Expression that rounds its quantity to a step: to the nearest, up or down | the rounding belongs to the rule ([ADR 0031](adr/0031-a-computed-quantity-is-rounded-in-its-formula.md)) |
 | price or rate voted for next year | Value that holds from a day | what was agreed before keeps its price ([ADR 0028](adr/0028-a-figure-holds-from-a-day.md)) |
 | subscription whose price depends on a category | exchange whose return is a Commitment with no quantity typed: its type computes it from the figure of the member's Group | workshop |
-| invoice number, member number | Identification | assigned by `ident` |
+| invoice number, member number | Identification | a numbering (`add_numbering`), then `number_item`: the number is assigned by `ident` |
 | status, grade, step, category | Group, with Classification | association |
 | member who changes category on a day | Group link that holds from that day | the fees agreed before keep their price ([ADR 0029](adr/0029-an-item-is-in-a-group-from-a-day.md)) |
 | section head | Responsibility | association |

@@ -23,6 +23,7 @@ import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Kind, kindType)
 import Gateway.Catalogue.Configure (configuring)
 import Gateway.Catalogue.Group (grouping)
+import Gateway.Catalogue.Number (Numbered, numberingOperations, numbersOf)
 import Gateway.Catalogue.Record (recording)
 import Gateway.Catalogue.View (viewing)
 import Gateway.Operation (About (..), Closed (..), Context (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, callerId, command, query, registry)
@@ -41,7 +42,7 @@ ruled context s fact = apply fact s <$ first Rules.describe (Rules.checkFrom s (
 
 -- | Every operation of Bazalt.
 catalogue :: Either RegistryError (Registry State)
-catalogue = registry ([listItems] <> configuring <> grouping <> recording <> viewing <> [writeFacts])
+catalogue = registry ([listItems] <> configuring <> grouping <> numberingOperations <> recording <> viewing <> [writeFacts])
 
 newtype ListItems = ListItems {kind :: Kind}
     deriving stock (Generic)
@@ -51,6 +52,7 @@ data Item = Item
     { id :: UUID
     , name :: Text
     , above :: Maybe UUID
+    , numbers :: Maybe [Numbered]
     }
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Item
@@ -68,15 +70,20 @@ listItems =
             , description =
                 "List every item of one kind, entity or type, with its identifier and the name the configuration gives it. \
                 \\"above\" is the type of an entity, or the parent of a type; it is absent for a type with no parent. \
-                \An item no display is configured for is named by its identifier."
+                \An item no display is configured for is named by its identifier. \
+                \\"numbers\" gives the numbers the item was given by number_item, each with the name of its numbering; it is absent for an item with none."
             }
         ( \_ state ListItems{kind} ->
             Right . Items $
-                [ Item{id = uuid, name = display state SmallcardZone (kindType kind) uuid, above = entry.above}
+                [ Item{id = uuid, name = display state SmallcardZone (kindType kind) uuid, above = entry.above, numbers = given (numbersOf state (kindType kind) uuid)}
                 | (uuid, entry) <- Map.toList state.index
                 , entry.kind == kindType kind
                 ]
         )
+
+-- | The numbers of an item, or nothing to say when it has none.
+given :: [Numbered] -> Maybe [Numbered]
+given numbers = if null numbers then Nothing else Just numbers
 
 newtype WriteFacts = WriteFacts {facts :: [Object]}
     deriving stock (Generic)
