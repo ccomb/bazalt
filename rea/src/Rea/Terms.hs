@@ -14,6 +14,7 @@ module Rea.Terms (
     Outcome (..),
     outcomes,
     outcomesWithDoubts,
+    addedTo,
 ) where
 
 import Commitment.Commitment (Commitment (..))
@@ -39,7 +40,7 @@ import Hierarchy.Type qualified as HType
 import Rea.Calendar (dayOf, dueDay)
 import Rea.Equivalence (convert)
 import Rea.Eval (roundedTo)
-import Rea.Exchange (Links, Return (..), contractOf, counted, inReturn, lookupEvent, partOf)
+import Rea.Exchange (Links (..), Return (..), contractOf, counted, inReturn, lookupEvent, partOf, returnedBy)
 import Rea.Hierarchy (lineage)
 import Rea.Problem (Problem (..))
 import Rea.Scope (member)
@@ -126,9 +127,24 @@ outcomesWithDoubts s = first nub . foldMap (either unread (first (const []))) . 
 unread :: Problem -> ([Problem], Outcome)
 unread problem = ([problem], mempty)
 
+{- | What the terms add to the price one commitment promises: the same as
+the additions to it among 'outcomes', read from the happenings that can add
+to it only, not from the whole journal. A term adds to what is given in
+return for the commitment that fires it: so only the commitments that one is
+the return of, and what fulfils them, are read.
+-}
+addedTo :: State -> Links -> Commitment -> Rational
+addedTo s l c = sum [a.amount | a <- (snd (foldMap (either unread id) (happeningsOf s l paid (concatMap (l.fulfilling . (.uuid)) paid)))).additions, a.to == c.uuid]
+  where
+    paid = returnedBy s l c
+
 -- | What the terms do with each thing that fires them: a commitment agreed, a commitment fulfilled.
 happenings :: State -> Links -> [Either Problem ([Problem], Outcome)]
-happenings s l = map agreed (Map.elems s.commitments) <> map fulfilled (Map.elems s.fulfilments)
+happenings s l = happeningsOf s l (Map.elems s.commitments) (Map.elems s.fulfilments)
+
+-- | The same for those commitments agreed and those fulfilments only.
+happeningsOf :: State -> Links -> [Commitment] -> [Fulfilment] -> [Either Problem ([Problem], Outcome)]
+happeningsOf s l agreements fulfilments = map agreed agreements <> map fulfilled fulfilments
   where
     agreed c = do
         terms <- firing s c c.agreed $ \case

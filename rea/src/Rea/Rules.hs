@@ -59,7 +59,7 @@ import Rea.Problem (Problem)
 import Rea.Problem qualified as Problem
 import Rea.Scope (member)
 import Rea.State (Entry (..), State (..), apply)
-import Rea.Terms (Addition (..), Created (..), Outcome (..), outcomes, outcomesWithDoubts)
+import Rea.Terms (Created (..), Outcome (..), addedTo, outcomes, outcomesWithDoubts)
 import Resource.Resource (Resource (..))
 import ResourceType.Equivalence (Equivalence (..))
 import ResourceType.ResourceType (ResourceType (..))
@@ -175,7 +175,7 @@ check s fact = case fact of
     RemovedAgent u -> gone (TType TType.Agent) u ([m.uuid | m <- movements s, u `elem` [m.provider, m.receiver]] <> termsNaming s (TType TType.Agent) u)
     AddedCommitment x -> its (TType TType.Commitment) x.uuid *> checkCommitment s x
     -- an event that fulfils it is taken back first, though the state would drop the fulfilment
-    RemovedCommitment u -> keepsCreated s fact *> gone (TType TType.Commitment) u (map (.event) (uses u l.fulfilling) <> map (.uuid) (uses u l.madeWithin <> uses u l.givenFor))
+    RemovedCommitment u -> keepsCreated s fact *> gone (TType TType.Commitment) u (map (.event) (l.fulfilling u) <> map (.uuid) (l.madeWithin u <> l.givenFor u))
     AddedContract x -> its (TType TType.Contract) x.uuid *> known s (HType HType.ContractType) x.type_
     RemovedContract u -> gone (TType TType.Contract) u [c.uuid | c <- Map.elems s.commitments, c.contract == Just u]
     AddedProcess x -> its (TType TType.Process) x.uuid *> known s (HType HType.ProcessType) x.type_
@@ -214,7 +214,6 @@ check s fact = case fact of
     gone kind u users = known s kind u *> unused kind u users
     under kind = traverse_ (known s (HType kind))
     l = links s
-    uses = Map.findWithDefault []
 
 -- | Refuse for that reason when what it says holds.
 refuseIf :: Bool -> Refusal -> Either Refusal ()
@@ -307,7 +306,7 @@ checkEvent s e = do
         Allowed{type_ = t.uuid, providers = t.providers, receivers = t.receivers, resources = t.resources}
         Movement{uuid = e.uuid, provider = e.provider, receiver = e.receiver, flow = e.flow}
     -- an event entered again still fulfils what it fulfilled: with what those commitments promise
-    for_ (Map.findWithDefault [] e.uuid l.fulfilledBy) $ \f -> traverse_ (inKind present f.commitment e.flow) (promised f.commitment)
+    for_ (l.fulfilledBy e.uuid) $ \f -> traverse_ (inKind present f.commitment e.flow) (promised f.commitment)
   where
     l = links s
     -- a commitment of the journal promises what its flow names, one a term created the resource type it is owed in
@@ -330,7 +329,7 @@ checkCommitment s c = do
     traverse_ paired c.inReturnFor
     traverse_ called c.within
     -- a commitment entered again is still fulfilled by the same events: with what it now promises
-    for_ (Map.findWithDefault [] c.uuid l.fulfilling) $ \f -> traverse_ (\e -> inKind s c.uuid e.flow (whatFlows c.flow)) (Map.lookup f.event s.events)
+    for_ (l.fulfilling c.uuid) $ \f -> traverse_ (\e -> inKind s c.uuid e.flow (whatFlows c.flow)) (Map.lookup f.event s.events)
   where
     -- a commitment entered again takes the place of its former self, so its links are read once it is in
     after = apply (AddedCommitment c) s
@@ -341,7 +340,7 @@ checkCommitment s c = do
         known s commitment other
         traverse_ (Left . AlreadyPaired) (find ((/= 1) . length . partners) [other, c.uuid])
     -- a pair is one whether it is said on one side or on both
-    partners u = nubOrd (foldMap (maybeToList . (.inReturnFor)) (Map.lookup u after.commitments) <> map (.uuid) (Map.findWithDefault [] u l.givenFor))
+    partners u = nubOrd (foldMap (maybeToList . (.inReturnFor)) (Map.lookup u after.commitments) <> map (.uuid) (l.givenFor u))
     called broader = do
         refuseIf (c.uuid `elem` broaderThan after c.uuid) (WithinItself c.uuid)
         known s commitment broader
@@ -386,7 +385,7 @@ checkFulfilment s f = do
         Just c -> do
             follow <- first Uncomputable (followUp after l c)
             -- a happening that could not be read may be one whose terms add to this price
-            pure (whatFlows c.flow, follow.promise - follow.called + sum [a.amount | a <- outcome.additions, a.to == c.uuid], unread)
+            pure (whatFlows c.flow, follow.promise - follow.called + addedTo after l c, unread)
         Nothing -> maybe (Left (Unknown (TType TType.Commitment) f.commitment)) (\created -> Right (created.resourceType, created.amount, [])) (find ((== f.commitment) . (.uuid)) outcome.created)
     inKind s f.commitment e.flow promised
     refuseIf (done > promise) $ case doubts of
@@ -395,6 +394,7 @@ checkFulfilment s f = do
   where
     after = apply (Fulfilled f) s
     l = links after
+    -- the terms of the whole journal: read only for a commitment a term created, and for the doubt of a refusal
     (unread, outcome) = outcomesWithDoubts after l
 
 {- | A fact does not undo a commitment a term created while an event
@@ -405,7 +405,7 @@ keepsCreated s fact = traverse_ (Left . UndoesFulfilled) (find undone (created s
   where
     after = apply fact s
     kept = Set.fromList (created after)
-    undone u = u `Map.member` (links after).fulfilling && u `Set.notMember` kept
+    undone u = not (null ((links after).fulfilling u)) && u `Set.notMember` kept
     created state = map (.uuid) (snd (outcomes state (links state))).created
 
 -- | What a term names is in the journal: the items of the scope that fires it, and what its commitments will name.

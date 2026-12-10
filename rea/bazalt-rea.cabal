@@ -57,6 +57,7 @@ test-suite bazalt-rea-test
     main-is:            Main.hs
     other-modules:
         Association
+        , BackwardSpec
         , BalanceSpec
         , EvalSpec
         , ExchangeSpec

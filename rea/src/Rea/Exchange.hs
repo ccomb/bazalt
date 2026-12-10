@@ -17,6 +17,7 @@ module Rea.Exchange (
     moved,
     counted,
     inReturn,
+    returnedBy,
     contractOf,
     partOf,
     FollowUp (..),
@@ -32,9 +33,8 @@ import Contract.Contract (Contract)
 import Control.Monad (unless)
 import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrdOn)
-import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (maybeToList)
+import Data.Maybe (mapMaybe, maybeToList)
 import Data.Set qualified as Set
 import Data.UUID (UUID)
 import Event.Event (Event (..))
@@ -44,34 +44,40 @@ import Hierarchy.Type qualified as HType
 import Rea.Calendar (dayOf)
 import Rea.Eval (eval)
 import Rea.Problem (Problem (..))
-import Rea.State (Entry (..), State (..))
+import Rea.State (Backward (..), Entry (..), FulfilmentKey (..), State (..), readBackwards)
 import Resource.Resource (Resource (..))
 import ResourceType.ResourceType (ResourceType (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
 
--- | The links between commitments read backwards, built once for a view.
+{- | The links between commitments read backwards, each list in the order of
+the identifiers. Nothing is built: each one is looked up in what the state
+keeps as the facts arrive.
+-}
 data Links = Links
-    { givenFor :: Map UUID [Commitment]
+    { givenFor :: UUID -> [Commitment]
     -- ^ The commitments that say they are given in return for this one.
-    , madeWithin :: Map UUID [Commitment]
+    , madeWithin :: UUID -> [Commitment]
     -- ^ The commitments made within this one: the calls on a volume.
-    , fulfilling :: Map UUID [Fulfilment]
+    , fulfilling :: UUID -> [Fulfilment]
     -- ^ What fulfils this commitment, entered or created by a term.
-    , fulfilledBy :: Map UUID [Fulfilment]
+    , fulfilledBy :: UUID -> [Fulfilment]
     -- ^ What this event fulfils.
+    , fulfilled :: [UUID]
+    -- ^ The commitments something fulfils, entered or created by a term.
     }
 
 links :: State -> Links
 links s =
     Links
-        { givenFor = by (.inReturnFor) (Map.elems s.commitments)
-        , madeWithin = by (.within) (Map.elems s.commitments)
-        , fulfilling = by (Just . (.commitment)) (Map.elems s.fulfilments)
-        , fulfilledBy = by (Just . (.event)) (Map.elems s.fulfilments)
+        { givenFor = commitments s.backward.givenFor
+        , madeWithin = commitments s.backward.madeWithin
+        , fulfilling = \c -> mapMaybe (\e -> Map.lookup (FulfilmentKey e c) s.fulfilments) (readBackwards c s.backward.fulfilling)
+        , fulfilledBy = \e -> mapMaybe (\c -> Map.lookup (FulfilmentKey e c) s.fulfilments) (readBackwards e s.backward.fulfilledBy)
+        , fulfilled = Map.keys s.backward.fulfilling
         }
   where
-    by key items = Map.fromListWith (flip (<>)) [(k, [item]) | item <- items, k <- maybeToList (key item)]
+    commitments index u = mapMaybe (`Map.lookup` s.commitments) (readBackwards u index)
 
 -- | Say so when the journal holds no item of that kind under that identifier.
 known :: State -> Type -> UUID -> Either Problem ()
@@ -118,7 +124,7 @@ inReturn s l = go Set.empty
         | c.uuid `Set.member` seen = Left (WithinItself c.uuid)
         | otherwise = do
             named <- traverse (lookupCommitment s) (maybeToList c.inReturnFor)
-            case (nubOrdOn (.uuid) (named <> Map.findWithDefault [] c.uuid l.givenFor), c.within) of
+            case (nubOrdOn (.uuid) (named <> l.givenFor c.uuid), c.within) of
                 ([given], _) -> Return given <$> promised s given
                 (_ : _ : _, _) -> Left (SeveralReturns c.uuid)
                 ([], Nothing) -> Left (NoReturn c.uuid)
@@ -127,6 +133,20 @@ inReturn s l = go Set.empty
                     whole <- go (Set.insert c.uuid seen) volume
                     part <- partOf s volume =<< promised s c
                     pure whole{worth = whole.worth * part}
+
+{- | The commitments that one may be given in return for, as 'inReturn'
+reads it: its partner, whichever side says the pair, and what is made within
+them, since a call with no return of its own has that of its volume. Some
+of these have another return: 'inReturn' tells.
+-}
+returnedBy :: State -> Links -> Commitment -> [Commitment]
+returnedBy s l c = go Set.empty (mapMaybe (`Map.lookup` s.commitments) (maybeToList c.inReturnFor) <> l.givenFor c.uuid)
+  where
+    go seen = \case
+        [] -> []
+        p : others
+            | p.uuid `Set.member` seen -> go seen others
+            | otherwise -> p : go (Set.insert p.uuid seen) (l.madeWithin p.uuid <> others)
 
 -- | The part of a commitment that a quantity of it is.
 partOf :: State -> Commitment -> Rational -> Either Problem Rational
@@ -166,16 +186,16 @@ followUp s l = go Set.empty
         | otherwise = do
             promise <- promised s c
             own <- fulfilledOf s l c.uuid
-            calls <- traverse (go (Set.insert c.uuid seen)) (Map.findWithDefault [] c.uuid l.madeWithin)
+            calls <- traverse (go (Set.insert c.uuid seen)) (l.madeWithin c.uuid)
             pure FollowUp{promise, called = sum (map (.promise) calls), fulfilled = own + sum (map (.fulfilled) calls)}
 
 -- | What was fulfilled of a commitment, each fulfilment by an event of the journal.
 fulfilledOf :: State -> Links -> UUID -> Either Problem Rational
-fulfilledOf s l u = sum <$> traverse (\f -> f.qty <$ lookupEvent s f.event) (Map.findWithDefault [] u l.fulfilling)
+fulfilledOf s l u = sum <$> traverse (\f -> f.qty <$ lookupEvent s f.event) (l.fulfilling u)
 
 -- | How much of what an event moved fulfils commitments.
 assignedOf :: Links -> Event -> Rational
-assignedOf l e = sum (map (.qty) (Map.findWithDefault [] e.uuid l.fulfilledBy))
+assignedOf l e = sum (map (.qty) (l.fulfilledBy e.uuid))
 
 {- | What an event is worth, before any addition to the price: what is
 promised in return for the part it fulfils of each commitment, counted in
@@ -184,7 +204,7 @@ another quantity than the one it moved has no worth as a whole: nothing says
 what the rest is worth.
 -}
 valueOf :: State -> Links -> Event -> Either Problem [(UUID, Rational)]
-valueOf s l e = case Map.findWithDefault [] e.uuid l.fulfilledBy of
+valueOf s l e = case l.fulfilledBy e.uuid of
     [] -> Left (NoValue e.uuid)
     fulfilments -> do
         whole <- moved s e
