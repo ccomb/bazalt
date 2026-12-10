@@ -1,6 +1,6 @@
 # 0023. The terms of a contract type create commitments, at replay
 
-Date: 2026-12-09. Status: accepted. Applies [ADR 0013](0013-composable-contracts.md). Amended by [ADR 0032](0032-a-created-commitment-binds-agents-among-a-scope.md): a term can create nothing for some agents.
+Date: 2026-12-09. Status: accepted. Applies [ADR 0013](0013-composable-contracts.md). Amended by [ADR 0032](0032-a-created-commitment-binds-agents-among-a-scope.md): a term can create nothing for some agents. Amended by [ADR 0033](0033-a-correction-says-the-thing-again-in-its-place.md): a term is corrected in its place.
 
 ## Context
 
