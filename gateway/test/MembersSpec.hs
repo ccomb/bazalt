@@ -140,6 +140,11 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
             `shouldMatchList` [(String "Ada", n 240, n 240, n 0, n 0), (String "Blaise", n 180, n 180, n 0, n 20), (String "Chloé", n 120, n 0, n 120, n 0)]
         rowsAt ["problems"] answer `shouldBe` []
 
+    it "gives only who still owes and who paid too much when the statement is asked for what is open" $ \(d, told) -> do
+        answer <- ask d "statement" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31", "open_only" .= True]
+        [(at ["partner", "name"] row, at ["way"] row, at ["left"] row, at ["unpromised"] row) | row <- rowsAt ["accounts"] answer]
+            `shouldMatchList` [(String "Blaise", String "receives", n 0, n 20), (String "Chloé", String "receives", n 120, n 0)]
+
     it "tells the 20 € Blaise paid in excess" $ \(d, told) -> do
         answer <- ask d "event_follow_up" ["event" .= told.blaisePaid]
         (at ["moved"] answer, at ["assigned"] answer, at ["unassigned"] answer) `shouldBe` (n 200, n 180, n 20)
