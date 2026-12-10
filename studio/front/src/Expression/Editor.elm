@@ -53,7 +53,7 @@ type alias Model =
 
 checkExpression : Model -> Result String Expression
 checkExpression model =
-    checkListOne model.stack "Your expression stack must have a single element"
+    checkListOne model.stack "The expression is not complete: it must come down to one value"
 
 
 init : Scope -> List Expression -> Model

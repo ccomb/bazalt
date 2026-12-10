@@ -9,6 +9,7 @@
 * The page of an Event says which commitments it fulfils and for how much, adds one and takes one back; the page of a Commitment lists the events that fulfil it
 * A fact the engine refuses is no longer shown as accepted
 * The reason of a refusal is shown whole, with the names of the items
+* A form says what its step still asks for, where the "Next" button used to wait without a word
 * The page of a Contract Type says each of its terms in a sentence, adds one, corrects one in its place, removes one, and says whether they apply to its own contracts or to every exchange
 * A display configured for Anything, the choice the form proposes first, now applies to every item that has no closer one
 * The facts of one action reach the engine in the order they were made: an Event entered here is no longer refused its Process
