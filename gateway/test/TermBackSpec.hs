@@ -10,6 +10,7 @@ module TermBackSpec (spec) where
 import Control.Monad (void)
 import Data.Aeson (object, toJSON, (.=))
 import Data.Foldable (for_)
+import Data.List (sort)
 import Data.Traversable (for)
 import Desk
 import Test.Hspec
@@ -111,3 +112,49 @@ spec = describe "a term entered by mistake" $ do
                 for_ current $ \term -> void $ write d "remove_term" (back term)
                 owedAmounts `shouldReturn` [n 27]
             _ -> expectationFailure "the workshop owes the State one commitment of 54 €"
+
+    it "is a tax entered in one gesture: three terms at one rate, corrected together by the identifier of the first" $ do
+        d <- desk
+        [company, stateType] <- for ["Company", "State"] $ \name -> new d "add_type" ["kind" =: "agent_type", "name" =: name]
+        workshop <- new d "add_item" ["kind" =: "agent", "name" =: "The Shared Bench", "type" .= company]
+        joinery <- new d "add_item" ["kind" =: "agent", "name" =: "Menuiserie du Port", "type" .= company]
+        france <- new d "add_item" ["kind" =: "agent", "name" =: "French State", "type" .= stateType]
+        [euro, board] <- for ["Euro", "Oak board"] $ \name -> new d "add_type" ["kind" =: "resource_type", "name" =: name]
+        sale <- new d "add_event_type" ["name" =: "Taxed sale", "hands_over" =: "rights"]
+        [order, owed, taxOwed] <- for ["Order of goods", "Money owed", "Tax owed"] $ \name -> new d "add_commitment_type" ["name" =: name]
+        plain <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
+        vat <- new d "add_contract_type" ["name" =: "Value added tax", "reach" =: "every_exchange"]
+        let invoiced more = more <> ["contract_type" .= vat, "on" .= fires "fulfilled" sale, "state" .= france, "type" .= taxOwed, "round_to" .= n 0.01, "due" .= [endOfMonth]]
+            termsOf kind = (\answer -> [at ["uuid"] term | item <- rowsAt ["items"] answer, at ["id"] item == toJSON kind, term <- rowsAt ["terms"] item]) <$> ask d "list_items" ["kind" =: "contract_type"]
+            rowsOf agent = rowsAt ["rows"] <$> ask d "schedule" ["agent" .= agent]
+            taxesOf agent = (\rows -> sort [at ["amount"] row | row <- rows, at ["why"] row == "created_by_term"]) <$> rowsOf agent
+            priceOf agent = (\rows -> [at ["amount"] row | row <- rows, at ["receiver", "id"] row == toJSON workshop, at ["why"] row /= "created_by_term"]) <$> rowsOf agent
+        void $ write d "add_tax" (invoiced ["rate" .= n 0.1])
+        three <- termsOf vat
+        length three `shouldBe` 3
+        contract <- new d "add_item" ["kind" =: "contract", "name" =: "Sale of March", "type" .= plain]
+        news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-03-14", "given" .= promise order (workshop, joinery) board 10 "2026-03-14", "in_return" .= promise owed (joinery, workshop) euro 270 "2026-03-14"] >>= \case
+            [given, _] -> void $ new d "record_event" ["type" .= sale, "provider" .= workshop, "receiver" .= joinery, "resource" .= board, "quantity" .= n 10, "on" =: "2026-03-14", "fulfils" .= [object ["commitment" .= given]]]
+            _ -> fail "an exchange is two commitments"
+        -- at 10 %: the buyer owes 297, the seller owes the State 27 and the State owes the buyer 27
+        priceOf joinery `shouldReturn` [n 297]
+        taxesOf workshop `shouldReturn` [n 27]
+        taxesOf joinery `shouldReturn` [n 27]
+        -- corrected to 20 % by the identifier of the first term: the three follow, and keep their identifiers
+        for_ (take 1 three) $ \whole -> void $ write d "add_tax" (invoiced ["rate" .= n 0.2, "replaces" .= whole])
+        termsOf vat `shouldReturn` three
+        priceOf joinery `shouldReturn` [n 324]
+        taxesOf workshop `shouldReturn` [n 54]
+        taxesOf joinery `shouldReturn` [n 54]
+        -- another of its terms does not name the tax
+        for_ (drop 1 three) $ \part -> refused d "add_tax" (invoiced ["rate" .= n 0.2, "replaces" .= part]) `shouldReturn` Just "not found"
+        -- nor is one of the three said again alone, which would leave the price and the tax at two rates
+        for_ (take 1 three) $ \whole -> refused d "add_price_addition" ["contract_type" .= vat, "replaces" .= whole, "on" .= fires "fulfilled" sale, "ratio" .= n 0.1, "round_to" .= n 0.01] `shouldReturn` Just "invalid input"
+        -- ended by any of its terms, the tax ends whole: the sale of March is after its last day, and owes none
+        for_ (drop 2 three) $ \part -> void $ write d "end_term" ["contract_type" .= vat, "term" .= part, "ended" =: "2026-02-28"]
+        priceOf joinery `shouldReturn` [n 270]
+        taxesOf workshop `shouldReturn` []
+        termsOf vat `shouldReturn` three
+        -- and taken back by any of them, it leaves whole
+        for_ (take 1 (drop 1 three)) $ \part -> void $ write d "remove_term" ["contract_type" .= vat, "term" .= part]
+        termsOf vat `shouldReturn` []

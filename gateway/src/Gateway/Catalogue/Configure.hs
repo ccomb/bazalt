@@ -22,6 +22,8 @@ import ContractType.Term qualified as Term
 import Control.Monad (unless)
 import Data.Aeson (FromJSON)
 import Data.Data (toConstr)
+import Data.List (find)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
@@ -31,7 +33,7 @@ import Expression.Unary qualified as U
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, namedBy, naming, processKind, resourceKind, resourceTypeKind, single)
 import Gateway.Catalogue.Group (Factor, productOf, roundedBy, roundedByFigure, stepFigure)
-import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
+import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid, partOf)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedAgent, AddedAgentType, AddedCommitmentType, AddedContract, AddedContractType, AddedEventType, AddedProcess, AddedProcessType, AddedResource, AddedResourceType, DefinedEquivalence))
 import Process.Process qualified as Process
@@ -56,6 +58,7 @@ configuring =
     , addPriceAddition
     , addPaymentTerm
     , addCreatedCommitment
+    , addTax
     , removeTerm
     , endTerm
     , defineEquivalence
@@ -257,7 +260,7 @@ addContractType =
             , title = "Add a contract type"
             , description =
                 "Add a kind of contract, which carries terms: payment terms, price additions, commitments such as taxes. It starts with no term; add them with \
-                \add_payment_term, add_price_addition and add_created_commitment. \"reach\" says where its terms apply: \"own_contracts\" for the contracts of this type \
+                \add_payment_term, add_price_addition and add_created_commitment, or with add_tax for a tax invoiced on top of a price. \"reach\" says where its terms apply: \"own_contracts\" for the contracts of this type \
                 \(the general terms of sale of a company), \"every_exchange\" for every exchange of the journal whatever its contract (a tax law). \
                 \The identifier of the new type is the \"uuid\" of the first fact written."
             }
@@ -417,14 +420,32 @@ instant it no longer holds.
 -}
 withTerm :: Context -> State -> UUID -> Fires -> Holds -> Effect -> Either Refusal [Payload]
 withTerm context s contractType fires holds effect = do
-    let term u = Term u (trigger fires) (maybe 0 instant holds.since) (instant . succ <$> holds.ended) effect
     case holds.replaces of
-        Nothing -> (\known -> [AddedContractType known{terms = known.terms <> [term (derivedUuid context "term")]}]) <$> found "contract type" s.contractTypes contractType
+        Nothing -> (\known -> [AddedContractType known{terms = known.terms <> [held fires holds (derivedUuid context "term") effect]}]) <$> found "contract type" s.contractTypes contractType
         Just corrected -> do
             (known, old, others) <- termOf s contractType corrected
+            unless (wholeOf known.terms corrected == [corrected]) $
+                Left (InvalidInput "\"replaces\" names one of the three terms of a tax entered by add_tax: say the tax again with add_tax, so that the three keep one rate.")
             unless (toConstr old.effect == toConstr effect) $
                 Left (InvalidInput "\"replaces\" names a term of another kind: a term is said again by the operation that added it.")
-            pure [AddedContractType known{terms = others [term corrected]}]
+            pure [AddedContractType known{terms = others [held fires holds corrected effect]}]
+
+{- | The terms that go together with a term: the three of a tax entered in
+one gesture, whichever of them is named, or the term alone. The second and
+third terms of a tax take their identifiers from the first.
+-}
+wholeOf :: [Term] -> UUID -> [UUID]
+wholeOf terms named = fromMaybe [named] (find (elem named) [tax | t <- known, let tax = t : taxParts t, all (`elem` known) tax])
+  where
+    known = map (.uuid) terms
+
+-- | The identifiers of what the seller owes the State and of what the buyer recovers, in the tax its first term names.
+taxParts :: UUID -> [UUID]
+taxParts tax = [partOf tax "owed to the State", partOf tax "recovered by the buyer"]
+
+-- | A term with its identifier, what fires it and the days between which it holds.
+held :: Fires -> Holds -> UUID -> Effect -> Term
+held fires holds u = Term u (trigger fires) (maybe 0 instant holds.since) (instant . succ <$> holds.ended)
 
 whatFires :: Text
 whatFires =
@@ -469,7 +490,7 @@ addPriceAddition =
             { name = "add_price_addition"
             , title = "Add a term that adds to the price"
             , description =
-                "Add to a contract type a term that raises what is owed in return for what fired it: a tax invoiced on top of the price. \
+                "Add to a contract type a term that raises what is owed in return for what fired it: a tax invoiced on top of the price, which add_tax enters whole in one gesture. \
                 \It says what the buyer pays, and nothing of what the seller then owes the State nor of what the State owes a buyer who recovers the tax: \
                 \those are terms of their own, add_created_commitment, on the same contract type, and a rate corrected or changed \
                 \is corrected or changed on each of them. "
@@ -546,7 +567,7 @@ addCreatedCommitment =
                 "Add to a contract type a term that makes someone owe something new each time it fires: a tax owed to a State by the seller, \
                 \the same tax owed by the State to a buyer who recovers it, a commission. Nothing is written when it fires: the commitment is computed, \
                 \shows in the schedule with its own identifier, and is fulfilled like any other. \
-                \A tax invoiced with what is sold has two sides, and both are entered whoever you act for: one term where the provider owes the State, \
+                \A tax invoiced with what is sold is entered in one gesture by add_tax. Entered by hand, it has two sides, and both are entered whoever you act for: one term where the provider owes the State, \
                 \one where the State owes the receiver who recovers it. A credit note swaps the two parties, so the same two terms take the tax back \
                 \on each side; with one term only, it would take back the side nobody entered and leave the other as it was. "
                     <> whatFires
@@ -576,6 +597,64 @@ addCreatedCommitment =
             withTerm context s i.contractType i.on (Holds i.since i.ended i.replaces) (Creates (Creation i.type_ provider receiver amount i.expressedIn (maybe Anything (Not . HasUserType (TType TType.Agent)) i.notForType)))
         )
 
+data AddTax = AddTax
+    { contractType :: UUID
+    , on :: Fires
+    , state :: UUID
+    , type_ :: UUID
+    , rate :: Quantity
+    , roundTo :: Quantity
+    , due :: [Step]
+    , expressedIn :: Maybe UUID
+    , notForType :: Maybe UUID
+    , since :: Maybe Day
+    , ended :: Maybe Day
+    , replaces :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AddTax
+
+addTax :: Operation State
+addTax =
+    command
+        About
+            { name = "add_tax"
+            , title = "Add a tax invoiced on top of a price"
+            , description =
+                "Add to a contract type, a tax law, the three terms of a tax invoiced with what is sold, at one rate: the buyer pays it on top of the price, \
+                \the seller owes it to the State, and the State owes it back to the buyer who recovers it. One gesture keeps the three at the same rate; \
+                \add_price_addition and add_created_commitment stay for a tax that is not made this way. "
+                    <> whatFires
+                    <> "\"state\" is the agent that collects the tax, \"type\" the commitment type of the tax owed, \"rate\" the share of the price before any addition \
+                       \(0.2 for 20 %), and \"round_to\" the step each amount is rounded to (0.01 for a cent). "
+                    <> howDue
+                    <> "The same due date holds for what the seller owes and for what the buyer recovers. \
+                       \\"expressed_in\" is the resource type the tax is owed in when it is not that of the price: the currency of the State. \
+                       \The one step \"round_to\" then rounds the addition in the currency of the price and what is owed in that of the State: \
+                       \when the two currencies are not rounded alike, enter the tax term by term instead. \
+                       \\"not_for_type\" is an agent type whose members do not recover the tax, private persons for example: the State owes them nothing, \
+                       \and they owe the State nothing when a credit note swaps the parties. \
+                       \The identifier of the tax is the \"uuid\" of the first of its three terms, in the answer and in list_items: \
+                       \give it as \"replaces\" here to correct the three at once. end_term and remove_term, given any of the three, end or take back the whole tax: \
+                       \when the rate changes from a day, end the tax with end_term and add the new one with its \"since\"."
+            }
+        ( \context s (i :: AddTax) -> do
+            steps <- traverse dueStep i.due
+            known <- found "contract type" s.contractTypes i.contractType
+            let share = Share (exact i.rate) (exact i.roundTo)
+                -- both sides leave the same agents out: a credit note swaps the parties, and the buyer is then the provider
+                owes provider receiver = Creates (Creation i.type_ provider receiver (Amount share Term.BeforeAdditions steps) i.expressedIn (maybe Anything (Not . HasUserType (TType TType.Agent)) i.notForType))
+                tax = fromMaybe (derivedUuid context "term") i.replaces
+                term = held i.on (Holds i.since i.ended i.replaces)
+                three = zipWith term (tax : taxParts tax) [AddsToPrice share, owes TriggerProvider (Term.Named i.state), owes (Term.Named i.state) TriggerReceiver]
+                again t = fromMaybe t (find ((== t.uuid) . (.uuid)) three)
+            case i.replaces of
+                Nothing -> Right [AddedContractType known{terms = known.terms <> three}]
+                Just _
+                    | all ((`elem` map (.uuid) known.terms) . (.uuid)) three -> Right [AddedContractType known{terms = map again known.terms}]
+                    | otherwise -> Left (NotFound ("The contract type " <> UUID.toText i.contractType <> " has no tax with the identifier " <> UUID.toText tax <> ": \"replaces\" takes what add_tax answered, the first of the three terms of a tax."))
+        )
+
 data RemoveTerm = RemoveTerm
     { contractType :: UUID
     , term :: UUID
@@ -598,11 +677,12 @@ removeTerm =
                 \A term taken back and added again has a new identifier, and so have the commitments \
                 \it creates, so a payment unassigned to take the term back is assigned again, with assign_event, to the commitment the schedule then shows. It is refused while an event fulfils a commitment the term created \
                 \(a tax already paid): take that back first with unassign_event. \
+                \A term of a tax entered by add_tax takes the two others with it: the tax is taken back whole. \
                 \A term that was right and stops holding is not a mistake: use end_term."
             }
         ( \_ s (i :: RemoveTerm) -> do
-            (known, _, others) <- termOf s i.contractType i.term
-            pure [AddedContractType known{terms = others []}]
+            (known, _, _) <- termOf s i.contractType i.term
+            pure [AddedContractType known{terms = filter ((`notElem` wholeOf known.terms i.term) . (.uuid)) known.terms}]
         )
 
 {- | A contract type, one of its terms, and its terms once others are put
@@ -636,13 +716,16 @@ endTerm =
                 \with the same identifiers; what fires after that day no longer sees the term. Then add the term that takes over with its \"since\", \
                 \the day after: for a rate of 20 % from 1 January 2027, end the term of 10 % on 2026-12-31 and add the one of 20 % since 2027-01-01. \
                 \Said again with another day, it moves the last day, and said with no \"ended\" the term holds with no end again. It is refused while an event fulfils a commitment the term created after that day. \
+                \A term of a tax entered by add_tax ends the two others with it: the three keep the same days. \
                 \A term that was wrong from the start is not ended: it is said again with \"replaces\", or taken back with remove_term if it should not be there at all."
             }
         ( \_ s (i :: EndTerm) -> do
-            (known, t, others) <- termOf s i.contractType i.term
+            (known, t, _) <- termOf s i.contractType i.term
             let last_ = instant . succ <$> i.ended
+                together = wholeOf known.terms i.term
+                ending each = if each.uuid `elem` together then Term each.uuid each.trigger each.since last_ each.effect else each
             unless (all (> t.since) last_) $ Left (InvalidInput "\"ended\" is before the first day this term holds: a term that never held is taken back with remove_term.")
-            pure [AddedContractType known{terms = others [Term t.uuid t.trigger t.since last_ t.effect]}]
+            pure [AddedContractType known{terms = map ending known.terms}]
         )
 
 -- ---------------------------------------------------------------------------
