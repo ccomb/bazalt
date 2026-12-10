@@ -90,9 +90,10 @@ commitment while a commitment it triggered is fulfilled: the payment has
 to be taken back first ([ADR 0018](0018-rules-capability.md)). The same
 holds for a contract type entered again without a term, with a term
 ended earlier, or removed: it is refused while an event fulfils a
-commitment that would no longer be created. So is an event type or a
-commitment type moved under another one, a contract given another type,
-and an event or a commitment entered again otherwise than it was. And a
+commitment that would no longer be created. So is any fact that changes an item, a
+type, a contract or an equivalence already in the journal: `Rea.Rules`
+holds the cases. A value or a group link corrected afterwards is not
+checked. And a
 correction can leave a commitment fulfilled beyond what it now promises: a
 view lists these.
 

@@ -155,16 +155,17 @@ checkFrom s author fact = traverse_ authored author *> check s fact
 check :: State -> Payload -> Either Refusal ()
 check s fact = case fact of
     InitiatedConnection _ -> accepted
-    AddedResourceType x -> its (HType HType.ResourceType) x.uuid *> under HType.ResourceType x.parent
+    -- moved, it changes which equivalences convert what a term creates in another currency
+    AddedResourceType x -> its (HType HType.ResourceType) x.uuid *> under HType.ResourceType x.parent *> movedFrom (.parent) x.parent (Map.lookup x.uuid s.resourceTypes)
     -- its equivalences leave with it, as the state drops them: no operation and no page removes one
     RemovedResourceType u -> gone (HType HType.ResourceType) u (below s u <> flowing s (HType HType.ResourceType) u <> termsNaming s (HType HType.ResourceType) u)
-    -- moved under another type, it changes what fires the terms, as a commitment type does and a contract given another type
-    AddedEventType x -> its (HType HType.EventType) x.uuid *> under HType.EventType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.resources] *> movedFrom (.parent) x.parent (Map.lookup x.uuid s.eventTypes)
+    -- entered again otherwise than it was, it changes what fires the terms, as a commitment type does and a contract given another type
+    AddedEventType x -> its (HType HType.EventType) x.uuid *> under HType.EventType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.resources] *> movedFrom id x (Map.lookup x.uuid s.eventTypes)
     RemovedEventType u -> gone (HType HType.EventType) u (below s u <> [p.uuid | p <- Map.elems s.processTypes, u `Set.member` p.eventTypes])
     -- moved under another type, it changes who the terms bind: a first entry can undo nothing, and is not read against the journal
     AddedAgentType x -> its (HType HType.AgentType) x.uuid *> under HType.AgentType x.parent *> movedFrom (.parent) x.parent (Map.lookup x.uuid s.agentTypes)
     RemovedAgentType u -> gone (HType HType.AgentType) u (below s u)
-    AddedCommitmentType x -> its (HType HType.CommitmentType) x.uuid *> under HType.CommitmentType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.flowscope] *> movedFrom (.parent) x.parent (Map.lookup x.uuid s.commitmentTypes)
+    AddedCommitmentType x -> its (HType HType.CommitmentType) x.uuid *> under HType.CommitmentType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.flowscope] *> movedFrom id x (Map.lookup x.uuid s.commitmentTypes)
     RemovedCommitmentType u -> gone (HType HType.CommitmentType) u (below s u <> termsNaming s (HType HType.CommitmentType) u)
     -- entered again with a term less or changed, under another parent or with another reach, it does not undo a commitment
     -- a term created while an event fulfils it; a first entry and a term more can undo nothing, and are not read against the journal.
@@ -178,15 +179,16 @@ check s fact = case fact of
     RemovedContractType u -> gone (HType HType.ContractType) u (below s u) *> keepsCreated s fact
     AddedProcessType x -> its (HType HType.ProcessType) x.uuid *> under HType.ProcessType x.parent *> traverse_ (known s (HType HType.EventType)) x.eventTypes
     RemovedProcessType u -> gone (HType HType.ProcessType) u (below s u)
-    AddedResource x -> its (TType TType.Resource) x.uuid *> known s (HType HType.ResourceType) x.type_
+    AddedResource x -> its (TType TType.Resource) x.uuid *> known s (HType HType.ResourceType) x.type_ *> movedFrom (.type_) x.type_ (Map.lookup x.uuid s.resources)
     RemovedResource u -> gone (TType TType.Resource) u (flowing s (TType TType.Resource) u)
-    -- entered again, under another type, on another day or between other agents, it can stop firing a term
-    AddedEvent x -> its (TType TType.Event) x.uuid *> checkEvent s x *> movedFrom Just (Just x) (Map.lookup x.uuid s.events)
+    -- entered again, under another type, on another day or between other agents, it can stop firing a term:
+    -- the whole event is compared, which costs less than proving which of its fields no term will ever read
+    AddedEvent x -> its (TType TType.Event) x.uuid *> checkEvent s x *> movedFrom id x (Map.lookup x.uuid s.events)
     -- what it fulfils and the processes it belongs to leave with it
     RemovedEvent u -> known s (TType TType.Event) u *> keepsCreated s fact
     AddedAgent x -> its (TType TType.Agent) x.uuid *> known s (HType HType.AgentType) x.type_ *> movedFrom (.type_) x.type_ (Map.lookup x.uuid s.agents)
     RemovedAgent u -> gone (TType TType.Agent) u ([m.uuid | m <- movements s, u `elem` [m.provider, m.receiver]] <> termsNaming s (TType TType.Agent) u)
-    AddedCommitment x -> its (TType TType.Commitment) x.uuid *> checkCommitment s x *> movedFrom Just (Just x) (Map.lookup x.uuid s.commitments)
+    AddedCommitment x -> its (TType TType.Commitment) x.uuid *> checkCommitment s x *> movedFrom id x (Map.lookup x.uuid s.commitments)
     -- an event that fulfils it is taken back first, though the state would drop the fulfilment
     RemovedCommitment u -> keepsCreated s fact *> gone (TType TType.Commitment) u (map (.event) (l.fulfilling u) <> map (.uuid) (l.madeWithin u <> l.givenFor u))
     AddedContract x -> its (TType TType.Contract) x.uuid *> known s (HType HType.ContractType) x.type_ *> movedFrom (.type_) x.type_ (Map.lookup x.uuid s.contracts)
@@ -217,10 +219,12 @@ check s fact = case fact of
     Unreconciled _ -> accepted
     Fulfilled f -> checkFulfilment s f
     Unfulfilled _ -> keepsCreated s fact
-    DefinedEquivalence e -> traverse_ (known s (HType HType.ResourceType)) [e.from, e.to]
-    RemovedEquivalence _ -> accepted
+    -- a second rate as near as the first leaves no rate to choose, and the rate of its day gone leaves none:
+    -- either way a commitment a term creates in another currency is no longer created
+    DefinedEquivalence e -> traverse_ (known s (HType HType.ResourceType)) [e.from, e.to] *> keepsCreated s fact
+    RemovedEquivalence _ -> keepsCreated s fact
   where
-    -- an item entered again otherwise than it was (elsewhere in its hierarchy, or a contract type with a term less) changes what the terms create
+    -- an item entered again otherwise than it was changes what the terms create: the journal is read only then
     movedFrom place to before = if any ((/= to) . place) before then keepsCreated s fact else accepted
     accepted = Right ()
     -- an identifier names one item: added under it, an item of another kind would take the place of the first in the index
