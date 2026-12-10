@@ -206,6 +206,7 @@ agentSchedule =
 data AskStatement = AskStatement
     { agent :: UUID
     , asOf :: Maybe Day
+    , openOnly :: Maybe Bool
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AskStatement
@@ -240,7 +241,9 @@ statementView =
                 \to it or \"receives\" from it. \"promised\" adds up every due date between the two, taxes and other commitments created by terms included, \
                 \\"settled\" what events already fulfilled of it, and \"left\" the rest. \"unpromised\" is what was handed over that way and answers no promise: \
                 \a payment in excess, whether it was assigned to nothing or to a promise that has since become smaller, a delivery nobody ordered. This is the balance of each customer, each supplier or each member in one answer: \
-                \what a member owes of its fee, has paid towards it, has left to pay and has paid in excess. "
+                \what a member owes of its fee, has paid towards it, has left to pay and has paid in excess. \
+                \With \"open_only\": true, only the lines with something \"left\" or \"unpromised\" are given: who still owes and who paid too much, \
+                \which is what to ask when the agent has many partners. "
                     <> asOfHelp
                     <> "\"problems\" lists what could not be computed."
             }
@@ -258,7 +261,7 @@ statementView =
                         , unpromised = shown a.unpromised
                         }
             _ <- found "agent" s.agents i.agent
-            pure Accounts{accounts = map line accounts, problems = told problems}
+            pure Accounts{accounts = map line (filter (\a -> i.openOnly /= Just True || a.promised /= a.settled || a.unpromised /= 0) accounts), problems = told problems}
         )
 
 -- ---------------------------------------------------------------------------
