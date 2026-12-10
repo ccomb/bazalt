@@ -8,6 +8,7 @@ the studio's @displayZone@ (@Configuration/Zone/View.elm@).
 module Rea.Name (
     display,
     identifiersOf,
+    named,
     render,
 ) where
 
@@ -31,10 +32,10 @@ import Ident.Identifier (Identifier (..))
 import Ident.IdentifierType qualified as IdentifierType
 import Process.Reconcile qualified as Reconcile
 import Rea.Calendar (dayOf)
-import Rea.Eval (decimal, describe, eval, fraction)
+import Rea.Eval (decimal, describe, eval, everyKind, fraction)
 import Rea.Hierarchy (groupsOf, lineage, parentOf)
 import Rea.Scope (member)
-import Rea.State (ConfigKey (..), State (..), identifierKey, scopeKey)
+import Rea.State (ConfigKey (..), FieldKey (..), State (..), identifierKey, scopeKey)
 import Resource.Resource qualified as Resource
 import ResourceType.ResourceType qualified as ResourceType
 import Scope (Scope (..))
@@ -126,9 +127,15 @@ configured s zone t u = asum (map fragmentsFor scopes)
         ZoneDisplay{} -> Nothing
         MenuDisplay{} -> Nothing
 
--- | The identifiers of that name borne by the items, shown one after the other.
+{- | The identifiers of that name borne by the items, shown one after the
+other, in the order the state keeps them. Each is looked up by its key: a view
+names thousands of items, and reading every identifier for each of them made
+its time grow with the square of the journal.
+-}
 named :: State -> Text -> [UUID] -> Text
-named s name us = T.intercalate ", " [render i | i <- Map.elems s.identifiers, i.name == name, i.for `elem` us]
+named s name us = T.intercalate ", " (map render (Map.elems (Map.restrictKeys s.identifiers keys)))
+  where
+    keys = Set.fromList [FieldKey what u name | what <- everyKind, u <- us]
 
 {- | The identifiers of an item: those written for it, and a blank one for
 each identifier type whose scope the item is in and that has none yet

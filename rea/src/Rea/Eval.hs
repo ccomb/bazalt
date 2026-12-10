@@ -14,6 +14,7 @@ module Rea.Eval (
     fraction,
     decimal,
     roundedTo,
+    everyKind,
 ) where
 
 import Commitment.Commitment qualified as Commitment
@@ -177,15 +178,20 @@ heldOn day s field = case Map.lookupLT (ValueKey field (startOf (addDays 1 day))
     Just _ -> Nothing
     Nothing -> Nothing
 
+{- | Every kind an identifier or a value can be filed under. Each is filed
+under the kind it was written with, which the studio does not hold to the kind
+of its item: to read those of an item, each kind is asked.
+-}
+everyKind :: [Type]
+everyKind = map TType [minBound ..] <> map HType [minBound ..]
+
 -- | The values that hold on a day at the end of a link walked, on that day, from the given items (@dleval@).
 endpoints :: State -> Day -> DeepLink -> [UUID] -> [Value.Value]
 endpoints s day = \case
     Null -> const []
     Link hardlink next -> endpoints s day next . concatMap (step s day hardlink)
-    EndPoint scope name -> \us -> [v | u <- filter (within scope) us, what <- kinds, v <- maybeToList (heldOn day s (FieldKey what u name))]
+    EndPoint scope name -> \us -> [v | u <- filter (within scope) us, what <- everyKind, v <- maybeToList (heldOn day s (FieldKey what u name))]
   where
-    -- a value is filed under the kind it was written with, which the studio does not hold to the kind of its item: each kind is asked
-    kinds = map TType [minBound ..] <> map HType [minBound ..]
     within :: Scope -> UUID -> Bool
     within scope u = maybe False (\t -> member s t u scope) (kindOf scope)
 

@@ -10,6 +10,7 @@ import Commitment.Commitment (Commitment (Commitment))
 import Configuration (Configuration (..))
 import Configuration.Zone (Zone (..))
 import Configuration.Zone.Fragment qualified as Zone
+import Data.Containers.ListUtils (nubOrd)
 import Data.Data (Data, Typeable, cast, gmapT)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
@@ -21,7 +22,7 @@ import Expression (Expression (..))
 import Expression.Observable (Observable (..))
 import Group.Group (Group (Group))
 import Ident.Fragment qualified as Ident
-import Ident.Identifier (Identifier (Identifier))
+import Ident.Identifier (Identifier (..))
 import Ident.IdentifierType qualified as IdentifierType
 import Payload (Payload (..))
 import Process.Process (Process (Process))
@@ -29,6 +30,7 @@ import Process.Reconcile (Reconciliation (Reconciliation))
 import Rea.Calendar (dayOf)
 import Rea.Eval (eval)
 import Rea.Name (display, identifiersOf, render)
+import Rea.Name qualified as Name
 import Rea.Scope (member)
 import Rea.State (State, apply, empty)
 import Rea.State qualified as State
@@ -130,6 +132,12 @@ spec = do
     it "writes an identifier as its fragments one after the other" $
         render (Identifier agents alix "Number" [Ident.Fixed "M-", Ident.YYYY 2031, Ident.Fixed "-", Ident.Sequence "members" 4 1 1 (Just 42), Ident.Sequence "members" 4 1 1 Nothing])
             `shouldBe` "M-2031-0042000?"
+    prop "finds the identifiers of a name by their key as by reading them all, in the same order" $ \payloads ->
+        let s = foldl' (flip apply) empty (map entangle (payloads :: [Payload]) <> journal)
+            readAll name us = T.intercalate ", " [render i | i <- Map.elems s.identifiers, i.name == name, i.for `elem` us]
+            names = nubOrd (map (.name) (Map.elems s.identifiers))
+            bearers = map (.for) (Map.elems s.identifiers)
+         in [Name.named s name us | name <- names, us <- bearers : map pure bearers] `shouldBe` [readAll name us | name <- names, us <- bearers : map pure bearers]
     prop "answers every question about a state built from any facts, however they refer to each other" $ \payloads ->
         within 5000000 $
             let s = foldl' (flip apply) empty (map entangle (payloads :: [Payload]))
