@@ -34,6 +34,7 @@ import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Data.UUID.V5 qualified as V5
 import Event.Event (Event (..))
+import Expression.Unary (Way (Nearest))
 import Hierarchy.Type qualified as HType
 import Rea.Calendar (dayOf, dueDay)
 import Rea.Equivalence (convert)
@@ -225,7 +226,7 @@ apply s h terms = do
 
 -- | A quantity rounded to the step of a share, a half going away from zero.
 rounded :: Term -> Share -> Rational -> Either Problem Rational
-rounded term share = maybe (Left (NoRoundingStep term.uuid)) Right . roundedTo share.roundTo
+rounded term share = maybe (Left (NoRoundingStep term.uuid)) Right . roundedTo Nearest share.roundTo
 
 createdId :: Term -> Source -> UUID
 createdId term =

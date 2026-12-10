@@ -57,13 +57,19 @@ spec = do
             value (Unary U.Neg (constant 5)) `shouldBe` Right (-5)
             value (Unary U.Inv (constant 4)) `shouldBe` Right (1 % 4)
         it "rounds to the nearest multiple of a step, a half going away from zero" $ do
-            value (Unary (U.Round 1) (Leaf (Constant "202.5"))) `shouldBe` Right 203
-            value (Unary (U.Round 1) (Leaf (Constant "202.49"))) `shouldBe` Right 202
-            value (Unary (U.Round 1) (Leaf (Constant "-202.5"))) `shouldBe` Right (-203)
-            value (Unary (U.Round (1 % 100)) (constant (1 % 3))) `shouldBe` Right (33 % 100)
-            value (Unary (U.Round 5) (constant 12)) `shouldBe` Right 10
+            value (Unary (U.Round 1 U.Nearest) (Leaf (Constant "202.5"))) `shouldBe` Right 203
+            value (Unary (U.Round 1 U.Nearest) (Leaf (Constant "202.49"))) `shouldBe` Right 202
+            value (Unary (U.Round 1 U.Nearest) (Leaf (Constant "-202.5"))) `shouldBe` Right (-203)
+            value (Unary (U.Round (1 % 100) U.Nearest) (constant (1 % 3))) `shouldBe` Right (33 % 100)
+            value (Unary (U.Round 5 U.Nearest) (constant 12)) `shouldBe` Right 10
+
+        it "rounds up to the multiple above, and down to the one below" $ do
+            let to way = value . Unary (U.Round 1 way) . Leaf . Constant
+            map (to U.Up) ["202.01", "202", "-202.5"] `shouldBe` [Right 203, Right 202, Right (-202)]
+            map (to U.Down) ["202.99", "202", "-202.5"] `shouldBe` [Right 202, Right 202, Right (-203)]
+            value (Unary (U.Round (1 % 100) U.Up) (constant (1 % 3))) `shouldBe` Right (34 % 100)
         it "refuses to round to a step that is not above zero" $
-            map (\to -> value (Unary (U.Round to) (constant 5))) [0, -1] `shouldBe` [Left NoStep, Left NoStep]
+            map (\to -> value (Unary (U.Round to U.Nearest) (constant 5))) [0, -1] `shouldBe` [Left NoStep, Left NoStep]
         it "refuses to invert zero" $
             value (Unary U.Inv (constant 0)) `shouldBe` Left DivisionByZero
         it "refuses what is not a number, and says what was typed" $

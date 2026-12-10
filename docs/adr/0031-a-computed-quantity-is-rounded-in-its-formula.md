@@ -27,11 +27,22 @@ It is the rounding the terms already use.
 - To a step of 0.01, a third of a euro is 0.33 €.
 - To a step of 5, 12 is 10.
 
+The operator also says which way it rounds. A members' association whose
+fee is "rounded up to the next euro" asks 203 € for 202.01 €: to the
+nearest would ask 202 €.
+
+- Up is the multiple above: 202.01 € is 203 €, and 202 € stays 202 €.
+- Down is the multiple below: 202.99 € is 202 €.
+- Above and below are towards what is greater and what is lesser: -202.50
+  up is -202.
+
+A term of a contract type still rounds to the nearest.
+
 A step is above zero. A formula that rounds to a step of zero or less is
 not read, and one built otherwise has no value.
 
 Through the gateway, a commitment type that computes its quantity may name
-the step that quantity is rounded to.
+the step that quantity is rounded to, and the way.
 
 ## Consequences
 
@@ -41,8 +52,8 @@ the step that quantity is rounded to.
   multiplying it is not rounding the fee. The gateway rounds the whole
   quantity; the studio lets the operator be put anywhere, to the unit or
   to the cent.
-- There is one way to round. A rule that always rounds up, or down, cannot
-  be said yet.
+- A term of a contract type has one way to round, to the nearest: a tax
+  rounded up cannot be said yet.
 - The way the two other operators on one quantity are written in a message
   changes with this one: a journal that holds a negated or an inverted
   quantity is not read any more.

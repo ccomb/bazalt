@@ -209,7 +209,7 @@ instance Arbitrary Type where arbitrary = genericArbitraryU
 instance Arbitrary TType.Type where arbitrary = genericArbitraryU
 
 instance Arbitrary HType.Type where arbitrary = genericArbitraryU
-instance Arbitrary U.Operator where arbitrary = oneof [pure U.Neg, pure U.Inv, U.Round . getPositive <$> arbitrary]
+instance Arbitrary U.Operator where arbitrary = oneof [pure U.Neg, pure U.Inv, U.Round . getPositive <$> arbitrary <*> elements [minBound ..]]
 instance Arbitrary Value where arbitrary = genericArbitraryU
 instance Arbitrary ValueSelection where arbitrary = genericArbitraryU
 instance Arbitrary ValueType where arbitrary = genericArbitraryU

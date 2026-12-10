@@ -1,7 +1,7 @@
 module Expression.Unary exposing (all, eval, toShortString, toString)
 
 import Expression.Rational as R exposing (Rational)
-import Ontology.Expression.Unary exposing (Operator(..))
+import Ontology.Expression.Unary exposing (Operator(..), Way(..))
 
 
 eval : Operator -> Rational -> Result String Rational
@@ -18,7 +18,7 @@ eval op n =
                 Err "The expression divides by zero."
 
             else
-                R.roundTo r.step n |> Result.fromMaybe "The expression rounds to a step that is not above zero."
+                R.roundTo r.way r.step n |> Result.fromMaybe "The expression rounds to a step that is not above zero."
 
 
 toString : Operator -> String
@@ -31,7 +31,7 @@ toString o =
             "Inv"
 
         Round r ->
-            "Round to " ++ R.toString r.step
+            "Round " ++ wayToString r.way ++ " " ++ R.toString r.step
 
 
 toShortString : Operator -> String
@@ -44,11 +44,27 @@ toShortString o =
             "1 / "
 
         Round r ->
-            "rounded to " ++ R.toString r.step ++ ": "
+            "rounded " ++ wayToString r.way ++ " " ++ R.toString r.step ++ ": "
 
 
-{-| The operators the editor offers: a quantity is rounded to the unit or to the cent.
+wayToString : Way -> String
+wayToString way =
+    case way of
+        Nearest ->
+            "to"
+
+        Up ->
+            "up to"
+
+        Down ->
+            "down to"
+
+
+{-| The operators the editor offers: a quantity is rounded to the unit or to the cent, each of the three ways.
 -}
 all : List Operator
 all =
-    [ Neg, Inv, Round { step = R.one }, Round { step = { numerator = 1, denominator = 100 } } ]
+    Neg
+        :: Inv
+        :: List.concatMap (\step -> List.map (\way -> Round { step = step, way = way }) [ Nearest, Up, Down ])
+            [ R.one, { numerator = 1, denominator = 100 } ]
