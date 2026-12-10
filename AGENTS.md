@@ -293,6 +293,13 @@ studio writes group links that hold from the beginning: removing there a
 link that holds from a day is refused by `rules`, and changes nothing in the
 journal's state under `dumb`, where the studio shows it gone.
 
+**Known gap**: the studio corrects and removes the terms of a contract type
+one at a time. It does not know which three terms `add_tax` entered as one
+tax, so it can give one of them another rate than the two others, or
+remove one and leave the two others, where `add_tax` and `remove_term` keep
+the three together. `rules` still refuses what would undo a commitment an
+event fulfils, and nothing else of it.
+
 **Known gap**: the gateway cannot write while the store is out of reach: it
 refuses, where the vision wants every interface to keep the fact and send it
 later.

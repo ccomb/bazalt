@@ -8,6 +8,7 @@
 * The page of an Event says which commitments it fulfils and for how much, adds one and takes one back; the page of a Commitment lists the events that fulfil it
 * A fact the engine refuses is no longer shown as accepted
 * The reason of a refusal is shown whole, with the names of the items
+* The page of a Contract Type says each of its terms in a sentence, adds one, corrects one in its place, removes one, and says whether they apply to its own contracts or to every exchange
 
 ## version 19 -- 2026-12-09
 

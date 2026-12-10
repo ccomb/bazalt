@@ -254,8 +254,8 @@ checkStep =
 validate : Shared.Model -> Model -> Result String ContractType
 validate s m =
     let
-        -- terms are written through the gateway: the page shows none, and
-        -- saves the ones the journal holds at that moment, as they are
+        -- terms are entered on the page that shows the contract type: this one shows none,
+        -- and saves the ones the journal holds at that moment, as they are
         known =
             Dict.get (Uuid.toString m.uuid) s.state.contractTypes
     in
