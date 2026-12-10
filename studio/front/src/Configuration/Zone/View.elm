@@ -1,6 +1,7 @@
 module Configuration.Zone.View exposing (displayZone)
 
 import Configuration as Config
+import Configuration.Zone as Zone
 import Dict
 import Expression.Eval as Eval
 import Expression.Rational as Rational
@@ -16,13 +17,18 @@ import Ontology.Type as Type exposing (Type)
 import Ontology.Typed.Type as TType
 import Prng.Uuid as Uuid exposing (Uuid)
 import State exposing (State)
-import Util exposing (ifEmpty)
+import Util exposing (ifEmpty, otherwise)
 
 
 displayZone : State -> Zone -> Type -> Uuid -> String
 displayZone s zone t uuid =
     -- TODO replace types configs allIds allGroupLinks with just s
-    Config.getMostSpecific s.types s.configs zone (IsItem t uuid)
+    let
+        configured z =
+            Config.getMostSpecific s.types s.configs z (IsItem t uuid)
+    in
+    configured zone
+        |> otherwise (Zone.orElse zone |> Maybe.andThen configured)
         |> Maybe.map
             (\conf ->
                 case conf of

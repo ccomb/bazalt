@@ -15,9 +15,9 @@ module Rea.Name (
 
 import Commitment.Commitment qualified as Commitment
 import Configuration (Configuration (..))
-import Configuration.Zone (Zone)
+import Configuration.Zone (Zone (..))
 import Configuration.Zone.Fragment qualified as Zone
-import Control.Applicative (asum)
+import Control.Applicative (asum, (<|>))
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -45,6 +45,7 @@ import Typed.Type qualified as TType
 
 {- | The name of an item in a zone: the fragments of the most specific
 display configured for it, or its uuid when none is or when it gives nothing.
+A zone with no display takes the one of the zone it falls back on.
 -}
 display :: State -> Zone -> Type -> UUID -> Text
 display s zone = go Set.empty
@@ -53,7 +54,7 @@ display s zone = go Set.empty
     go :: Set (Type, UUID) -> Type -> UUID -> Text
     go naming t u
         | (t, u) `Set.member` naming = UUID.toText u
-        | otherwise = maybe (UUID.toText u) (orUuid u . T.concat . map (fragment (Set.insert (t, u) naming) t u)) (configured s zone t u)
+        | otherwise = maybe (UUID.toText u) (orUuid u . T.concat . map (fragment (Set.insert (t, u) naming) t u)) (configured s zone t u <|> (orElse zone >>= \z -> configured s z t u))
     -- a display that gives nothing for an item, like the name of one that has none, leaves its uuid: a blank would say nothing of which item it is
     orUuid u text = if T.null text then UUID.toText u else text
     fragment naming t u = \case
@@ -115,6 +116,12 @@ subject s t u = case t of
         HType.ContractType -> OfOther
         HType.ProcessType -> OfOther
         HType.GroupType -> OfOther
+
+-- | The zone whose display serves when none is configured for this one.
+orElse :: Zone -> Maybe Zone
+orElse = \case
+    SmallcardZone -> Nothing
+    MenuZone -> Just SmallcardZone
 
 {- | The fragments of the most specific display configured for an item: its
 own, else the one of its type, of a parent of that type, of its kind, and at
