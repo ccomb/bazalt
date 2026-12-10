@@ -327,7 +327,7 @@ data Followed = Followed
 
 -- | Why a commitment a term creates has no follow-up: nothing is made within it, and the schedule already follows it.
 createdByTerm :: Refusal
-createdByTerm = Unprocessable "A term created this commitment: nothing can be called within it. Its row of the schedule says how much of it is settled and how much is left."
+createdByTerm = Unprocessable "A term created this commitment, a tax for example: follow_up reads only the commitments that were entered. Its row of the schedule says how much of it is settled and how much is left."
 
 followUpView :: Operation State
 followUpView =
