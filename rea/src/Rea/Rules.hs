@@ -165,8 +165,16 @@ check s fact = case fact of
     RemovedAgentType u -> gone (HType HType.AgentType) u (below s u)
     AddedCommitmentType x -> its (HType HType.CommitmentType) x.uuid *> under HType.CommitmentType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.flowscope]
     RemovedCommitmentType u -> gone (HType HType.CommitmentType) u (below s u <> termsNaming s (HType HType.CommitmentType) u)
-    AddedContractType x -> its (HType HType.ContractType) x.uuid *> under HType.ContractType x.parent *> traverse_ (checkTerm s) x.terms
-    RemovedContractType u -> gone (HType HType.ContractType) u (below s u)
+    -- entered again with a term less or changed, under another parent or with another reach, it does not undo a commitment
+    -- a term created while an event fulfils it; a first entry and a term more can undo nothing, and are not read against the journal.
+    -- Only the terms it did not have are checked: one that names a type removed since must not keep the others from being corrected
+    AddedContractType x ->
+        let before = Map.lookup x.uuid s.contractTypes
+         in its (HType HType.ContractType) x.uuid
+                *> under HType.ContractType x.parent
+                *> traverse_ (checkTerm s) (filter (`notElem` foldMap (.terms) before) x.terms)
+                *> movedFrom (\old -> (old.parent, old.reach, all (`elem` x.terms) old.terms)) (x.parent, x.reach, True) before
+    RemovedContractType u -> gone (HType HType.ContractType) u (below s u) *> keepsCreated s fact
     AddedProcessType x -> its (HType HType.ProcessType) x.uuid *> under HType.ProcessType x.parent *> traverse_ (known s (HType HType.EventType)) x.eventTypes
     RemovedProcessType u -> gone (HType HType.ProcessType) u (below s u)
     AddedResource x -> its (TType TType.Resource) x.uuid *> known s (HType HType.ResourceType) x.type_
@@ -210,7 +218,7 @@ check s fact = case fact of
     DefinedEquivalence e -> traverse_ (known s (HType HType.ResourceType)) [e.from, e.to]
     RemovedEquivalence _ -> accepted
   where
-    -- an item entered again elsewhere in its hierarchy changes who the terms bind
+    -- an item entered again otherwise than it was (elsewhere in its hierarchy, or a contract type with a term less) changes what the terms create
     movedFrom place to before = if any ((/= to) . place) before then keepsCreated s fact else accepted
     accepted = Right ()
     -- an identifier names one item: added under it, an item of another kind would take the place of the first in the index
