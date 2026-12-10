@@ -37,7 +37,7 @@ import Rea.State (State (..))
 import Resource.Resource qualified as Resource
 import ResourceType.Equivalence (Equivalence (Equivalence))
 import ResourceType.ResourceType qualified as ResourceType
-import Scope (Scope (Anything, HasType, HasUserType))
+import Scope (Scope (Anything, HasType, HasUserType, Not))
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -473,6 +473,7 @@ data AddCreatedCommitment = AddCreatedCommitment
     , base :: Base
     , due :: [Step]
     , expressedIn :: Maybe UUID
+    , notForType :: Maybe UUID
     , since :: Maybe Day
     , ended :: Maybe Day
     }
@@ -500,14 +501,23 @@ addCreatedCommitment =
                        \\"before_additions\" or \"with_additions\". "
                     <> howDue
                     <> "\"expressed_in\" is a resource type to convert the amount into at the rate of the day (a tax owed in the currency of the State); \
-                       \when absent the amount stays in the resource type of the value."
+                       \when absent the amount stays in the resource type of the value. \
+                       \\"not_for_type\" is an agent type: the commitment is then not created when the party taken from what fired the term \
+                       \(its \"provider\" or its \"receiver\", never a named agent) has that type or one under it. A buyer who cannot recover a tax, \
+                       \a private person, is how it is used: give both terms of the tax the type of those who cannot (the persons). \
+                       \The State then owes nothing to a person who buys, and on a credit note that person owes nothing back to the State, \
+                       \while the seller's side goes both ways as long as the seller is not of that type. \
+                       \The type an agent has now is the one read, whatever the day of the sale."
             }
         ( \context s (i :: AddCreatedCommitment) -> do
             steps <- traverse dueStep i.due
             provider <- party i.provider
             receiver <- party i.receiver
             let amount = Amount (Share (exact i.ratio) (exact i.roundTo)) (valueBase i.base) steps
-            withTerm context s i.contractType i.on (Holds i.since i.ended) (Creates (Creation i.type_ provider receiver amount i.expressedIn))
+            case (provider, receiver, i.notForType) of
+                (Term.Named _, Term.Named _, Just _) -> Left (InvalidInput "\"not_for_type\" is about the party taken from what fired the term, and both parties here are named: it would change nothing.")
+                _ -> Right ()
+            withTerm context s i.contractType i.on (Holds i.since i.ended) (Creates (Creation i.type_ provider receiver amount i.expressedIn (maybe Anything (Not . HasUserType (TType TType.Agent)) i.notForType)))
         )
 
 -- ---------------------------------------------------------------------------

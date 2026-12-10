@@ -212,6 +212,7 @@ apply s h terms = do
         Schedules part -> do
             amount <- rounded term part.share (portion base part)
             pure mempty{instalments = [Instalment{of_ = h.owed.uuid, amount, due = dueDay part.due day, source = h.source}]}
+        Creates creation | not (all (\agent -> member s (TType TType.Agent) agent creation.among) (taken creation)) -> Right mempty
         Creates creation -> do
             let resourceType = fromMaybe unit creation.expressedIn
             converted <- convert s day unit resourceType (portion base creation.amount)
@@ -239,6 +240,12 @@ apply s h terms = do
         TriggerProvider -> h.provider
         TriggerReceiver -> h.receiver
         Named agent -> agent
+    -- the parties a creation takes from what fired its term: a named one is there whoever fires it
+    taken creation = concatMap fromTrigger [creation.provider, creation.receiver]
+    fromTrigger = \case
+        TriggerProvider -> [h.provider]
+        TriggerReceiver -> [h.receiver]
+        Named _ -> []
 
 -- | A quantity rounded to the step of a share, a half going away from zero.
 rounded :: Term -> Share -> Rational -> Either Problem Rational

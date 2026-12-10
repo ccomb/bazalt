@@ -31,6 +31,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | payment, collection | Economic Event | |
 | invoice, credit note, pro forma | identified Group of events and commitments | [ADR 0016](adr/0016-invoice-as-identified-group.md) |
 | what a credit note takes off, goods sent back | Economic Event the other way round, of a type that hands rights back, with what is owed in return | [ADR 0027](adr/0027-credit-note-as-return.md) |
+| buyer who cannot recover the VAT, private person | scope of the agents a created Commitment binds: the tax terms name the type of those who do not recover | [ADR 0032](adr/0032-a-created-commitment-binds-agents-among-a-scope.md) |
 | fee due, VAT to pay over | payment Commitment | the balance due is computed |
 | VAT charged and VAT recovered | Contract Type applied to every exchange: what it adds to a price, and two Commitments it creates, one from the seller to the State and one from the State to the buyer | the terms fire on an Event Type and on the types under it: what bears no tax is of a type that is not under it |
 | matching of payments | Fulfilment: the payment Event is assigned to the Commitments it settles, when it is recorded or later | what settles nothing shows as paid in excess; the book's Reconciliation, which matches two events, is absent |
@@ -60,4 +61,3 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | fee read from brackets of income (so much up to 1,500 €, so much above) | an Expression that compares a Value with thresholds? Today the member is put by hand in the Group of its bracket, which carries the amount |
 | surcharge for joining late in the year | a Commitment quantity that reads the day it is agreed on? Today a second Commitment Type carries the surcharge, chosen by hand |
 | free units beyond a volume in a period (the eleventh hour of a month) | a Commitment quantity that reads a running total of Events over a period? |
-| buyer who cannot recover the VAT | a condition on the Commitment a Contract Type creates, on the Type or a Group of its receiver? An Event Type of its own with the seller's side only gives the right tax on the sale, but not on its credit note, where the buyer is the provider |

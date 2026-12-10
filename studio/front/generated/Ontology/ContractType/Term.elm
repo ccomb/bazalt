@@ -240,6 +240,7 @@ type alias Creation =
     , receiver : Party
     , amount : Amount
     , expressedIn : Maybe Prng.Uuid.Uuid
+    , among : Ontology.Scope.Scope
     }
 
 
@@ -251,6 +252,7 @@ creationEncoder a =
         , ( "receiver", partyEncoder a.receiver )
         , ( "amount", amountEncoder a.amount )
         , ( "expressedIn", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.expressedIn )
+        , ( "among", Ontology.Scope.scopeEncoder a.among )
         ]
 
 
@@ -262,6 +264,7 @@ creationDecoder =
         |> Json.Decode.Pipeline.required "receiver" partyDecoder
         |> Json.Decode.Pipeline.required "amount" amountDecoder
         |> Json.Decode.Pipeline.required "expressedIn" (Json.Decode.nullable Prng.Uuid.decoder)
+        |> Json.Decode.Pipeline.required "among" Ontology.Scope.scopeDecoder
 
 
 type Party

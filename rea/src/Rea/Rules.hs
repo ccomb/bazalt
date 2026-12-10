@@ -160,7 +160,8 @@ check s fact = case fact of
     RemovedResourceType u -> gone (HType HType.ResourceType) u (below s u <> flowing s (HType HType.ResourceType) u <> termsNaming s (HType HType.ResourceType) u)
     AddedEventType x -> its (HType HType.EventType) x.uuid *> under HType.EventType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.resources]
     RemovedEventType u -> gone (HType HType.EventType) u (below s u <> [p.uuid | p <- Map.elems s.processTypes, u `Set.member` p.eventTypes])
-    AddedAgentType x -> its (HType HType.AgentType) x.uuid *> under HType.AgentType x.parent
+    -- moved under another type, it changes who the terms bind: a first entry can undo nothing, and is not read against the journal
+    AddedAgentType x -> its (HType HType.AgentType) x.uuid *> under HType.AgentType x.parent *> movedFrom (.parent) x.parent (Map.lookup x.uuid s.agentTypes)
     RemovedAgentType u -> gone (HType HType.AgentType) u (below s u)
     AddedCommitmentType x -> its (HType HType.CommitmentType) x.uuid *> under HType.CommitmentType x.parent *> traverse_ (checkScope s) [x.providers, x.receivers, x.flowscope]
     RemovedCommitmentType u -> gone (HType HType.CommitmentType) u (below s u <> termsNaming s (HType HType.CommitmentType) u)
@@ -173,7 +174,7 @@ check s fact = case fact of
     AddedEvent x -> its (TType TType.Event) x.uuid *> checkEvent s x
     -- what it fulfils and the processes it belongs to leave with it
     RemovedEvent u -> known s (TType TType.Event) u *> keepsCreated s fact
-    AddedAgent x -> its (TType TType.Agent) x.uuid *> known s (HType HType.AgentType) x.type_
+    AddedAgent x -> its (TType TType.Agent) x.uuid *> known s (HType HType.AgentType) x.type_ *> movedFrom (.type_) x.type_ (Map.lookup x.uuid s.agents)
     RemovedAgent u -> gone (TType TType.Agent) u ([m.uuid | m <- movements s, u `elem` [m.provider, m.receiver]] <> termsNaming s (TType TType.Agent) u)
     AddedCommitment x -> its (TType TType.Commitment) x.uuid *> checkCommitment s x
     -- an event that fulfils it is taken back first, though the state would drop the fulfilment
@@ -209,6 +210,8 @@ check s fact = case fact of
     DefinedEquivalence e -> traverse_ (known s (HType HType.ResourceType)) [e.from, e.to]
     RemovedEquivalence _ -> accepted
   where
+    -- an item entered again elsewhere in its hierarchy changes who the terms bind
+    movedFrom place to before = if any ((/= to) . place) before then keepsCreated s fact else accepted
     accepted = Right ()
     -- an identifier names one item: added under it, an item of another kind would take the place of the first in the index
     its kind u = traverse_ (Left . WrongKind kind u . (.kind)) (mfilter ((/= kind) . (.kind)) (Map.lookup u s.index))
@@ -444,6 +447,10 @@ checkTerm s t = do
         WhenCommitted scope -> scope
         WhenFulfilled scope -> scope
     traverse_ (uncurry (known s)) (namedBy t)
+    case t.effect of
+        AddsToPrice _ -> Right ()
+        Schedules _ -> Right ()
+        Creates creation -> checkScope s creation.among
 
 {- | What the commitments a term creates will name: their type, the parties
 it names, and the resource type they are promised in when it says one.

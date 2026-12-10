@@ -79,6 +79,11 @@ data Creation = Creation
     {- ^ The resource type it is promised in, when it is not that of the
     value: converted at the rate of the trigger's day.
     -}
+    , among :: Scope
+    {- ^ The agents it may bind: it creates nothing when a party it takes
+    from the trigger is outside this scope. A State owes the tax back to
+    the buyers that recover it, not to the others.
+    -}
     }
     deriving (Generic, Data, Show, Eq, Ord)
 
