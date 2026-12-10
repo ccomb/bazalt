@@ -106,11 +106,18 @@ buttons model checkedStep =
         "← Previous"
     , button.secondary (Ok Cancel) "Cancel"
     , buttonNextOrValidate model checkedStep
-    , if model.warning /= "" then
-        paragraph [ Font.color color.text.warning ] [ text model.warning ]
 
-      else
-        none
+    -- what the step still asks for, said before the user tries the greyed button;
+    -- a warning the page raised is only shown once the step is complete, so that the two never say the same thing twice
+    , case ( checkedStep, model.warning ) of
+        ( Err err, _ ) ->
+            paragraph [ Font.color color.text.warning ] [ text err ]
+
+        ( Ok _, "" ) ->
+            none
+
+        ( Ok _, warning ) ->
+            paragraph [ Font.color color.text.warning ] [ text warning ]
     ]
 
 
