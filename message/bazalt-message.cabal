@@ -52,6 +52,7 @@ library
         , Ident.Identifier
         , Ident.IdentifierType
         , Ident.Kinds
+        , Ident.Numbering
         , Json
         , Message
         , MessageFlow

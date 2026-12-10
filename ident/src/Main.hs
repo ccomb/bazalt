@@ -6,14 +6,13 @@ import Control.Monad qualified as Monad (forever, unless)
 import Data.Aeson qualified as JSON (eitherDecode, encode)
 import Data.Map.Strict as Map (empty)
 import Data.Map.Strict qualified as Map
-import Data.Maybe qualified as Maybe
 import Data.Set as Set (Set, empty, insert, member)
 import Data.Text qualified as T
 import Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import Data.Traversable (mapAccumL)
 import Data.UUID.V4 qualified as UUID (nextRandom)
-import Ident.Fragment (Fragment (..))
 import Ident.Kinds (identifierKinds)
+import Ident.Numbering (given, number)
 import Message (Message (Message), Pending, appendMessage, getFlow, getFragments, loadJournal, messageId, oldestFirst, payload, setCreator, setFlow, setFragments, trackPending)
 import MessageFlow (MessageFlow (..))
 import MessageId (MessageId)
@@ -131,47 +130,6 @@ process :: Map.Map T.Text Int -> Message -> Message
 process numbers msg = setFlow Processed . setCreator myself $ setFragments numbered msg
   where
     numbered = snd $ mapAccumL number numbers (getFragments msg)
-
--- | Give a sequence its next number. Every other fragment is kept as it is.
-number :: Map.Map T.Text Int -> Fragment -> (Map.Map T.Text Int, Fragment)
-number numbers fragment = case fragment of
-    Sequence name padding step start _ ->
-        let next = step + Maybe.fromMaybe start (Map.lookup name numbers)
-         in (Map.insert name next numbers, Sequence name padding step start (Just next))
-    Free _ -> kept
-    Fixed _ -> kept
-    Existing _ _ -> kept
-    YYYY _ -> kept
-    YY _ -> kept
-    MMMM _ -> kept
-    MM _ -> kept
-    Weekday _ -> kept
-    DoM _ -> kept
-    Hour _ -> kept
-    Minute _ -> kept
-    Second _ -> kept
-    DateFrom _ _ -> kept
-  where
-    kept = (numbers, fragment)
-
--- | Remember the number an answer gave to a sequence. No other fragment carries one.
-given :: Map.Map T.Text Int -> Fragment -> Map.Map T.Text Int
-given numbers fragment = case fragment of
-    Sequence name _ _ _ (Just n) -> Map.insert name n numbers
-    Sequence _ _ _ _ Nothing -> numbers
-    Free _ -> numbers
-    Fixed _ -> numbers
-    Existing _ _ -> numbers
-    YYYY _ -> numbers
-    YY _ -> numbers
-    MMMM _ -> numbers
-    MM _ -> numbers
-    Weekday _ -> numbers
-    DoM _ -> numbers
-    Hour _ -> numbers
-    Minute _ -> numbers
-    Second _ -> numbers
-    DateFrom _ _ -> numbers
 
 maxWait :: Int
 maxWait = 10
