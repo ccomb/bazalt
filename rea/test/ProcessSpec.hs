@@ -162,7 +162,7 @@ spec = do
             (.revenue) <$> with resold `shouldBe` Right 16810
             (.sold) <$> with resold
                 `shouldBe` Right (Sold Margin{stocked = Lot lotA alphonso, bought = 18000, unitCost = 1196 % 1000, quantity = 7300, costOfSold = 8730.80, margin = 8079.20})
-        it "leaves the lot whole when a credit only lowers its price: the credit names the type, not the lot" $ do
+        it "leaves the lot whole when a credit only lowers its price and names a type, not the lot" $ do
             (.sold) <$> with (handedBack (of_ alphonso) 1 "540")
                 `shouldBe` Right (Sold Margin{stocked = Lot lotA alphonso, bought = 18000, unitCost = 1166 % 1000, quantity = 7200, costOfSold = 8395.20, margin = 8164.80})
         it "does not count as a lot of the deal one that went back whole to its supplier" $ do
