@@ -270,7 +270,8 @@ update msg model =
                 Ok messages ->
                     let
                         newstate =
-                            List.foldl State.aggregate model.state messages
+                            -- the whole journal of the browser is read each time: the state is rebuilt from it
+                            State.replay messages
 
                         lastMessageTime =
                             messages

@@ -1,4 +1,4 @@
-module Tests exposing (days, fulfilments, numbersShown, rounding)
+module Tests exposing (days, fulfilments, numbersShown, refusals, rounding)
 
 import Day
 import Dict
@@ -6,6 +6,7 @@ import Expect
 import Expression.Rational as R
 import Expression.Unary as U
 import Ontology.Expression.Unary exposing (Operator(..), Way(..))
+import Ontology.Hierarchy.Type as HType
 import Ontology.MessageFlow exposing (MessageFlow(..))
 import Ontology.Payload as Payload
 import Ontology.Service exposing (Service(..))
@@ -79,6 +80,43 @@ numbersShown =
         , test "ten decimals stay a decimal" <| \_ -> Expect.equal (R.display { numerator = 10823456789, denominator = 10000000000 }) "1.0823456789"
         , test "a whole number has no point" <| \_ -> Expect.equal (R.display { numerator = 900, denominator = 1 }) "900"
         ]
+
+
+{-| A fact the engine refused is not in the state the studio shows, in
+whatever order the browser kept the request and its refusal, while a request
+still waiting is shown as if accepted.
+-}
+refusals : Test
+refusals =
+    let
+        ( uuids, _ ) =
+            Random.step (Random.list 2 Uuid.generator) (Random.initialSeed 1 [ 2, 3 ])
+
+        message flow ( uuid, type_ ) =
+            { meta = { uuid = uuid, when = Time.millisToPosix 0, from = [ Front ], flow = flow, author = Nothing }
+            , load = Payload.AddedResourceType { what = HType.ResourceType, uuid = type_, parent = Nothing }
+            }
+
+        shown messages =
+            Dict.size (State.replay messages).resourceTypes
+    in
+    case uuids of
+        [ a, b ] ->
+            describe "a refused fact"
+                [ test "is not shown" <|
+                    \_ -> Expect.equal (shown [ message Requested ( a, b ), message (Error "no") ( a, b ) ]) 0
+                , test "is not shown when its refusal is read first" <|
+                    \_ -> Expect.equal (shown [ message (Error "no") ( a, b ), message Requested ( a, b ) ]) 0
+                , test "leaves a waiting request shown" <|
+                    \_ -> Expect.equal (shown [ message Requested ( a, b ), message Requested ( b, a ), message (Error "no") ( b, a ) ]) 1
+                , test "is still said to be held when the studio connects" <|
+                    \_ -> Expect.equal (Dict.size (State.replay [ message Requested ( a, b ), message (Error "no") ( a, b ) ]).uuids) 2
+                , test "keeps its reason to show" <|
+                    \_ -> Expect.equal (Dict.size (State.replay [ message Requested ( a, b ), message (Error "no") ( a, b ) ]).pendingMessages) 1
+                ]
+
+        _ ->
+            test "two identifiers were asked for" <| \_ -> Expect.fail "not two"
 
 
 {-| The studio computes what the engine computes: the cases to the nearest

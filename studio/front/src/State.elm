@@ -1,4 +1,4 @@
-module State exposing (State, aggregate, empty)
+module State exposing (State, aggregate, empty, replay)
 
 import Commitment.Fulfilment as Fulfilment
 import Configuration
@@ -26,6 +26,7 @@ import Ontology.Ident.Identifier exposing (Identifier)
 import Ontology.Ident.IdentifierType exposing (IdentifierType)
 import Ontology.Message exposing (Message)
 import Ontology.MessageFlow exposing (MessageFlow(..))
+import Ontology.Metadata exposing (Metadata)
 import Ontology.Payload exposing (Payload(..))
 import Ontology.Process.Process exposing (Process)
 import Ontology.Process.Reconcile exposing (Reconciliation)
@@ -45,6 +46,7 @@ import Relation.ProcessEvents exposing (ProcessEvents)
 import Resource.Resource as Resource
 import ResourceType.Equivalence as Equivalence
 import Scope.State exposing (containsScope)
+import Set
 import Time exposing (millisToPosix)
 import Value.Value as Value
 import Value.ValueType as ValueType
@@ -146,6 +148,50 @@ empty =
     }
 
 
+{-| The state a journal describes. A request that was refused changes
+nothing: it is left out with what it asked for, and only its refusal is kept,
+to be shown. A request still waiting for its answer is shown as if accepted,
+so that the studio works offline.
+-}
+replay : List Message -> State
+replay messages =
+    let
+        refused =
+            messages
+                |> List.filterMap
+                    (\m ->
+                        case m.meta.flow of
+                            Error _ ->
+                                Just (Uuid.toString m.meta.uuid)
+
+                            Requested ->
+                                Nothing
+
+                            Processed ->
+                                Nothing
+                    )
+                |> Set.fromList
+
+        -- a refused request is still held: the studio must say so when it connects, or it is sent the request again
+        held msg state =
+            let
+                mid =
+                    messageId msg
+            in
+            { state | uuids = Dict.insert (MessageId.compare mid) mid state.uuids }
+    in
+    List.foldl
+        (\m ->
+            if m.meta.flow == Requested && Set.member (Uuid.toString m.meta.uuid) refused then
+                held m
+
+            else
+                aggregate m
+        )
+        empty
+        messages
+
+
 aggregate : Message -> State -> State
 aggregate msg state =
     let
@@ -165,6 +211,20 @@ aggregate msg state =
                 , uuids = Dict.insert (MessageId.compare mid) mid state.uuids
             }
     in
+    case m.flow of
+        -- a refusal carries the fact that was refused: it is noted, never applied
+        Error _ ->
+            commonState
+
+        Requested ->
+            applied m p commonState state
+
+        Processed ->
+            applied m p commonState state
+
+
+applied : Metadata -> Payload -> State -> State -> State
+applied m p commonState state =
     case p of
         InitiatedConnection _ ->
             case m.flow of
