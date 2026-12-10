@@ -13,10 +13,11 @@ import Hierarchy.Type qualified as HType
 import Importer
 import Payload (Payload (AddedCommitment, AddedContractType, AddedResourceType))
 import Rea.Calendar (dueDay)
-import Rea.Due (Line (..), Way (..), seenBy)
+import Rea.Due (Line (..), Way (..), seenBy, totals)
+import Rea.Due qualified as Due (Total (..))
 import Rea.Position (positions)
 import Rea.Problem (Problem (Missing, NoEquivalence))
-import Rea.Schedule (Row (..), Schedule (..), schedule)
+import Rea.Schedule (Origin (OnItsDate), Row (..), Schedule (..), schedule)
 import Rea.Statement (Account (Account), statement)
 import Rea.Statement qualified as Statement (Account (..))
 import ResourceType.ResourceType (ResourceType (ResourceType))
@@ -29,6 +30,15 @@ cash agent rows = [(l.due, l.resourceType, l.way, l.amount) | l <- seenBy agent 
 
 spec :: Spec
 spec = do
+    describe "the totals of rows" $ do
+        let row (provider, receiver) amount settled = Row (day 7 1) provider receiver euro amount settled euro OnItsDate
+            nets rows = [(t.provider, t.amount, t.settled, t.net) | t <- totals rows]
+        it "add the lines of an invoice up and set its credit note against it" $
+            nets [row (soleil, quai) 300 0, row (soleil, quai) 110.40 0, row (quai, soleil) 43.20 0]
+                `shouldMatchList` [(soleil, 410.40, 0, 367.20), (quai, 43.20, 0, -367.20)]
+        it "leave nothing to pay once the invoice is paid less its credit note" $
+            nets [row (soleil, quai) 410.40 367.20, row (quai, soleil) 43.20 0]
+                `shouldMatchList` [(soleil, 410.40, 367.20, 0), (quai, 43.20, 0, 0)]
     describe "the steps of a due date" $ do
         it "counts 45 days from the shipment" $
             dueDay [AddDays 45] (day 3 20) `shouldBe` day 5 4

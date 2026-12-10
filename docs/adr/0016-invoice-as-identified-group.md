@@ -52,7 +52,10 @@ view, exported by a connector (ADR 0004).
 
 The schedule can be asked for one group: it then gives what the invoice
 asks for, tax included, what is left to pay on it, and the credit note put
-in the same group beside it.
+in the same group beside it. It adds the rows up between each two
+agents: an invoice of 410.40 € with a credit note of 43.20 € in its group
+gives both totals, and 367.20 € as what is left to pay, then nothing
+once 367.20 € are paid.
 
 One capability is missing: an issued invoice can no longer be changed; it
 is corrected by a credit note. It will have to be possible to freeze a

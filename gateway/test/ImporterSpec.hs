@@ -13,7 +13,6 @@ import Data.Aeson (Value (..), object, toJSON, (.=))
 import Data.Aeson.Types (Pair)
 import Data.Foldable (for_, toList, traverse_)
 import Data.List (sort)
-import Data.Map.Strict qualified as Map
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
@@ -207,12 +206,15 @@ cash answer =
         , currency `elem` ["Euro", "US dollar", "Swiss franc"]
         ]
 
--- | What the schedule of a group makes each agent owe each other in euros, all due dates together.
-owedOn :: UUID -> Desk -> IO [(Value, Value, Scientific)]
-owedOn group d = do
-    rows <- rowsAt ["rows"] <$> ask d "schedule" ["group" .= group]
-    let owed = [((at ["provider", "name"] row, at ["receiver", "name"] row), amount) | row <- rows, at ["resource_type", "name"] row == "Euro", Number amount <- [at ["amount"] row]]
-    pure [(provider, receiver, amount) | ((provider, receiver), amount) <- Map.toAscList (Map.fromListWith (+) owed)]
+-- | The totals of the schedule of a group in euros: what each agent owes each other, all due dates together.
+owedOn :: UUID -> Desk -> IO [(Value, Value, Value)]
+owedOn group d = map (\(provider, receiver, amount, _) -> (provider, receiver, amount)) <$> netOn group d
+
+-- | The same totals, each with what is left of it once what the receiver owes the provider is taken off.
+netOn :: UUID -> Desk -> IO [(Value, Value, Value, Value)]
+netOn group d = do
+    totals <- rowsAt ["totals"] <$> ask d "schedule" ["group" .= group]
+    pure (sort [(at ["provider", "name"] total, at ["receiver", "name"] total, at ["amount"] total, at ["net"] total) | total <- totals, at ["resource_type", "name"] total == "Euro"])
 
 spec :: Spec
 spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit importer, entered through the operations" $ do
@@ -284,14 +286,15 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         answers `shouldBe` replicate 3 (Just "not found")
 
     it "gives the schedule of an invoice, a group of commitments: what it asks for, tax included, and the tax each side owes" $ \(d, told) -> do
-        owedOn told.storageInvoice d `shouldReturn` [("Entrepôts du Quai", "French State", 68.40), ("French State", "Soleil Import", 68.40), ("Soleil Import", "Entrepôts du Quai", 410.40)]
+        owedOn told.storageInvoice d `shouldReturn` [("Entrepôts du Quai", "French State", n 68.40), ("French State", "Soleil Import", n 68.40), ("Soleil Import", "Entrepôts du Quai", n 410.40)]
+        at ["totals"] <$> ask d "schedule" ["agent" .= told.soleil] `shouldReturn` Null
         refused d "schedule" ["group" .= told.soleil] `shouldReturn` Just "not found"
 
     it "gives the invoice of one call on a volume what that call asks for, not what the whole volume does" $ \(d, told) -> do
         kind <- new d "add_group_type" ["name" =: "Sales invoice", "one_per_item" .= False]
         firstInvoice <- new d "add_group" ["name" =: "Delivery of 6 May", "type" .= kind, "holds" =: "commitment"]
         for_ (take 1 told.calls) $ \call -> write d "put_in_group" ["item" .= call, "group" .= firstInvoice]
-        owedOn firstInvoice d `shouldReturn` [("French State", "Givre et Fils", 569.25), ("Givre et Fils", "Soleil Import", 10919.25), ("Soleil Import", "French State", 569.25)]
+        owedOn firstInvoice d `shouldReturn` [("French State", "Givre et Fils", n 569.25), ("Givre et Fils", "Soleil Import", n 10919.25), ("Soleil Import", "French State", n 569.25)]
 
     it "refuses the schedule of a group that holds neither commitments nor events, which would read as nothing due" $ \(d, _) -> do
         kind <- new d "add_group_type" ["name" =: "Region", "one_per_item" .= True]
@@ -346,4 +349,12 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         falling <- ask d "agent_schedule" ["agent" .= told.soleil]
         [(way, amount) | (due, currency, way, amount) <- cash falling, due == "2026-07-01", currency == "Euro"] `shouldMatchList` [("provides", n 410.40), ("receives", n 43.20)]
         -- put in the group of its invoice, the credit note shows beside it, with the tax it takes back on each side
-        owedOn told.storageInvoice d `shouldReturn` [("Entrepôts du Quai", "French State", 68.40), ("Entrepôts du Quai", "Soleil Import", 43.20), ("French State", "Entrepôts du Quai", 7.20), ("French State", "Soleil Import", 68.40), ("Soleil Import", "Entrepôts du Quai", 410.40), ("Soleil Import", "French State", 7.20)]
+        -- and each total says what is left of it once what is left the other way is taken off: 367.20 are left to pay on the invoice
+        netOn told.storageInvoice d
+            `shouldReturn` [ ("Entrepôts du Quai", "French State", n 68.40, n 61.20)
+                           , ("Entrepôts du Quai", "Soleil Import", n 43.20, n (-367.20))
+                           , ("French State", "Entrepôts du Quai", n 7.20, n (-61.20))
+                           , ("French State", "Soleil Import", n 68.40, n 61.20)
+                           , ("Soleil Import", "Entrepôts du Quai", n 410.40, n 367.20)
+                           , ("Soleil Import", "French State", n 7.20, n (-61.20))
+                           ]
