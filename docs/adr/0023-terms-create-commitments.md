@@ -90,7 +90,9 @@ commitment while a commitment it triggered is fulfilled: the payment has
 to be taken back first ([ADR 0018](0018-rules-capability.md)). The same
 holds for a contract type entered again without a term, with a term
 ended earlier, or removed: it is refused while an event fulfils a
-commitment that would no longer be created. And a
+commitment that would no longer be created. So is an event type or a
+commitment type moved under another one, a contract given another type,
+and an event or a commitment entered again otherwise than it was. And a
 correction can leave a commitment fulfilled beyond what it now promises: a
 view lists these.
 
