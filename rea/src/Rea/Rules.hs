@@ -99,7 +99,7 @@ data Refusal
       WithinItself UUID
     | -- | that item of that kind is removed while the item named last still names it, or still fulfils it
       StillInUse Type UUID UUID
-    | -- | the fact would undo that commitment, which a term created, while something fulfils it
+    | -- | the fact would undo that commitment, which a term created, or make of it another debt, while something fulfils it
       UndoesFulfilled UUID
     | -- | that item is taken out of that group from a day it is not in it
       NotInGroup UUID UUID
@@ -124,7 +124,7 @@ describe = \case
     InReturnForItself c -> "The commitment " <> text c <> " cannot be given in return for itself."
     WithinItself c -> "The commitment " <> text c <> " would be made within itself, directly or through the commitments it is made within."
     StillInUse kind u by -> "The " <> kindWords kind <> " " <> text u <> " cannot be removed: " <> text by <> " still names it. Remove or correct that item first."
-    UndoesFulfilled c -> "This fact would undo the commitment " <> text c <> ", which a term created, while an event still fulfils it. Take that event back first."
+    UndoesFulfilled c -> "This fact would undo the commitment " <> text c <> ", which a term created, or change who owes it, to whom or in what, while an event still fulfils it. Take that event back first."
     NotInGroup item group -> "The item " <> text item <> " is not in the group " <> text group <> " on the day this fact takes it out from: from the beginning, when it names no day. Name a day on which the item is in that group."
     UnknownAuthor a -> "This message is written by the agent " <> text a <> ", who is not in the journal."
   where
@@ -444,15 +444,18 @@ room s u offered = do
     l = links s
 
 {- | A fact does not undo a commitment a term created while an event
-fulfils it: that event has to be taken back first (ADR 0023).
+fulfils it, nor make of it another debt: that event has to be taken back
+first (ADR 0023).
 -}
 keepsCreated :: State -> Payload -> Either Refusal ()
-keepsCreated s fact = traverse_ (Left . UndoesFulfilled) (find undone (created s))
+keepsCreated s fact = traverse_ (Left . UndoesFulfilled . (.uuid)) (find undone (created s))
   where
     after = apply fact s
-    kept = Set.fromList (created after)
-    undone u = not (null ((links after).fulfilling u)) && u `Set.notMember` kept
-    created state = map (.uuid) (snd (outcomes state (links state))).created
+    kept = Set.fromList (map owed (created after))
+    undone c = not (null ((links after).fulfilling c.uuid)) && owed c `Set.notMember` kept
+    -- who owes what to whom: were it another debt under the same identifier, the events that fulfil it would settle that one
+    owed c = (c.uuid, c.resourceType, c.provider, c.receiver)
+    created state = (snd (outcomes state (links state))).created
 
 -- | What a term names is in the journal: the items of the scope that fires it, and what its commitments will name.
 checkTerm :: State -> Term -> Either Refusal ()
