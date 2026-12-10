@@ -41,7 +41,7 @@ import Rea.Problem (Problem (NoQuantity, NoReturn))
 import Rea.Rules (Refusal (..), check, checkMessage)
 import Rea.Rules qualified as Rules
 import Rea.State (apply, empty)
-import Rea.Terms (Created (amount, provider, source, uuid), Outcome (..), Source (..), outcomes)
+import Rea.Terms (Created (amount, provider, receiver, source, uuid), Outcome (..), Source (..), outcomes)
 import Resource.Resource (Resource (Resource))
 import ResourceType.Equivalence (Equivalence (Equivalence))
 import ResourceType.ResourceType (ResourceType (ResourceType))
@@ -358,6 +358,19 @@ spec = do
                 check paid (delivered rightsHandOver) `shouldBe` Left (UndoesFulfilled owed.uuid)
                 check paid (delivered foodSoldInFrance) `shouldBe` Right ()
                 check importer (delivered rightsHandOver) `shouldBe` Right ()
+            let called kind = AddedCommitment (promise call1 kind (soleil, givre) "4500" (of_ alphonso) (instant 4 28, instant 5 6)){within = Just givreVolume}
+            for_ onFirstCall $ \owed -> do
+                let paid = importerWith (levied <> [taxPayment, fulfils extra owed.uuid owed.amount])
+                check paid (called goodsOrder) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (called call) `shouldBe` Right ()
+            -- the Swiss tax is owed in francs on a price in euros: without the rate of its day it is no longer created
+            let rate = Equivalence euro franc (95 % 100) (instant 6 1)
+                swissOwed = find (\c -> c.source == Fulfilling apricotOut glacesOrder && c.provider == soleil) (snd (outcomes importer (links importer))).created
+            swissOwed `shouldSatisfy` isJust
+            for_ swissOwed $ \owed -> do
+                let paid = importerWith [happened extra payment (soleil, owed.receiver) "1000" (of_ franc) (instant 7 20), fulfils extra owed.uuid owed.amount]
+                check paid (RemovedEquivalence rate) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check importer (RemovedEquivalence rate) `shouldBe` Right ()
 
     describe "the kind of an item" $ do
         it "is the one a removal says: removed as a group, an agent would only lose its place in the index" $ do
