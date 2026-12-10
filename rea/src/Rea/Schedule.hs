@@ -9,6 +9,7 @@ module Rea.Schedule (
     Origin (..),
     Schedule (..),
     schedule,
+    gatheredBy,
 ) where
 
 import Commitment.Commitment (Commitment (..))
@@ -21,7 +22,7 @@ import Rea.Calendar (dayOf)
 import Rea.Exchange (Links (..), counted, fulfilledOf, links, promised)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
-import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source, outcomes)
+import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source (..), outcomes)
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -47,6 +48,21 @@ data Origin
     | -- | a commitment created by that term
       CreatedBy UUID Source
     deriving (Eq, Show)
+
+{- | What puts a row in a group such as an invoice: what fired the term that
+made it, or the commitment itself for what no term dated. An instalment thus
+follows the call whose delivery fired it, not the money owed for the whole
+volume, which several calls share.
+-}
+gatheredBy :: Row -> [UUID]
+gatheredBy row = case row.origin of
+    ByTerm source -> fired source
+    OnItsDate -> [row.commitment]
+    CreatedBy _ source -> fired source
+  where
+    fired source = case source of
+        Agreed commitment -> [commitment]
+        Fulfilling event commitment -> [event, commitment]
 
 data Schedule = Schedule
     { rows :: [Row]

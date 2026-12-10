@@ -12,11 +12,11 @@ module Gateway.Catalogue.View (
     viewing,
 ) where
 
-import Control.Monad (guard, when)
+import Control.Monad (guard, unless, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.Either (partitionEithers)
-import Data.Foldable (traverse_)
+import Data.Foldable (for_, traverse_)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Scientific (Scientific)
@@ -27,19 +27,24 @@ import Data.UUID (UUID)
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref, agentKind, found, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
+import Group.Group (Group (..))
 import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
 import Rea.Due qualified as Due
 import Rea.Equivalence (convert)
 import Rea.Exchange (FollowUp (..), assignedOf, followUp, links)
 import Rea.Exchange qualified as Exchange
+import Rea.Hierarchy (groupsOf)
 import Rea.Position (Position (..), positions)
 import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summary)
-import Rea.Schedule (Row (..), Schedule (..), schedule)
+import Rea.Schedule (Row (..), Schedule (..), gatheredBy, schedule)
 import Rea.Schedule qualified as Schedule (Origin (..))
+import Rea.Scope (kindOf)
 import Rea.State (State (..))
 import Rea.Statement (statement)
 import Rea.Statement qualified as Statement (Account (..))
 import Rea.Terms (Created (..), Outcome (..), outcomes)
+import Type (Type (TType))
+import Typed.Type qualified as TType
 
 viewing :: [Operation State]
 viewing = [scheduleView, agentSchedule, statementView, followUpView, eventFollowUp, stock, positionView, processSummary]
@@ -53,6 +58,7 @@ asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that 
 
 data AskSchedule = AskSchedule
     { agent :: Maybe UUID
+    , group :: Maybe UUID
     , asOf :: Maybe Day
     }
     deriving stock (Generic)
@@ -95,7 +101,13 @@ scheduleView =
                 \and how much is \"left\". A commitment split by payment terms gives one row per instalment; taxes and other commitments created by terms \
                 \have their own rows. \"commitment\" is the identifier an event must fulfil to settle the row. \"why\" says where the due date comes from: \
                 \\"by_term\" (a payment term), \"on_its_date\" (the date entered with the commitment), \"created_by_term\" (a commitment a term created). \
-                \With \"agent\", only the rows this agent provides or receives. "
+                \With \"agent\", only the rows this agent provides or receives. \
+                \With \"group\", only the rows of what was put in that group, and of what terms made of it: an invoice is a group \
+                \(add_group, with \"holds\": \"commitment\") in which put_in_group puts the two commitments of each of its lines, \
+                \and the schedule of that group is what the invoice asks for, tax included, and what is left to pay on it. \
+                \A row a term made follows what fired the term, so the invoice of one call on a volume holds that call alone, \
+                \not the money owed for the whole volume, which the other calls share. \
+                \A credit note put in the group of its invoice shows beside it. "
                     <> asOfHelp
                     <> "\"problems\" lists what could not be computed."
             }
@@ -103,8 +115,13 @@ scheduleView =
             let s = seenOn i.asOf now
                 book = schedule s
                 concerns row = maybe True (\who -> row.provider == who || row.receiver == who) i.agent
+                gathered row = maybe True (\group -> any (elem group . groupsOf s) (gatheredBy row)) i.group
             traverse_ (found "agent" s.agents) i.agent
-            pure DueRows{rows = map (dueRow s) (filter concerns book.rows), problems = told book.problems}
+            for_ i.group $ \group -> do
+                held <- kindOf . (.scope) <$> found "group" s.groups group
+                unless (held `elem` [Just (TType TType.Commitment), Just (TType TType.Event)]) $
+                    Left (InvalidInput "The schedule of a group is asked of a group that holds commitments or events: this one holds something else.")
+            pure DueRows{rows = map (dueRow s) (filter (\row -> concerns row && gathered row) book.rows), problems = told book.problems}
         )
 
 dueRow :: State -> Row -> DueRow
