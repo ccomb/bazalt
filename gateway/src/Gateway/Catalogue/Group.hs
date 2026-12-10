@@ -180,7 +180,8 @@ setFigure =
                 \The quantity of a commitment type reads a figure by this name, so spell it there as here. \
                 \\"since\" is the day the figure holds from: a commitment reads the figures that hold on the day it was agreed, \
                 \so a rate that changes on 1 January leaves what was agreed before as it is. Without \"since\" the figure holds from the beginning, \
-                \and setting it again that way corrects it: every quantity computed from it changes, those already agreed included. \
+                \and setting it again that way corrects it: every quantity computed from it changes, those already agreed included, \
+                \up to the next day the figure was set from: a value set from a later day is kept. \
                 \A figure set from a day is corrected by naming that same day again."
             }
         ( \_ s (i :: SetFigure) -> do
