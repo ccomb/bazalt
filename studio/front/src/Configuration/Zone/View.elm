@@ -32,6 +32,8 @@ displayZone s zone t uuid =
                     _ ->
                         ""
             )
+        -- a display that gives nothing for an item, like the name of one that has none, leaves its uuid
+        |> Maybe.map (ifEmpty (Uuid.toString uuid))
         |> Maybe.withDefault (Uuid.toString uuid)
 
 

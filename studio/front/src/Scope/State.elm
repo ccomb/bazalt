@@ -139,8 +139,9 @@ getUpper types scope =
                 |> Maybe.withDefault (HasType (Type.TType tt))
                 |> Just
 
+        -- above a kind there is only everything: what is configured for anything holds for every item that has nothing closer
         HasType _ ->
-            Nothing
+            Just Anything
 
         HasUserType t typeUuid ->
             Dict.get (Uuid.toString typeUuid) types

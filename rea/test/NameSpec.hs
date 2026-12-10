@@ -62,6 +62,14 @@ spec = do
     it "shows the uuid of an item when no display is configured for it" $ do
         display association MenuZone agents alix `shouldBe` UUID.toText alix
         card association (TType TType.Contract) (nth 99) `shouldBe` UUID.toText (nth 99)
+    it "shows an item as configured for anything when nothing closer is configured" $ do
+        let forAnything = apply (Configured (ZoneDisplay SmallcardZone [Zone.Fixed "Any"] Anything)) association
+        -- a contract has no display of its own in this journal, an agent has the one of its kind
+        card forAnything (TType TType.Contract) (nth 99) `shouldBe` "Any"
+        card forAnything agents alix `shouldBe` "Alix"
+    it "shows the uuid of an item its display gives nothing for" $ do
+        let byName = apply (Configured (ZoneDisplay SmallcardZone [Zone.IdentifierName "Name"] Anything)) association
+        card byName (TType TType.Contract) (nth 99) `shouldBe` UUID.toText (nth 99)
     it "prefers the display of the item, then of its type, then of a parent type, then of its kind" $ do
         let sam = nth 12
             byKind = after [AddedAgent (Agent TType.Agent sam volunteer), named agents sam "Sam"]
