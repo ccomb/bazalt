@@ -388,9 +388,9 @@ validate s m =
         due =
             DateTime.View.toPosix m.calendar
 
-        -- what places a commitment in an agreement is written through the
-        -- gateway: the page shows none of it, and saves what the journal
-        -- holds at that moment, as it is
+        -- what places a commitment in an agreement is said on the page that
+        -- shows the commitment: this one shows none of it, and saves what the
+        -- journal holds at that moment, as it is
         known =
             Dict.get (Uuid.toString m.uuid) s.state.commitments
     in

@@ -288,7 +288,8 @@ that holds from the latest instant, applies each group link as it arrives,
 and computes with both whatever the day. Only the `rea` library reads the
 values and the groups of the day a quantity was agreed on
 (`docs/adr/0028`, `docs/adr/0029`). A commitment entered in the studio is
-written as agreed on the day it is due, so it reads those of that day. The
+written as agreed on the day it is due, so it reads those of that day,
+until its page says another day. The
 studio writes group links that hold from the beginning: removing there a
 link that holds from a day is refused by `rules`, and changes nothing in the
 journal's state under `dumb`, where the studio shows it gone.
