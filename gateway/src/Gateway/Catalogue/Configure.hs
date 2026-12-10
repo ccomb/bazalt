@@ -29,7 +29,7 @@ import EventType.EventType qualified as EventType
 import Expression.Unary qualified as U
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, namedBy, naming, processKind, resourceKind, resourceTypeKind, single)
-import Gateway.Catalogue.Group (Factor, productOf, roundedBy)
+import Gateway.Catalogue.Group (Factor, productOf, roundedBy, roundedByFigure, stepFigure)
 import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedAgent, AddedAgentType, AddedCommitmentType, AddedContract, AddedContractType, AddedEventType, AddedProcess, AddedProcessType, AddedResource, AddedResourceType, DefinedEquivalence))
@@ -154,6 +154,7 @@ data AddCommitmentType = AddCommitmentType
     , receivers :: Maybe UUID
     , quantity :: Maybe [Factor]
     , roundTo :: Maybe Quantity
+    , roundToFigure :: Maybe Factor
     , rounding :: Maybe Rounding
     }
     deriving stock (Generic)
@@ -188,18 +189,29 @@ addCommitmentType =
                 \for a fee that is a share of the member's own income, is {\"from\": \"own_figure\", \"figure\": its name, \"of\": \"provider\" or \"receiver\"}. \
                 \\"round_to\" rounds that computed quantity to the nearest multiple of a step, a half going away from zero: 1 for a fee in whole euros \
                 \(202.50 becomes 203), 0.01 for the cent. It is given only with \"quantity\". \
-                \\"rounding\" says which multiple is taken, and is given only with \"round_to\": \"nearest\" when left out, \"up\" for a fee \
+                \\"round_to_figure\" takes its place when the step changes from a day, fees counted to the cent until 2027 and in whole euros from 2028: \
+                \it is one factor that is a figure, written like those of \"quantity\", and the step is the value of that figure on the day the promise \
+                \is agreed. Set the figure with set_figure, 0.01 from the beginning then 1 with \"since\" 2028-01-01, on what carries it: \
+                \the one who is owed every fee ({\"from\": \"own_figure\", \"figure\": \"Fee step\", \"of\": \"receiver\"}), or a group. \
+                \A promise agreed on a day the figure has no value, or the value zero, has no quantity, and says so. \
+                \Nothing refuses a figure below zero: it rounds \"up\" for \"down\" and \"down\" for \"up\", so set the step above zero. \
+                \\"rounding\" says which multiple is taken, and is given only with \"round_to\" or \"round_to_figure\": \"nearest\" when left out, \"up\" for a fee \
                 \rounded up to the next euro (202.01 becomes 203), \"down\" for the one below (202.99 becomes 202). \
                 \agree_exchange then takes this quantity when a promise of this type gives none. Leave \"quantity\" out for an ordinary type. \
                 \The identifier of the new type is the \"uuid\" of the first fact written."
             }
         ( \context s (i :: AddCommitmentType) -> do
             let u = derivedUuid context "commitment type"
-            quantity <- case (i.quantity, i.roundTo, i.rounding) of
+            rounded <- case (i.roundTo, i.roundToFigure) of
+                (Nothing, Nothing) -> Right Nothing
+                (Just step, Nothing) -> Right (Just (`roundedBy` step))
+                (Nothing, Just step) -> Just . roundedByFigure <$> stepFigure step
+                (Just _, Just _) -> Left (InvalidInput "\"round_to\" is a step that never changes and \"round_to_figure\" one that is read from a figure: give one of the two.")
+            quantity <- case (i.quantity, rounded, i.rounding) of
                 (Nothing, Nothing, Nothing) -> Right asked
-                (Nothing, Just _, _) -> Left (InvalidInput "\"round_to\" rounds a computed quantity: give \"quantity\" with it, or leave both out.")
-                (_, Nothing, Just _) -> Left (InvalidInput "\"rounding\" says which way \"round_to\" rounds a computed quantity: give \"quantity\" and \"round_to\" with it, or leave it out.")
-                (Just factors, step, chosen) -> maybe id (roundedBy (maybe U.Nearest way chosen)) step <$> productOf factors
+                (Nothing, Just _, _) -> Left (InvalidInput "\"round_to\" and \"round_to_figure\" round a computed quantity: give \"quantity\" with one of them, or leave them out.")
+                (_, Nothing, Just _) -> Left (InvalidInput "\"rounding\" says which way a computed quantity is rounded to its step: give \"quantity\" and a step with it, \"round_to\" or \"round_to_figure\", or leave it out.")
+                (Just factors, step, chosen) -> maybe id ($ maybe U.Nearest way chosen) step <$> productOf factors
             AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) `namedBy` naming s (HType HType.CommitmentType) u i.name
         )
 

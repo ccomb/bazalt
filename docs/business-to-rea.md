@@ -42,6 +42,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | processing by a subcontractor | Conversion | |
 | scale, index, rate | Value and Expression; the gateway calls a Value a figure, since it calls value what an event is worth | association |
 | fee that is a share of the member's own income | Expression that reads a Value of the provider of the Commitment itself, not of a Group it is in | the income is a Value of the Agent, which holds from a day like any other |
+| fees in whole euros from a given year on | Expression that rounds to a step read from a figure that holds from a day | `round_to_figure` of a commitment type ([ADR 0031](adr/0031-a-computed-quantity-is-rounded-in-its-formula.md)) |
 | fee in whole euros, fee rounded up to the next euro, amount rounded to the cent | Expression that rounds its quantity to a step: to the nearest, up or down | the rounding belongs to the rule ([ADR 0031](adr/0031-a-computed-quantity-is-rounded-in-its-formula.md)) |
 | price or rate voted for next year | Value that holds from a day | what was agreed before keeps its price ([ADR 0028](adr/0028-a-figure-holds-from-a-day.md)) |
 | subscription whose price depends on a category | exchange whose return is a Commitment with no quantity typed: its type computes it from the figure of the member's Group | workshop |

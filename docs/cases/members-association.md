@@ -30,7 +30,10 @@ who has it, with nothing else to touch.
 
 The fees of this case are counted to the cent. An association that counts
 its fees in whole euros says so in the rule itself: a fee of 202.50 € is
-then 203 €, and it is still nobody's job to type it.
+then 203 €, and it is still nobody's job to type it. An association that
+decides it for the fees of 2028 onwards gives the rule a step that holds
+from a day, 0.01 € then 1 € from 1 January 2028: the fees agreed before
+keep their cents.
 
 ## The year 2026
 

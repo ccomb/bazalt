@@ -13,6 +13,8 @@ module Gateway.Catalogue.Group (
     Factor,
     productOf,
     roundedBy,
+    roundedByFigure,
+    stepFigure,
 ) where
 
 import Data.Aeson (FromJSON)
@@ -242,3 +244,19 @@ refused where every fact is, by the ontology, as the step of a term is.
 -}
 roundedBy :: U.Way -> Quantity -> Expression -> Expression
 roundedBy way step = Unary (U.Round (exact step) way)
+
+{- | The quantity brought to a multiple of a step that is itself computed, a
+figure that holds from a day: the quantity counted in steps, rounded to the
+unit, then counted back. A step of zero has no inverse, so the quantity has
+no value and says why. A step below zero is not refused, since a formula
+cannot tell the sign of a figure: it rounds up for down.
+-}
+roundedByFigure :: Expression -> U.Way -> Expression -> Expression
+roundedByFigure step way quantity = Binary Multiply step (Unary (U.Round 1 way) (Binary Multiply quantity (Unary U.Inv step)))
+
+-- | The step a figure gives. A number is refused: it is the step that never changes, which the ontology checks.
+stepFigure :: Factor -> Either Refusal Expression
+stepFigure f = case f.from of
+    Number -> Left (InvalidInput "\"round_to_figure\" is a figure: for a step that is a number, give \"round_to\".")
+    Figure -> factor f
+    OwnFigure -> factor f
