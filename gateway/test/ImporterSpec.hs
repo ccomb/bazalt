@@ -46,6 +46,8 @@ data Told = Told
     -- ^ One kilo of kesar purée delivered for the volume Givre et Fils agreed on, which is of alphonso purée and has room left.
     , credited :: IO ()
     -- ^ On 18 June the keeper takes 36.00 € off the storage of the lot A-01: a credit note, entered when asked.
+    , lowered :: IO ()
+    -- ^ On 22 June the grower takes 540.00 € off the price of the lot A-01, and no goods come back: entered when asked.
     }
 
 {- | A State that collects a tax under its law, and the currency it is owed
@@ -191,7 +193,14 @@ story d = do
             (back, refund) <- exchange creditContract "2026-06-18" (promise serviceOrder (soleil, quai) storage 1 "2026-06-18") (promise moneyOwed (quai, soleil) euro 36 "2026-07-01")
             void $ event serviceCredited (soleil, quai) storage 1 "2026-06-18" [(back, 1)] (Just d1)
             onInvoice [back, refund]
-    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, calls, storageInvoice, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
+        lowered = do
+            -- a resource type made for the reduction: the purée named would show one kilo less in the stock of the importer
+            reduction <- new d "add_type" ["kind" =: "resource_type", "name" =: "Price reduction"]
+            purchaseCredited <- new d "add_event_type" ["name" =: "Goods bought abroad, credited", "parent" .= boughtAbroad, "hands_over" =: "rights_back"]
+            loweredContract <- new d "add_item" ["kind" =: "contract", "name" =: "Price lowered on the lot A-01", "type" .= plainTerms]
+            (back, _) <- exchange loweredContract "2026-06-22" (promise goodsOrder (soleil, ratna) reduction 1 "2026-06-22") (promise moneyOwed (ratna, soleil) euro 540 "2026-07-22")
+            void $ event purchaseCredited (soleil, ratna) reduction 1 "2026-06-22" [(back, 1)] (Just d1)
+    pure Told{lowered, soleil, quai, france, switzerland, euro, pallet, givreVolume, calls, storageInvoice, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
 
 {- | A line of a schedule as the case writes it: the day, the currency, the
 way and the amount. The lines of one day come in the order of the identifiers
@@ -337,7 +346,7 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         (huge, nowhere) `shouldBe` (Just "invalid input", Just "not found")
 
     it "takes a credit note for storage handed back to the keeper, under an event type that says so: the deal costs less and the tax goes back to the State" $ \(d, told) -> do
-        -- last, so that no other example sees the credit
+        -- after every example that reads the figures before the credit; only the price lowered, below, comes after and builds on it
         told.credited
         deal <- ask d "process_summary" ["process" .= told.d1, "agent" .= told.soleil, "valued_in" .= told.euro]
         (at ["cost"] deal, at ["revenue"] deal, map (at ["value"]) (rowsAt ["given_back"] deal)) `shouldBe` (n 21492, n 16560, [n 36])
@@ -358,3 +367,16 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
                            , ("Soleil Import", "Entrepôts du Quai", n 410.40, n 367.20)
                            , ("Soleil Import", "French State", n 7.20, n (-61.20))
                            ]
+
+    it "lowers the price of a lot with no goods coming back: the deal costs 540 € less, and the importer owns as much purée as owned" $ \(d, told) -> do
+        -- after the credit note, which the figures below include
+        let purée = fmap (\answer -> [(at ["resource", "name"] row, at ["owns"] row) | row <- rowsAt ["rows"] answer, at ["counted_in", "name"] row `elem` ["Alphonso mango purée", "Kesar mango purée"]]) (ask d "stock" ["agent" .= told.soleil, "as_of" =: "2026-06-30"])
+        owned <- purée
+        told.lowered
+        deal <- ask d "process_summary" ["process" .= told.d1, "agent" .= told.soleil, "valued_in" .= told.euro]
+        (at ["cost"] deal, at ["revenue"] deal) `shouldBe` (n 20952, n 16560)
+        map (\field -> at ["margin", field] deal) ["bought", "unit_cost", "cost_of_sold", "margin"] `shouldBe` [n 18000, n 1.164, n 8380.80, n 8179.20]
+        purée `shouldReturn` owned
+        owned `shouldMatchList` [("A-01", n 10800), ("K-01", n 2000)]
+        falling <- ask d "agent_schedule" ["agent" .= told.soleil]
+        [(way, amount) | (due, currency, way, amount) <- cash falling, due == "2026-07-22", currency == "Euro"] `shouldBe` [("receives", n 540)]

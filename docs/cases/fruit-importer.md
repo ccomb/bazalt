@@ -211,10 +211,26 @@ The figures above are those before this credit. After it:
   181.50 €: the 7.20 € of tax it had recovered go back;
 - on 1 July it pays 410.40 € and receives 43.20 €.
 
+## A price lowered
+
+On 22 June, Ratna Orchards takes 540.00 € off the price of the lot A-01,
+with no tax, and owes them to Soleil Import on 22 July. No goods come
+back: the lot stays 18,000 kg. Soleil Import hands back one "price
+reduction", a resource type made for it, for the deal D1, and the grower
+owes 540.00 € in return. Naming the purée instead would leave Soleil
+Import one kilo short in its stock.
+
+After the credit note above and this reduction:
+
+- the deal D1 costs 20,952.00 €, which is 1.164 € per kg. What was sold
+  cost 8,380.80 € and the margin is 8,179.20 €;
+- Soleil Import still owns 10,800 kg of the lot A-01;
+- on 22 July it receives 540.00 €.
+
 ## Goods a customer returns
 
-Instead of that credit: on 25 May, Givre et Fils returns 100 kg of the lot
-A-01, and Soleil Import owes it their price, 230.00 €, with the tax of
+With neither the credit note nor the price lowered above: on 25 May,
+Givre et Fils returns 100 kg of the lot A-01, and Soleil Import owes it their price, 230.00 €, with the tax of
 5.5 %: 242.65 €. The event is a "food returned in France".
 
 - the deal D1 has sold 7,100 kg for 16,330.00 €. What was sold cost
