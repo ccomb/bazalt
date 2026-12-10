@@ -315,41 +315,26 @@ update msg model =
                 Cmd.none
 
               else
-                Cmd.batch <|
-                    List.map
-                        (\pm ->
-                            WS.wsSend <|
-                                Message.messageEncoder pm
-                        )
-                        (model.state.pendingMessages
-                            |> Dict.values
-                            |> List.filter
-                                (.meta >> .flow >> (==) Requested)
-                        )
-                        ++ [ WS.wsSend <| Message.messageEncoder message ]
+                -- the connection says who is there before anything else is sent
+                send (message :: waiting model)
             )
 
         StoreMessagesToSend messages ->
             ( { model | currentSeed = newSeed, iostatus = ESStoring }
-            , Cmd.batch <| List.map (Message.messageEncoder >> Message.storeMessagesToSend) <| messages
+            , Message.storeMessagesToSend (Encode.list Message.messageEncoder messages)
             )
 
         MessagesStoredTosend msgstr ->
-            case decodeValue Message.messageDecoder msgstr of
+            case decodeValue (Decode.list Message.messageDecoder) msgstr of
                 Ok stored ->
                     if model.wsstatus == WSOpen then
                         ( { model | iostatus = ESReading }
                         , Cmd.batch
-                            (Message.readMessages Encode.null
-                                :: -- send the new message and the pending Requested ones
-                                   (List.map (\pending -> wsSend <| Message.messageEncoder pending) <|
-                                        List.filter
-                                            (.meta >> .flow >> (==) Requested)
-                                        <|
-                                            Dict.values model.state.pendingMessages
-                                   )
-                                ++ [ wsSend <| Message.messageEncoder stored ]
-                            )
+                            [ Message.readMessages Encode.null
+
+                            -- what still waits was made before the new messages
+                            , send (waiting model ++ stored)
+                            ]
                         )
 
                     else
@@ -425,6 +410,25 @@ update msg model =
 
                 Nothing ->
                     ( { model | iostatus = IOError "Invalid seed generated" }, Cmd.none )
+
+
+{-| The requests still without an answer, in the order they were made.
+-}
+waiting : Model -> List Message
+waiting model =
+    model.state.pendingMessages
+        |> Dict.values
+        |> List.filter (.meta >> .flow >> (==) Requested)
+        |> List.sortBy (getTime >> posixToMillis)
+
+
+{-| Send messages to the store in the order of the list. They go in one
+command: the commands of a batch are not run in the order they are written,
+and a fact that reaches the store before the one it names is refused.
+-}
+send : List Message -> Cmd msg
+send =
+    Encode.list Message.messageEncoder >> wsSend
 
 
 initiateConnection : Uuid -> Model -> Cmd Msg

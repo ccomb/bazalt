@@ -62,56 +62,41 @@
             app.ports.newSeed.send(getRandomInts(5));
         })
 
-        // store an message to IDB
-        const store = function (send) {
-            return function (message) {
-                console.log("ELM port storeMessages")
-                console.log("JS IDB store(message): " + message)
+        // keep messages in IDB in the order of the list, in one transaction
+        // (all of them or none), then hand them back together through the port
+        const store = function (port) {
+            return function (messages) {
+                const refuse = function (err) {
+                    console.log(err);
+                    messages.forEach(function (message) {
+                        message.meta.flow = { type: "Error", value: err };
+                        app.ports.wsSendStatus.send(message);
+                    });
+                }
                 let request = window.indexedDB.open('messagestore', ${IDBVERSION});
                 request.onsuccess = function (e) {
                     const db = e.target.result;
                     const transaction = db.transaction(['messages'], 'readwrite');
                     transaction.oncomplete = function (e) {
-                        console.log("JS IDB transaction.oncomplete")
+                        port.send(messages);
                     }
-                    transaction.onerror = function (e) {
-                        const err = "IndexedDB transaction error while storing messages:" + transaction.error;
-                        console.log(err);
-                        message.meta.flow = { type: "Error", value: err };
-                        app.ports.wsSendStatus.send(message);
+                    transaction.onabort = function (e) {
+                        refuse("IndexedDB transaction error while storing messages:" + transaction.error);
                     }
-                    console.log("JS IDB messages.forEach transaction.objectStore('messages').add(message): " + message.what)
-                    const addrequest = transaction.objectStore('messages').add(message)
-                    addrequest.onsuccess = (e) => {
-                        if (send) {
-                            console.log("-> ELM port messagesStoredToSend")
-                            app.ports.messagesStoredToSend.send(message);
-                        } else {
-                            console.log("-> ELM port messagesStored")
-                            app.ports.messagesStored.send(message);
-                        }
-                    }
-                    addrequest.onerror = (e) => {
-                        const err = "IndexedDB store request error: " + addrequest.error;
-                        console.log(err);
-                        message.meta.flow = { type: "Error", value: err };
-                        app.ports.wsSendStatus.send(message);
-                        addrequest.transaction.abort()
-                    }
+                    messages.forEach(function (message) {
+                        transaction.objectStore('messages').add(message);
+                    });
                     db.close()
                 }
                 request.onerror = (e) => {
-                    const err = "IndexedDB could not be opened to store messages: " + request.error;
-                    console.log(err);
-                    message.meta.flow = { type: "Error", value: err };
-                    app.ports.wsSendStatus.send(message);
+                    refuse("IndexedDB could not be opened to store messages: " + request.error);
                 }
             };
         };
-        // store an message to IDB
-        app.ports.storeMessages.subscribe(store(false));
-        // store messages to IDB then answer to send them through WS
-        app.ports.storeMessagesToSend.subscribe(store(true));
+        // a message received from the store is kept
+        app.ports.storeMessages.subscribe(function (message) { store(app.ports.messagesStored)([message]) });
+        // the messages of one action are kept, then given back to be sent through WS in their order
+        app.ports.storeMessagesToSend.subscribe(store(app.ports.messagesStoredToSend));
 
         // read messages from IDB
         app.ports.readMessages.subscribe(function () {
@@ -181,14 +166,15 @@
 
         // Elm asks to send messages to WS
         console.log("JS WS app.ports.wsSend.subscribe")
-        app.ports.wsSend.subscribe(function (message) {
+        // the messages come as one list, sent in its order
+        app.ports.wsSend.subscribe(function (messages) {
             if (window.socket) {
-                console.log("ELM port wsSend")
-                console.log("JS WS window.socket.send(message): " + message)
-                window.socket.send(JSON.stringify(message));
-                console.log("ELM wsSendStatus")
-                // TODO what if the send fails?
-                app.ports.wsSendStatus.send(message);
+                messages.forEach(function (message) {
+                    console.log("JS WS window.socket.send(message): " + message)
+                    window.socket.send(JSON.stringify(message));
+                    // TODO what if the send fails?
+                    app.ports.wsSendStatus.send(message);
+                });
             } else console.log("no websocket to send messages");
         });
 
