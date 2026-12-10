@@ -1,4 +1,4 @@
-module Configuration.Zone exposing (all, compare, toDesc)
+module Configuration.Zone exposing (all, compare, orElse, toDesc)
 
 import Ontology.Configuration.Zone exposing (Zone(..))
 
@@ -6,6 +6,17 @@ import Ontology.Configuration.Zone exposing (Zone(..))
 all : List Zone
 all =
     [ SmallcardZone, MenuZone ]
+
+
+orElse : Zone -> Maybe Zone
+orElse zone =
+    -- the zone whose display serves when none is configured for this one
+    case zone of
+        SmallcardZone ->
+            Nothing
+
+        MenuZone ->
+            Just SmallcardZone
 
 
 toString : Zone -> String

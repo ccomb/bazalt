@@ -60,8 +60,11 @@ spec = do
     it "shows a membership from what flows, who receives and who provides" $
         card association events alixMembership `shouldBe` "Membership of Alix to Hill Walkers"
     it "shows the uuid of an item when no display is configured for it" $ do
-        display association MenuZone agents alix `shouldBe` UUID.toText alix
         card association (TType TType.Contract) (nth 99) `shouldBe` UUID.toText (nth 99)
+    it "shows in the menu the small card title of an item, until a menu title is configured" $ do
+        display association MenuZone agents alix `shouldBe` "Alix"
+        let withMenu = apply (Configured (ZoneDisplay MenuZone [Zone.Fixed "Agent"] (HasType agents))) association
+        display withMenu MenuZone agents alix `shouldBe` "Agent"
     it "shows an item as configured for anything when nothing closer is configured" $ do
         let forAnything = apply (Configured (ZoneDisplay SmallcardZone [Zone.Fixed "Any"] Anything)) association
         -- a contract has no display of its own in this journal, an agent has the one of its kind
