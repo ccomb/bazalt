@@ -253,7 +253,10 @@ process stays until the events that fulfil it or belong to it are taken
 back. A correction that leaves a commitment fulfilled beyond its new promise
 is not refused: a view lists it (`docs/adr/0023`). After an outage, `rules`
 answers the waiting requests in the order the store sent them, not by their
-time: an interface gives one time to all the facts of one action.
+time: a fact is checked against those the store received before it, and the
+clocks of two interfaces do not say which of their facts came first. Within
+one action, the studio and the gateway date each fact just after the one
+before and send them in that order.
 
 **The gateway checks first** (`docs/adr/0018`): before it sends the facts
 of a command it runs the same `Rea.Rules.check` on each, against what the
