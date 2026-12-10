@@ -175,6 +175,22 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid toTheEuro, "in_return" .= told.unsaid toTheEuro]
         for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 203, n 203]
 
+    it "rounds a computed quantity to a step that is a figure: fees to the cent, then in whole euros from 2028, under one type" $ \(d, told) -> do
+        let half = object ["from" =: "number", "number" .= n 202.5]
+            step = object ["from" =: "own_figure", "figure" =: "Fee step", "of" =: "provider"]
+        void $ write d "set_figure" ["on" .= told.jardiniers, "name" =: "Fee step", "value" .= n 0.01]
+        void $ write d "set_figure" ["on" .= told.jardiniers, "name" =: "Fee step", "value" .= n 1, "since" =: "2028-01-01"]
+        dated <- new d "add_commitment_type" ["name" =: "Fee to the step of its year", "quantity" .= [half], "round_to_figure" .= step]
+        let agreedOn day = do
+                contract <- oneMore d told
+                promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: day, "given" .= told.unsaid dated, "in_return" .= told.unsaid dated]
+                for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c])
+        traverse agreedOn ["2027-01-05", "2028-01-05"] `shouldReturn` [[n 202.5, n 202.5], [n 203, n 203]]
+        -- one step or the other, and a way only with a step
+        refused d "add_commitment_type" ["name" =: "Two steps", "quantity" .= [half], "round_to" .= n 1, "round_to_figure" .= step] `shouldReturn` Just "invalid input"
+        refused d "add_commitment_type" ["name" =: "A way to nothing", "quantity" .= [half], "rounding" =: "up"] `shouldReturn` Just "invalid input"
+        refused d "add_commitment_type" ["name" =: "A number for a figure", "quantity" .= [half], "round_to_figure" .= half] `shouldReturn` Just "invalid input"
+
     it "computes a quantity from a figure of the member itself, the one that holds on the day agreed" $ \(d, told) -> do
         -- a member the case does not have: a pensioner, whose fee is a share of the pension
         dora <- new d "add_item" ["kind" =: "agent", "name" =: "Dora", "type" .= told.person]

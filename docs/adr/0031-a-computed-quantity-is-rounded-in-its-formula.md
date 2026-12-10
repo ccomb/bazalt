@@ -52,6 +52,14 @@ the step that quantity is rounded to, and the way.
   multiplying it is not rounding the fee. The gateway rounds the whole
   quantity; the studio lets the operator be put anywhere, to the unit or
   to the cent.
+- A step that changes from a day needs no new operator. Fees counted to
+  the cent until 2027 and in whole euros from 2028 are the fee counted in
+  steps, rounded to the unit, then counted back: step × round(fee ÷ step),
+  with the step a figure that holds from a day
+  ([ADR 0028](0028-a-figure-holds-from-a-day.md)). The gateway writes that
+  formula when a commitment type names a figure for its step. A figure of
+  zero gives no value; one below zero is not refused, and rounds up for
+  down.
 - A term of a contract type has one way to round, to the nearest: a tax
   rounded up cannot be said yet.
 - The way the two other operators on one quantity are written in a message
