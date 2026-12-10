@@ -92,8 +92,9 @@ holds for a contract type entered again without a term, with a term
 ended earlier, or removed: it is refused while an event fulfils a
 commitment that would no longer be created. So is any fact that changes an item, a
 type, a contract or an equivalence already in the journal: `Rea.Rules`
-holds the cases. A value or a group link corrected afterwards is not
-checked. And a
+holds the cases. What a computed quantity reads is not checked: a value or a
+group link corrected afterwards, a group or a group type moved, a group
+removed. And a
 correction can leave a commitment fulfilled beyond what it now promises: a
 view lists these.
 
