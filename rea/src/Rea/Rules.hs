@@ -14,6 +14,7 @@ module Rea.Rules (
     check,
     checkFrom,
     checkMessage,
+    room,
 ) where
 
 import Agent.Agent (Agent (..))
@@ -381,12 +382,7 @@ checkFulfilment :: State -> Fulfilment -> Either Refusal ()
 checkFulfilment s f = do
     e <- found s (TType TType.Event) s.events f.event
     done <- first Uncomputable (fulfilledOf after l f.commitment)
-    (promised, promise, doubts) <- case Map.lookup f.commitment after.commitments of
-        Just c -> do
-            follow <- first Uncomputable (followUp after l c)
-            -- a happening that could not be read may be one whose terms add to this price
-            pure (whatFlows c.flow, follow.promise - follow.called + addedTo after l c, unread)
-        Nothing -> maybe (Left (Unknown (TType TType.Commitment) f.commitment)) (\created -> Right (created.resourceType, created.amount, [])) (find ((== f.commitment) . (.uuid)) outcome.created)
+    (promised, promise, doubts) <- promiseOf after l f.commitment
     inKind s f.commitment e.flow promised
     refuseIf (done > promise) $ case doubts of
         [] -> FulfilledBeyondPromise f.commitment (done - promise)
@@ -394,8 +390,40 @@ checkFulfilment s f = do
   where
     after = apply (Fulfilled f) s
     l = links after
+
+{- | What a commitment can be fulfilled for in all: the thing it promises,
+how much of it once what is called on it is taken off and what terms add to
+its price is counted, and what leaves that price in doubt.
+-}
+promiseOf :: State -> Links -> UUID -> Either Refusal (UUID, Rational, [Problem])
+promiseOf s l u = case Map.lookup u s.commitments of
+    Just c -> do
+        follow <- first Uncomputable (followUp s l c)
+        -- a happening that could not be read may be one whose terms add to this price
+        pure (whatFlows c.flow, follow.promise - follow.called + addedTo s l c, unread)
+    Nothing -> maybe (Left (Unknown (TType TType.Commitment) u)) (\created -> Right (created.resourceType, created.amount, [])) (find ((== u) . (.uuid)) outcome.created)
+  where
     -- the terms of the whole journal: read only for a commitment a term created, and for the doubt of a refusal
-    (unread, outcome) = outcomesWithDoubts after l
+    (unread, outcome) = outcomesWithDoubts s l
+
+{- | How much more a commitment can be fulfilled for before a fulfilment is
+refused as beyond its promise: what 'check' allows, for whoever wants to
+fulfil it for all that fits. Offered more than that, it takes that much, or
+refuses when its price is in doubt: a term that could not be computed may
+add to it, and what does not fit may be owed after all.
+-}
+room :: State -> UUID -> Rational -> Either Refusal Rational
+room s u offered = do
+    (_, promise, doubts) <- promiseOf s l u
+    done <- first Uncomputable (fulfilledOf s l u)
+    let left = promise - done
+    if offered <= left
+        then Right offered
+        else case doubts of
+            [] -> Right left
+            doubt : _ -> Left (FulfilledBeyondKnownPromise u (offered - left) doubt)
+  where
+    l = links s
 
 {- | A fact does not undo a commitment a term created while an event
 fulfils it: that event has to be taken back first (ADR 0023).

@@ -13,8 +13,9 @@ module Gateway.Catalogue.Record (
 import Commitment.Commitment (Commitment (..))
 import Commitment.Fulfilment (Fulfilment (..))
 import CommitmentType.CommitmentType (CommitmentType (..))
+import Control.Monad (foldM)
 import Data.Aeson (FromJSON)
-import Data.Bifunctor (bimap)
+import Data.Bifunctor (bimap, first)
 import Data.Foldable (toList)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
@@ -28,8 +29,10 @@ import Gateway.Catalogue.Common qualified as Kind (Kind (..))
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Payload (Payload (..))
 import Process.Reconcile (Reconciliation (..))
+import Rea.Exchange qualified as Exchange (Links (..), links, moved)
 import Rea.Process (At (..), Key (..), split)
-import Rea.State (FulfilmentKey (..), State (..))
+import Rea.Rules qualified as Rules
+import Rea.State (FulfilmentKey (..), State (..), apply)
 import Typed.Type qualified as TType
 
 recording :: [Operation State]
@@ -184,7 +187,7 @@ addCall =
 -- | A part of an event that fulfils a commitment.
 data Part = Part
     { commitment :: UUID
-    , quantity :: Quantity
+    , quantity :: Maybe Quantity
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed Part
@@ -213,6 +216,8 @@ recordEvent =
                 \over to the \"receiver\": a shipment, a delivery, a payment, a service rendered, goods entering a warehouse. \"type\" is the event type, \
                 \which says whether rights or the thing itself change hands; a delivery from a warehouse is two events, the rights from the seller and the goods \
                 \from the warehouse keeper. \"fulfils\" lists the commitments this event fulfils and for how much each, in the unit of the commitment: \
+                \leave the \"quantity\" of a part out to fulfil the commitment for all that fits, that is what the event has left once the quantities said for the other parts are taken off, up to what is left on the commitment \
+                \(a payment of 200 € on a fee of 180 € settles 180 € and leaves 20 € that fulfil nothing; a quantity beyond what is left is refused); \
                 \one payment can settle several commitments, and what it fulfils can also be said later with assign_event. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
                 \nothing has no value. \"process\" is the process (the deal, the project) the whole event belongs to: its purchases and its sales. \
                 \A payment and a movement of goods belong to no process: the first is not a revenue, the second fulfils nothing. \
@@ -221,21 +226,43 @@ recordEvent =
         ( \context s (i :: RecordEvent) -> do
             flow <- flowOf s i.resource
             let u = derivedUuid context "event"
-            fulfilled <- fulfilling u (fromMaybe [] i.fulfils)
+            fulfilled <- fulfilling s u (Right (exact i.quantity)) (fromMaybe [] i.fulfils)
             pure $
                 AddedEvent Event{what = TType.Event, uuid = u, when = instant i.on, qty = constant i.quantity, type_ = i.type_, provider = i.provider, receiver = i.receiver, flow}
                     : fulfilled
                         <> [Reconciled Reconciliation{qty = exact i.quantity, event = u, process} | process <- toList i.process]
         )
 
-{- | The facts that say which commitments an event fulfils. A part of zero
-or less fulfils nothing, and would still tie the event to the commitment.
+{- | The facts that say which commitments an event fulfils, given what the
+event moved. A part of zero or less fulfils nothing, and would still tie the
+event to the commitment. A part with no quantity takes all that fits: what
+the event has left once the quantities said in the list and what it fulfils
+elsewhere are taken off, up to what the commitment can still be fulfilled
+for. What the event moved is only read for such a part.
 -}
-fulfilling :: UUID -> [Part] -> Either Refusal [Payload]
-fulfilling event = traverse $ \part ->
-    if exact part.quantity > 0
-        then Right (Fulfilled Fulfilment{event, commitment = part.commitment, qty = exact part.quantity})
-        else Left (InvalidInput "A part that fulfils a commitment has a quantity above zero. To say that an event does not fulfil a commitment after all, use unassign_event.")
+fulfilling :: State -> UUID -> Either Refusal Rational -> [Part] -> Either Refusal [Payload]
+fulfilling s event moved parts = snd <$> foldM part (Nothing, []) parts
+  where
+    named = map (.commitment) parts
+    -- what this event already fulfils: the parts named take the place of what was said for their commitments
+    already = (Exchange.links s).fulfilledBy event
+    elsewhere = sum [f.qty | f <- already, f.commitment `notElem` named]
+    replaced commitment = sum [f.qty | f <- already, f.commitment == commitment]
+    said = sum [exact q | Part{quantity = Just q} <- parts]
+    -- what is left for the parts with no quantity: known from the first of them on
+    part (available, written) p = case p.quantity of
+        Just q -> (available,) . (written <>) <$> fulfilment p.commitment (exact q)
+        Nothing -> do
+            free <- maybe ((\whole -> whole - elsewhere - said) <$> moved) Right available
+            qty <- first (Unprocessable . Rules.describe) (Rules.room (without p.commitment) p.commitment free)
+            if qty > 0
+                then (Just (free - qty),) . (written <>) <$> fulfilment p.commitment qty
+                else Left (Unprocessable "Nothing fits. Either the commitment can take nothing more: it is fulfilled in full, or the commitments made within it call all it promises, and one of those is to be fulfilled. Or the event has nothing left that fulfils nothing yet.")
+    fulfilment commitment qty
+        | qty > 0 = Right [Fulfilled Fulfilment{event, commitment, qty}]
+        | otherwise = Left (InvalidInput "A part that fulfils a commitment has a quantity above zero. To say that an event does not fulfil a commitment after all, use unassign_event.")
+    -- the state once what this event said for that commitment is taken back: the part takes its place
+    without commitment = if replaced commitment == 0 then s else apply (Unfulfilled Fulfilment{event, commitment, qty = replaced commitment}) s
 
 data AssignEvent = AssignEvent
     { event :: UUID
@@ -255,12 +282,15 @@ assignEvent =
                 \the part of a payment left over once a fee was corrected, a delivery matched to its order later. \"event\" is the identifier of the event \
                 \and \"fulfils\" lists the commitments with, for each, the whole quantity of this event that fulfils it, in the unit of the commitment: \
                 \it takes the place of what was said before for that event and that commitment, and leaves the other commitments of the event as they are. \
-                \A payment of 200 € of which 180 € settle a fee, then assigned for 200 € to that fee, settles it for 200 €, not for 380 €."
+                \A payment of 200 € of which 180 € settle a fee, then assigned for 200 € to that fee, settles it for 200 €, not for 380 €. \
+                \A part with no \"quantity\" takes all that fits, as in record_event."
             }
         ( \_ s (i :: AssignEvent) ->
             present s (kindType Kind.Event) i.event *> case i.fulfils of
                 [] -> Left (InvalidInput "\"fulfils\" names no commitment: nothing would be written. To take back what an event fulfils, use unassign_event.")
-                parts -> fulfilling i.event parts
+                parts -> do
+                    event <- found "event" s.events i.event
+                    fulfilling s i.event (first unprocessable (Exchange.moved s event)) parts
         )
 
 data UnassignEvent = UnassignEvent

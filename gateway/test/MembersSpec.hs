@@ -42,6 +42,10 @@ data Told = Told
     -- ^ A step the case does not have: step 9.
     , rules :: UUID
     -- ^ The contract type of the memberships.
+    , owing :: UUID -> Value
+    -- ^ Euros Blaise promises the association with no quantity, by a commitment type.
+    , paying :: Scientific -> [Pair]
+    -- ^ Blaise pays that many euros on 1 February.
     , tooMuch :: [Pair]
     -- ^ Chloé pays 150 €, all of it said to answer her fee of 120 €.
     , toNoPerson :: [Pair]
@@ -103,10 +107,10 @@ story d = do
                     ]
             void $ pay d payment (ada, jardiniers) euro 100 "2026-01-15" adaFee 100
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
-            -- Blaise pays 200 €, of which 180 € are all his fee can take
-            blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
+            -- Blaise pays 200 €, said to fulfil his fee for all that fits: 180 € are all his fee can take
+            blaisePaid <- new d "record_event" ["type" .= payment, "provider" .= blaise, "receiver" .= jardiniers, "resource" .= euro, "quantity" .= n 200, "on" =: "2026-01-20", "fulfils" .= [object ["commitment" .= blaiseFee]]]
             let promisedTo receiver kind = object ["type" .= kind, "provider" .= jardiniers, "receiver" .= receiver, "resource" .= membership, "due" =: "2026-01-05"]
-            pure Told{person, promisedTo, jardiniers, fees, blaisePaid, blaiseFee, fullTime, owed, blaise, step7, chloe, step4, newStep, rules, tooMuch, toNoPerson, nextYear, unsaid = promisedTo ada}
+            pure Told{owing = \kind -> object ["type" .= kind, "provider" .= blaise, "receiver" .= jardiniers, "resource" .= euro, "due" =: "2026-03-31"], paying = event payment (blaise, jardiniers) euro, person, promisedTo, jardiniers, fees, blaisePaid, blaiseFee, fullTime, owed, blaise, step7, chloe, step4, newStep, rules, tooMuch, toNoPerson, nextYear, unsaid = promisedTo ada}
         _ -> fail "the case has three members"
 
 -- | One more contract under the rules of the association.
@@ -269,6 +273,30 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
     it "refuses to assign a payment to nothing, or for nothing" $ \(d, told) -> do
         refused d "assign_event" ["event" .= told.blaisePaid, "fulfils" .= ([] :: [Value])] `shouldReturn` Just "invalid input"
         refused d "assign_event" ["event" .= told.blaisePaid, "fulfils" .= [object ["commitment" .= told.blaiseFee, "quantity" .= n 0]]] `shouldReturn` Just "invalid input"
+
+    it "assigns a payment for all that fits when no quantity is said: all of it, then what is left of the fee, then nothing" $ \(d, told) -> do
+        let fitting event = ["event" .= event, "fulfils" .= [object ["commitment" .= told.blaiseFee]]]
+        -- the 200 € of the payment fit in the fee of 300 €, and saying it again changes nothing
+        void $ write d "assign_event" (fitting told.blaisePaid)
+        void $ write d "assign_event" (fitting told.blaisePaid)
+        blaise d told `shouldReturn` (n 300, n 200, n 100)
+        -- of 150 € more, 100 € are all the fee can still take
+        second <- new d "record_event" (told.paying 150 <> ["fulfils" .= [object ["commitment" .= told.blaiseFee]]])
+        blaise d told `shouldReturn` (n 300, n 300, n 0)
+        paid <- ask d "event_follow_up" ["event" .= second]
+        (at ["moved"] paid, at ["assigned"] paid, at ["unassigned"] paid) `shouldBe` (n 150, n 100, n 50)
+        -- a quantity said for another commitment is taken off first, wherever it stands in the list
+        gift <- new d "add_commitment_type" ["name" =: "Gift", "quantity" .= [object ["from" =: "number", "number" .= n 40]]]
+        contract <- oneMore d told
+        promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid gift, "in_return" .= told.owing gift]
+        void $ write d "unassign_event" ["event" .= second, "commitment" .= told.blaiseFee]
+        third <- new d "record_event" (told.paying 110 <> ["fulfils" .= ([object ["commitment" .= told.blaiseFee]] <> [object ["commitment" .= c, "quantity" .= n 30] | c <- drop 1 promised])])
+        split <- ask d "event_follow_up" ["event" .= third]
+        (at ["moved"] split, at ["assigned"] split, at ["unassigned"] split) `shouldBe` (n 110, n 110, n 0)
+        blaise d told `shouldReturn` (n 300, n 280, n 20)
+        void $ write d "assign_event" (fitting second)
+        -- the fee is settled: nothing of another payment fits any more
+        refused d "record_event" (told.paying 10 <> ["fulfils" .= [object ["commitment" .= told.blaiseFee]]]) `shouldReturn` Just "unprocessable"
   where
     blaise d told = (\answer -> (at ["promised"] answer, at ["fulfilled"] answer, at ["left_to_fulfil"] answer)) <$> ask d "follow_up" ["commitment" .= told.blaiseFee]
     chloeFee d told = for (drop 2 told.fees) (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c])
