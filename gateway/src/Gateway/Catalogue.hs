@@ -12,10 +12,12 @@ module Gateway.Catalogue (
 ) where
 
 import Configuration.Zone (Zone (SmallcardZone))
-import Data.Aeson (FromJSON, Object, ToJSON, Value (Object), parseJSON)
-import Data.Aeson.Types (parseEither)
+import ContractType.ContractType qualified as ContractType
+import Data.Aeson (FromJSON, Object, ToJSON, Value (Object), parseJSON, toJSON)
+import Data.Aeson.Types (parseEither, parseMaybe)
 import Data.Bifunctor (first)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.UUID (UUID)
@@ -53,6 +55,7 @@ data Item = Item
     , name :: Text
     , above :: Maybe UUID
     , numbers :: Maybe [Numbered]
+    , terms :: Maybe [Object]
     }
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Item
@@ -71,19 +74,26 @@ listItems =
                 "List every item of one kind, entity or type, with its identifier and the name the configuration gives it. \
                 \\"above\" is the type of an entity, or the parent of a type; it is absent for a type with no parent. \
                 \An item no display is configured for is named by its identifier. \
-                \\"numbers\" gives the numbers the item was given by number_item, each with the name of its numbering; it is absent for an item with none."
+                \\"numbers\" gives the numbers the item was given by number_item, each with the name of its numbering; it is absent for an item with none. \
+                \\"terms\" gives the terms of a contract type as the journal stores them, each with its identifier (\"uuid\"), which remove_term and end_term take; \
+                \there \"since\" and \"ended\" are instants, and \"ended\" is the first instant the term no longer holds, the day after the last day given; \
+                \it is absent for a contract type with none and for every other kind."
             }
         ( \_ state ListItems{kind} ->
             Right . Items $
-                [ Item{id = uuid, name = display state SmallcardZone (kindType kind) uuid, above = entry.above, numbers = given (numbersOf state (kindType kind) uuid)}
+                [ Item{id = uuid, name = display state SmallcardZone (kindType kind) uuid, above = entry.above, numbers = given (numbersOf state (kindType kind) uuid), terms = given (termsOf state uuid)}
                 | (uuid, entry) <- Map.toList state.index
                 , entry.kind == kindType kind
                 ]
         )
 
--- | The numbers of an item, or nothing to say when it has none.
-given :: [Numbered] -> Maybe [Numbered]
-given numbers = if null numbers then Nothing else Just numbers
+-- | The terms of a contract type, as the journal stores them.
+termsOf :: State -> UUID -> [Object]
+termsOf state = maybe [] (mapMaybe (parseMaybe parseJSON . toJSON) . ContractType.terms) . (`Map.lookup` state.contractTypes)
+
+-- | What an item has of something, or nothing to say when it has none.
+given :: [a] -> Maybe [a]
+given said = if null said then Nothing else Just said
 
 newtype WriteFacts = WriteFacts {facts :: [Object]}
     deriving stock (Generic)

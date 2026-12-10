@@ -19,10 +19,12 @@ import Contract.Contract qualified as Contract
 import ContractType.ContractType (ContractType (..))
 import ContractType.Term (Amount (Amount), Creation (Creation), DueStep, Effect (..), Party (TriggerProvider, TriggerReceiver), Share (Share), Term (Term), Trigger (..))
 import ContractType.Term qualified as Term
+import Control.Monad (unless)
 import Data.Aeson (FromJSON)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
+import Data.UUID qualified as UUID
 import EventType.EventType qualified as EventType
 import Expression.Unary qualified as U
 import GHC.Generics (Generic)
@@ -52,6 +54,8 @@ configuring =
     , addPriceAddition
     , addPaymentTerm
     , addCreatedCommitment
+    , removeTerm
+    , endTerm
     , defineEquivalence
     ]
 
@@ -518,6 +522,74 @@ addCreatedCommitment =
                 (Term.Named _, Term.Named _, Just _) -> Left (InvalidInput "\"not_for_type\" is about the party taken from what fired the term, and both parties here are named: it would change nothing.")
                 _ -> Right ()
             withTerm context s i.contractType i.on (Holds i.since i.ended) (Creates (Creation i.type_ provider receiver amount i.expressedIn (maybe Anything (Not . HasUserType (TType TType.Agent)) i.notForType)))
+        )
+
+data RemoveTerm = RemoveTerm
+    { contractType :: UUID
+    , term :: UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed RemoveTerm
+
+removeTerm :: Operation State
+removeTerm =
+    command
+        About
+            { name = "remove_term"
+            , title = "Take a term back from a contract type"
+            , description =
+                "Take back a term entered by mistake on a contract type: a tax at the wrong rate, a due date that should count from another day. \
+                \\"contract_type\" is the contract type and \"term\" the identifier of the term, which the answer of the operation that added it gives \
+                \among the terms of the contract type, and which list_items gives again for the contract types. \
+                \The term then never fired: the instalments, the additions and the commitments it made leave the schedule, for the past as for the future. \
+                \To correct a term, take it back and add it again as it should be: the term added has a new identifier, and so have the commitments \
+                \it creates, so a payment unassigned to take the term back is assigned again, with assign_event, to the commitment the schedule then shows. It is refused while an event fulfils a commitment the term created \
+                \(a tax already paid): take that back first with unassign_event. \
+                \A term that was right and stops holding is not a mistake: use end_term."
+            }
+        ( \_ s (i :: RemoveTerm) -> do
+            (known, _, others) <- termOf s i.contractType i.term
+            pure [AddedContractType known{terms = others []}]
+        )
+
+{- | A contract type, one of its terms, and its terms once others are put
+in the place of that one.
+-}
+termOf :: State -> UUID -> UUID -> Either Refusal (ContractType, Term, [Term] -> [Term])
+termOf s contractType term = do
+    known <- found "contract type" s.contractTypes contractType
+    case break ((== term) . (.uuid)) known.terms of
+        (before, t : after) -> Right (known, t, \instead -> before <> instead <> after)
+        (_, []) -> Left (NotFound ("The contract type " <> UUID.toText contractType <> " has no term with the identifier " <> UUID.toText term <> ". list_items gives the terms of each contract type."))
+
+data EndTerm = EndTerm
+    { contractType :: UUID
+    , term :: UUID
+    , ended :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed EndTerm
+
+endTerm :: Operation State
+endTerm =
+    command
+        About
+            { name = "end_term"
+            , title = "Say the last day a term of a contract type holds"
+            , description =
+                "Say that a term stops holding: a tax whose rate changes on 1 January, a payment rule that a new one replaces. \
+                \\"contract_type\" is the contract type, \"term\" the identifier of the term (list_items gives the terms of each contract type) \
+                \and \"ended\" the last day it holds, that day included. What fired the term up to that day keeps what the term made of it, \
+                \with the same identifiers; what fires after that day no longer sees the term. Then add the term that takes over with its \"since\", \
+                \the day after: for a rate of 20 % from 1 January 2027, end the term of 10 % on 2026-12-31 and add the one of 20 % since 2027-01-01. \
+                \Said again with another day, it moves the last day, and said with no \"ended\" the term holds with no end again. It is refused while an event fulfils a commitment the term created after that day. \
+                \A term that was wrong from the start is not ended but taken back, with remove_term."
+            }
+        ( \_ s (i :: EndTerm) -> do
+            (known, t, others) <- termOf s i.contractType i.term
+            let last_ = instant . succ <$> i.ended
+            unless (all (> t.since) last_) $ Left (InvalidInput "\"ended\" is before the first day this term holds: a term that never held is taken back with remove_term.")
+            pure [AddedContractType known{terms = others [Term t.uuid t.trigger t.since last_ t.effect]}]
         )
 
 -- ---------------------------------------------------------------------------
