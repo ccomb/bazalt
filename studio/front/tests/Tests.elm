@@ -1,15 +1,20 @@
-module Tests exposing (days, fulfilments, numbersShown, refusals, rounding)
+module Tests exposing (days, fulfilments, numbersShown, refusals, rounding, terms)
 
+import ContractType.TermForm as TermForm
 import Day
 import Dict
 import Expect
 import Expression.Rational as R
 import Expression.Unary as U
+import Ontology.ContractType.Term exposing (Base(..), DueStep(..), Effect(..), Party(..), Trigger(..))
 import Ontology.Expression.Unary exposing (Operator(..), Way(..))
 import Ontology.Hierarchy.Type as HType
 import Ontology.MessageFlow exposing (MessageFlow(..))
 import Ontology.Payload as Payload
+import Ontology.Scope exposing (Scope(..))
 import Ontology.Service exposing (Service(..))
+import Ontology.Type as Type
+import Ontology.Typed.Type as TType
 import Prng.Uuid as Uuid
 import Random.Pcg.Extended as Random
 import State
@@ -67,6 +72,105 @@ days =
             \_ -> Expect.err (Day.fromIso "2026-02-30")
         , test "is refused in another form" <|
             \_ -> Expect.err (Day.fromIso "2026-W11-6")
+        ]
+
+
+{-| A term opened to be corrected and saved untouched is the same term, under
+the same identifier: what it created keeps its own. Its last day is typed as
+a day, where the journal holds the first instant it no longer holds.
+-}
+terms : Test
+terms =
+    let
+        uuids =
+            Random.step (Random.list 5 Uuid.generator) (Random.initialSeed 1 [ 2, 3 ]) |> Tuple.first
+
+        at n =
+            List.drop n uuids |> List.head
+
+        share =
+            -- a fifth, as the studio writes what is typed as 20%: the engine reduces a fraction when it reads it
+            { ratio = { numerator = 20, denominator = 100 }, roundTo = { numerator = 1, denominator = 100 } }
+
+        kept name effect =
+            test name <|
+                \_ ->
+                    case Maybe.map4 (\term fresh fired other -> ( effect fired other, term, fresh )) (at 0) (at 1) (at 2) (at 3) of
+                        Just ( ( trigger, does ), uuid, fresh ) ->
+                            let
+                                term =
+                                    { uuid = uuid, trigger = trigger, since = Time.millisToPosix 1767225600000, ended = Just (Time.millisToPosix 1782864000000), effect = does }
+                            in
+                            Expect.equal (TermForm.edit term |> Maybe.map (TermForm.toTerm fresh)) (Just (Ok term))
+
+                        Nothing ->
+                            Expect.fail "five identifiers were asked for"
+    in
+    describe "a term corrected in the studio"
+        [ kept "keeps a price addition as it was" (\fired _ -> ( WhenFulfilled (HasUserType (Type.TType TType.Event) fired), AddsToPrice share ))
+        , kept "keeps a due date as it was" (\fired _ -> ( WhenCommitted (HasUserType (Type.TType TType.Commitment) fired), Schedules { share = share, base = WithAdditions, due = [ EndOfMonth, AddDays 1, NextDayOfMonth 20 ] } ))
+        , kept "keeps a created commitment as it was"
+            (\fired other ->
+                ( WhenFulfilled (HasUserType (Type.TType TType.Event) fired)
+                , Creates { type_ = other, provider = TriggerProvider, receiver = Named other, amount = { share = share, base = BeforeAdditions, due = [ EndOfMonth ] }, expressedIn = Just other, among = Not (HasUserType (Type.TType TType.Agent) other) }
+                )
+            )
+        , test "is not opened when it says more than the form can hold" <|
+            \_ ->
+                case Maybe.map2 Tuple.pair (at 0) (at 1) of
+                    Just ( uuid, fired ) ->
+                        TermForm.edit
+                            { uuid = uuid
+                            , trigger = WhenFulfilled (HasUserType (Type.TType TType.Event) fired)
+                            , since = Time.millisToPosix 0
+                            , ended = Nothing
+                            , effect = Creates { type_ = fired, provider = TriggerProvider, receiver = TriggerReceiver, amount = { share = share, base = WithAdditions, due = [] }, expressedIn = Nothing, among = HasType (Type.TType TType.Agent) }
+                            }
+                            |> Expect.equal Nothing
+
+                    Nothing ->
+                        Expect.fail "two identifiers were asked for"
+        , test "is not opened when what fires it is written for another kind than the form writes" <|
+            \_ ->
+                case Maybe.map2 Tuple.pair (at 0) (at 1) of
+                    Just ( uuid, fired ) ->
+                        TermForm.edit { uuid = uuid, trigger = WhenFulfilled (HasUserType (Type.HType HType.EventType) fired), since = Time.millisToPosix 0, ended = Nothing, effect = AddsToPrice share }
+                            |> Expect.equal Nothing
+
+                    Nothing ->
+                        Expect.fail "two identifiers were asked for"
+        , test "keeps a third as it was typed" <|
+            \_ ->
+                case Maybe.map3 (\a b c -> ( a, b, c )) (at 0) (at 1) (at 2) of
+                    Just ( uuid, fresh, fired ) ->
+                        let
+                            term =
+                                { uuid = uuid, trigger = WhenFulfilled (HasUserType (Type.TType TType.Event) fired), since = Time.millisToPosix 0, ended = Nothing, effect = AddsToPrice { ratio = { numerator = 1, denominator = 3 }, roundTo = { numerator = 1, denominator = 100 } } }
+                        in
+                        Expect.equal (TermForm.edit term |> Maybe.map (TermForm.toTerm fresh)) (Just (Ok term))
+
+                    Nothing ->
+                        Expect.fail "three identifiers were asked for"
+        , test "is refused when its last day is before its first" <|
+            \_ ->
+                case Maybe.map3 (\a b c -> ( a, b, c )) (at 0) (at 1) (at 2) of
+                    Just ( uuid, fresh, fired ) ->
+                        TermForm.edit { uuid = uuid, trigger = WhenFulfilled (HasUserType (Type.TType TType.Event) fired), since = Time.millisToPosix 1798761600000, ended = Just (Time.millisToPosix 1798761600000), effect = AddsToPrice share }
+                            |> Maybe.map (TermForm.toTerm fresh)
+                            |> Expect.equal (Just (Err "The last day is not before the first one"))
+
+                    Nothing ->
+                        Expect.fail "three identifiers were asked for"
+        , test "says its last day, not the instant after" <|
+            \_ ->
+                case Maybe.map2 Tuple.pair (at 0) (at 1) of
+                    Just ( uuid, fired ) ->
+                        TermForm.sentence State.empty { uuid = uuid, trigger = WhenFulfilled (HasUserType (Type.TType TType.Event) fired), since = Time.millisToPosix 0, ended = Just (Time.millisToPosix 1782864000000), effect = AddsToPrice share }
+                            |> String.contains " to 2026-06-30: the price owed in return grows by 20% (rounded to 0.01)."
+                            |> Expect.equal True
+
+                    Nothing ->
+                        Expect.fail "two identifiers were asked for"
         ]
 
 
