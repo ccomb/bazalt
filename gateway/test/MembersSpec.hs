@@ -199,7 +199,7 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         refused d "add_commitment_type" ["name" =: "A way to nothing", "quantity" .= [half], "rounding" =: "up"] `shouldReturn` Just "invalid input"
         refused d "add_commitment_type" ["name" =: "A number for a figure", "quantity" .= [half], "round_to_figure" .= half] `shouldReturn` Just "invalid input"
 
-    it "says a commitment type again in its place: the promises agreed before keep their rule, those agreed after follow the new one" $ \(d, told) -> do
+    it "says a commitment type again in its place: the promises written before keep their rule, those written after follow the new one" $ \(d, told) -> do
         let rule more = ["name" =: "Fee said twice", "quantity" .= [object ["from" =: "number", "number" .= n 202.5]]] <> more
             agreedFor kind = do
                 contract <- oneMore d told
