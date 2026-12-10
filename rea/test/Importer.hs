@@ -259,7 +259,7 @@ data Collector = Collector
 -- | A tax owed to a State, or by it, at the end of the month plus twenty days.
 tax :: Collector -> Rational -> Party -> Party -> Effect
 tax to rate provider receiver =
-    Creates Creation{type_ = taxOwed, provider, receiver, amount = part rate BeforeAdditions [EndOfMonth, AddDays 20], expressedIn = to.owedIn}
+    Creates Creation{type_ = taxOwed, provider, receiver, amount = part rate BeforeAdditions [EndOfMonth, AddDays 20], expressedIn = to.owedIn, among = Anything}
 
 {- | A tax invoiced with what is sold: it adds to the price, the seller owes
 it to the State and the State owes it to the buyer.

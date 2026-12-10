@@ -21,7 +21,7 @@ import Rea.Schedule (Origin (OnItsDate), Row (..), Schedule (..), schedule)
 import Rea.Statement (Account (Account), statement)
 import Rea.Statement qualified as Statement (Account (..))
 import ResourceType.ResourceType (ResourceType (ResourceType))
-import Scope (Scope (HasUserType))
+import Scope (Scope (Anything, HasUserType))
 import Test.Hspec
 
 -- | What an agent pays and receives in euros, dollars and francs, per day and currency.
@@ -99,7 +99,7 @@ spec = do
             -- a law on carried freight: a tenth more on the invoice, due ten days on, and as much owed to the State and by it, in pounds
             let pound = nth 996
                 carried = WhenFulfilled (HasUserType events freightCarried)
-                inPounds provider receiver = Creates (Creation taxOwed provider receiver (part (1 % 10) BeforeAdditions []) (Just pound))
+                inPounds provider receiver = Creates (Creation taxOwed provider receiver (part (1 % 10) BeforeAdditions []) (Just pound) Anything)
                 law =
                     [ term 990 carried (AddsToPrice (Share (1 % 10) cent))
                     , term 991 carried (Schedules (part 1 WithAdditions [AddDays 10]))

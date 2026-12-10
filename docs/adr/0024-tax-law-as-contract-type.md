@@ -1,6 +1,6 @@
 # 0024. A tax law is a contract type whose terms apply to every exchange
 
-Date: 2026-12-09. Status: accepted. Amends [ADR 0016](0016-invoice-as-identified-group.md).
+Date: 2026-12-09. Status: accepted. Amends [ADR 0016](0016-invoice-as-identified-group.md). Amended by [ADR 0032](0032-a-created-commitment-binds-agents-among-a-scope.md): the tax also depends on who the buyer is.
 
 ## Context
 

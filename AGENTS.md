@@ -265,6 +265,11 @@ under another type, or a type moved under another one, is not checked against
 what already fulfils a commitment. An event can be assigned
 to commitments for more than it moved: a view that values it reports it.
 
+**Known gap**: an agent has one type, with no date. A term that creates a
+commitment for some agents only (`docs/adr/0032`) reads the type the agent
+has now: an agent that changes type moves the commitments of its past
+exchanges, unless an event already fulfils one of them.
+
 **Known gap**: the studio keeps one value per name and per item, the one
 that holds from the latest instant, applies each group link as it arrives,
 and computes with both whatever the day. Only the `rea` library reads the

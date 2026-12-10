@@ -86,6 +86,8 @@ Each step needs the identifiers the steps before return.
    a price, what a term makes someone owe. A tax invoiced has two sides:
    enter both. A term said of an event type fires for the types under it
    too: keep out from under it what the term must not reach.
+   When some buyers cannot recover the tax (private persons), give both
+   sides `not_for_type`, the type of the agents that cannot.
 8. A process type, then a process for each thing followed as a deal.
 
 The contracts themselves come with the facts of the next step: one for
