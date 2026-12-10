@@ -123,17 +123,22 @@ unary :: U.Operator -> Rational -> Either EvalError Rational
 unary = \case
     U.Neg -> Right . negate
     U.Inv -> \r -> if r == 0 then Left DivisionByZero else Right (recip r)
-    U.Round to -> maybe (Left NoStep) Right . roundedTo to
+    U.Round to way -> maybe (Left NoStep) Right . roundedTo way to
 
-{- | A quantity brought to the nearest multiple of a step, a half going away
-from zero: 202.50 is 203 to a step of 1, and -202.50 is -203. Nothing is
-rounded to a step of zero or less.
+{- | A quantity brought to a multiple of a step. To the nearest one, a half
+goes away from zero: 202.50 is 203 to a step of 1, and -202.50 is -203. Up is
+towards what is greater and down towards what is lesser: -202.50 up is -202.
+Nothing is rounded to a step of zero or less.
 -}
-roundedTo :: Rational -> Rational -> Maybe Rational
-roundedTo to quantity
+roundedTo :: U.Way -> Rational -> Rational -> Maybe Rational
+roundedTo way to quantity
     | to <= 0 = Nothing
-    | otherwise = Just (fromInteger (halfAway (quantity / to)) * to)
+    | otherwise = Just (fromInteger (steps (quantity / to)) * to)
   where
+    steps = case way of
+        U.Nearest -> halfAway
+        U.Up -> ceiling
+        U.Down -> floor
     halfAway :: Rational -> Integer
     halfAway x = truncate (signum x) * floor (abs x + 1 / 2)
 

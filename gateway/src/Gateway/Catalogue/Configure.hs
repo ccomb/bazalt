@@ -24,9 +24,10 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import EventType.EventType qualified as EventType
+import Expression.Unary qualified as U
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, namedBy, naming, processKind, resourceKind, resourceTypeKind, single)
-import Gateway.Catalogue.Group (Factor, productOf, rounding)
+import Gateway.Catalogue.Group (Factor, productOf, roundedBy)
 import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedAgent, AddedAgentType, AddedCommitmentType, AddedContract, AddedContractType, AddedEventType, AddedProcess, AddedProcessType, AddedResource, AddedResourceType, DefinedEquivalence))
@@ -178,7 +179,7 @@ addCommitmentType =
             quantity <- case (i.quantity, i.roundTo) of
                 (Nothing, Nothing) -> Right asked
                 (Nothing, Just _) -> Left (InvalidInput "\"round_to\" rounds a computed quantity: give \"quantity\" with it, or leave both out.")
-                (Just factors, step) -> maybe id rounding step <$> productOf factors
+                (Just factors, step) -> maybe id (roundedBy U.Nearest) step <$> productOf factors
             AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) `namedBy` naming s (HType HType.CommitmentType) u i.name
         )
 

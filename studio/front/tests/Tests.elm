@@ -3,15 +3,16 @@ module Tests exposing (rounding)
 import Expect
 import Expression.Rational as R
 import Expression.Unary as U
-import Ontology.Expression.Unary exposing (Operator(..))
+import Ontology.Expression.Unary exposing (Operator(..), Way(..))
 import Test exposing (Test, describe, test)
 
 
-{-| The studio computes what the engine computes: the first cases are those
-of the engine's tests (`rea/test/EvalSpec.hs`). The others are the studio's
-own: a fraction written with a negative lower part, a count of steps beyond
-32 bits, and a quantity that divides by zero, none of which the engine's
-numbers can hold or get wrong.
+{-| The studio computes what the engine computes: the cases to the nearest
+down to "12 to 5", and those up and down, are those of the engine's tests
+(`rea/test/EvalSpec.hs`). The others are the studio's own: a fraction written
+with a negative lower part, a count of steps beyond 32 bits, and a quantity
+that divides by zero, none of which the engine's numbers can hold or get
+wrong.
 -}
 rounding : Test
 rounding =
@@ -21,7 +22,7 @@ rounding =
 
         to step quantity expected =
             test (R.toString quantity ++ " to " ++ R.toString step) <|
-                \_ -> Expect.equal (R.roundTo step quantity) expected
+                \_ -> Expect.equal (R.roundTo Nearest step quantity) expected
     in
     describe "rounding to a step"
         [ to R.one (of_ 405 2) (Just (of_ 203 1))
@@ -35,6 +36,13 @@ rounding =
         , to (of_ 1 100) (of_ 25000000 1) (Just (of_ 2500000000 100))
         , to (of_ 0 1) (of_ 12 1) Nothing
         , to (of_ -1 1) (of_ 12 1) Nothing
+        , test "up is the multiple above, down the one below" <|
+            \_ ->
+                Expect.equal
+                    (List.map (\( way, q ) -> R.roundTo way R.one q) [ ( Up, of_ 20201 100 ), ( Up, of_ 202 1 ), ( Up, of_ -405 2 ), ( Down, of_ 20299 100 ), ( Down, of_ 202 1 ), ( Down, of_ -405 2 ) ])
+                    (List.map (\n -> Just (of_ n 1)) [ 203, 202, -202, 202, 202, -203 ])
+        , test "a third of a euro up to the cent" <|
+            \_ -> Expect.equal (R.roundTo Up (of_ 1 100) (of_ 1 3)) (Just (of_ 34 100))
         , test "a quantity that divides by zero is not blamed on the step" <|
-            \_ -> Expect.equal (U.eval (Round { step = R.one }) (R.inv (of_ 0 1))) (Err "The expression divides by zero.")
+            \_ -> Expect.equal (U.eval (Round { step = R.one, way = Nearest }) (R.inv (of_ 0 1))) (Err "The expression divides by zero.")
         ]

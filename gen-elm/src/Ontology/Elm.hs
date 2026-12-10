@@ -116,6 +116,7 @@ definitions =
             , jsonDefinitions @Expression.HardLink.GroupTypeLink
             , jsonDefinitions @Expression.Observable.Observable
             , jsonDefinitions @Expression.Unary.Operator
+            , jsonDefinitions @Expression.Unary.Way
             , jsonDefinitions @Expression.ValueSelection.ValueSelection
             , jsonDefinitions @Flow.Flow
             , jsonDefinitions @Group.Group.Group
@@ -307,6 +308,8 @@ deriving anyclass instance SOP.Generic Expression.Observable.Observable
 deriving anyclass instance SOP.HasDatatypeInfo Expression.Observable.Observable
 deriving anyclass instance SOP.Generic Expression.Unary.Operator
 deriving anyclass instance SOP.HasDatatypeInfo Expression.Unary.Operator
+deriving anyclass instance SOP.Generic Expression.Unary.Way
+deriving anyclass instance SOP.HasDatatypeInfo Expression.Unary.Way
 deriving anyclass instance SOP.Generic Expression.ValueSelection.ValueSelection
 deriving anyclass instance SOP.HasDatatypeInfo Expression.ValueSelection.ValueSelection
 deriving anyclass instance SOP.Generic Flow.Flow
@@ -489,6 +492,9 @@ deriving via Tagged Expression.Observable.Observable instance HasElmEncoder Aeso
 deriving via Tagged Expression.Unary.Operator instance HasElmType Expression.Unary.Operator
 deriving via Tagged Expression.Unary.Operator instance HasElmDecoder Aeson.Value Expression.Unary.Operator
 deriving via Tagged Expression.Unary.Operator instance HasElmEncoder Aeson.Value Expression.Unary.Operator
+deriving via Tagged Expression.Unary.Way instance HasElmType Expression.Unary.Way
+deriving via Tagged Expression.Unary.Way instance HasElmDecoder Aeson.Value Expression.Unary.Way
+deriving via Tagged Expression.Unary.Way instance HasElmEncoder Aeson.Value Expression.Unary.Way
 deriving via Tagged Expression.ValueSelection.ValueSelection instance HasElmType Expression.ValueSelection.ValueSelection
 deriving via Tagged Expression.ValueSelection.ValueSelection instance HasElmDecoder Aeson.Value Expression.ValueSelection.ValueSelection
 deriving via Tagged Expression.ValueSelection.ValueSelection instance HasElmEncoder Aeson.Value Expression.ValueSelection.ValueSelection

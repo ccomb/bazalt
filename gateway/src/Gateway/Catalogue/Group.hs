@@ -12,7 +12,7 @@ module Gateway.Catalogue.Group (
     grouping,
     Factor,
     productOf,
-    rounding,
+    roundedBy,
 ) where
 
 import Data.Aeson (FromJSON)
@@ -234,9 +234,8 @@ productOf factors =
         [] -> Left (InvalidInput "A quantity needs one factor or more.")
         first : others -> Right (foldl (Binary Multiply) first others)
 
-{- | The quantity brought to the nearest multiple of a step, a half going
-away from zero. A step of zero or less is refused where every fact is, by the
-ontology, as the step of a term is.
+{- | The quantity brought to a multiple of a step. A step of zero or less is
+refused where every fact is, by the ontology, as the step of a term is.
 -}
-rounding :: Quantity -> Expression -> Expression
-rounding = Unary . U.Round . exact
+roundedBy :: U.Way -> Quantity -> Expression -> Expression
+roundedBy way step = Unary (U.Round (exact step) way)

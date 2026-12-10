@@ -9,7 +9,7 @@ import Data.Time.Calendar (fromGregorian)
 import Data.UUID (UUID)
 import EventType.EventType (EventType (..))
 import Expression (Expression (Unary))
-import Expression.Unary (Operator (Round))
+import Expression.Unary (Operator (Round), Way (Nearest))
 import Group.Link qualified as GroupLink
 import Importer (fulfils, instant, nth, of_)
 import Members
@@ -63,7 +63,7 @@ spec = do
         it "rounds to the euro a fee whose formula says so: 202.50 € is 203 €" $ do
             -- the case rounds no fee: the rule is chosen here
             let roundedFee = nth 970
-                toTheEuro = Members.promise roundedFee feeOwed (blaise, jardiniers) (Unary (Round 1) fee) (of_ euro) (instant 3 31)
+                toTheEuro = Members.promise roundedFee feeOwed (blaise, jardiniers) (Unary (Round 1 Nearest) fee) (of_ euro) (instant 3 31)
             feeIn (membersWith [figure fullTime "Rate" "0.45", AddedCommitment toTheEuro]) roundedFee `shouldBe` Right 203
         it "leaves without a quantity a fee agreed before any rate of the member's employment type holds, and reports it" $ do
             let s = membersWith doraJoins
