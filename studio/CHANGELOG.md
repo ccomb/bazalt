@@ -7,6 +7,7 @@
 * The page of a Resource Type shows its equivalences (a price, an exchange rate, a pallet in kilos) and defines one
 * The page of an Event says which commitments it fulfils and for how much, adds one and takes one back; the page of a Commitment lists the events that fulfil it
 * A fact the engine refuses is no longer shown as accepted
+* The reason of a refusal is shown whole, with the names of the items
 
 ## version 19 -- 2026-12-09
 
