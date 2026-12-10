@@ -207,8 +207,8 @@ addCommitmentType =
                 \\"replaces\" corrects a commitment type already entered, a rule that lacked its rounding or read the wrong figure: give its identifier \
                 \and say the whole type again, name included: what is left out is forgotten, so a \"parent\" left out puts the type under none, \
                 \and the terms that fire on the type above no longer reach it. Only \"providers\" and \"receivers\" are kept when left out, so that a correction never opens the type to every agent; list_items shows them under \"rule\". \
-                \It keeps its identifier, and the resources it was limited to elsewhere. A promise takes the rule of its type on the day it is entered \
-                \and keeps it: those already agreed stay as they were, those agreed afterwards follow the corrected rule. \
+                \It keeps its identifier, and the resources it was limited to elsewhere. A promise takes the rule of its type at the moment it is written to the journal, whatever the day it is agreed, \
+                \and keeps it: those already written stay as they were, those written afterwards follow the corrected rule. \
                 \The identifier of the new type is the \"uuid\" of the first fact written."
             }
         ( \context s (i :: AddCommitmentType) -> do
