@@ -216,6 +216,14 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         answer <- ask d "stock" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
         [at ["owns"] row | row <- rowsAt ["rows"] answer, at ["resource_type", "name"] row == "Euro"] `shouldBe` [n 440]
 
+    it "received 300 € in January and 140 € in March, and handed over three memberships" $ \(d, told) -> do
+        let moved from through = (\answer -> [(at ["resource_type", "name"] row, at ["received"] row, at ["provided"] row) | row <- rowsAt ["rows"] answer]) <$> ask d "movements" ["agent" .= told.jardiniers, "from" =: from, "through" =: through]
+        -- the rows come in the order of identifiers, which each run draws anew
+        moved "2026-01-01" "2026-01-31" >>= (`shouldMatchList` [("Euro", n 300, n 0), ("Membership 2026", n 0, n 3)])
+        moved "2026-03-01" "2026-03-31" `shouldReturn` [("Euro", n 140, n 0)]
+        moved "2026-02-01" "2026-02-28" `shouldReturn` []
+        refused d "movements" ["agent" .= told.jardiniers, "from" =: "2026-03-31", "through" =: "2026-03-01"] `shouldReturn` Just "invalid input"
+
     it "keeps the fees of 2026 when the rate of full time is 0.5 from 1 January 2027, and makes Ada's fee of 2027 300 €" $ \(d, told) -> do
         void $ write d "set_figure" ["on" .= told.fullTime, "name" =: "Rate", "value" .= n 0.5, "since" =: "2027-01-01"]
         map (\(fee, _, _) -> fee) <$> followed d told [] `shouldReturn` [n 240, n 180, n 120]

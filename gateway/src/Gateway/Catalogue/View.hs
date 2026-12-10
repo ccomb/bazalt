@@ -28,7 +28,7 @@ import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref, agentKind, found, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
-import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, movedBetween, unitOf)
 import Rea.Due qualified as Due
 import Rea.Equivalence (convert)
 import Rea.Exchange (FollowUp (..), assignedOf, followUp, links)
@@ -47,7 +47,7 @@ import Type (Type (TType))
 import Typed.Type qualified as TType
 
 viewing :: [Operation State]
-viewing = [scheduleView, agentSchedule, statementView, followUpView, eventFollowUp, stock, positionView, processSummary]
+viewing = [scheduleView, agentSchedule, statementView, followUpView, eventFollowUp, stock, movements, positionView, processSummary]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group corrected since then counts as corrected. "
@@ -461,6 +461,59 @@ lotOf :: State -> Stocked -> Maybe Ref
 lotOf s what = case what of
     Lot resource _ -> Just (ref s resourceKind resource)
     Kind _ -> Nothing
+
+-- ---------------------------------------------------------------------------
+-- What was received and handed over
+-- ---------------------------------------------------------------------------
+
+data AskMovements = AskMovements
+    { agent :: UUID
+    , from :: Day
+    , through :: Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskMovements
+
+data MovementRow = MovementRow
+    { resourceType :: Ref
+    , received :: Scientific
+    , provided :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed MovementRow
+
+data MovementRows = MovementRows
+    { rows :: [MovementRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed MovementRows
+
+movements :: Operation State
+movements =
+    query
+        About
+            { name = "movements"
+            , title = "Total what an agent received and handed over between two days"
+            , description =
+                "For one \"agent\" and each resource type: what it \"received\" and what it \"provided\" from the day \"from\" through the day \"through\", \
+                \both included, each added up on its own: the money received in a month, the money paid in a year, the kilos that came in and those that went out. \
+                \stock gives only the difference between the two since the beginning: an association that received 440 € of fees and paid 90 € of rent \
+                \owns 350 € more, and this view says 440 received and 90 provided. \
+                \Only the events that hand rights over are counted, not those that move goods from one keeper to another, and the lots of one resource type \
+                \are added up together. An event that hands rights back (a credit note, goods returned) counts as provided by the one who hands back \
+                \and received by the other: it is not taken off what was received before, so what was sold once returns are taken off is read in process_summary, not here. An event that cannot be counted is reported in \"problems\"."
+            }
+        ( \_ s (i :: AskMovements) -> do
+            traverse_ (found "agent" s.agents) [i.agent]
+            when (i.through < i.from) $ Left (InvalidInput "\"through\" is a day before \"from\": give the first day, then the last.")
+            let (uncounted, moved) = movedBetween s i.from i.through
+            pure
+                MovementRows
+                    { rows = [MovementRow{resourceType = ref s resourceTypeKind unit, received = shown m.received, provided = shown m.provided} | ((who, unit), m) <- Map.toList moved, who == i.agent]
+                    , problems = told uncounted
+                    }
+        )
 
 -- ---------------------------------------------------------------------------
 -- What two agents owe each other

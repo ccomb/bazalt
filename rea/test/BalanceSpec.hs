@@ -4,7 +4,7 @@ import Data.Map.Strict qualified as Map
 import Hierarchy.Type qualified as HType
 import Importer
 import Payload (Payload (AddedResourceType, DefinedEquivalence, RemovedEquivalence))
-import Rea.Balance (Balance (..), Stocked (..), balances)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, movedBetween)
 import Rea.Equivalence (convert)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
@@ -80,3 +80,13 @@ spec = describe "the stock of the importer on 31 May" $ do
     it "names the equivalence that is missing instead of counting zero" $
         convert (importerWith [RemovedEquivalence (Equivalence pallet kesar 900 (instant 1 1))]) (day 5 31) kesar pallet 2000
             `shouldBe` Left (NoEquivalence kesar pallet (day 5 31))
+    it "tells what was received from what was handed over, where the stock only keeps the difference" $ do
+        let (uncounted, moved) = movedBetween importer (day 1 1) (day 5 31)
+            sold = Map.lookup (soleil, alphonso) moved
+        uncounted `shouldBe` []
+        -- the whole lot bought, and what was delivered of it by 31 May
+        sold `shouldBe` Just (Moved 18000 7200)
+        -- the keeper holds the lots and owns none: nothing of them counts for it
+        Map.lookup (quai, alphonso) moved `shouldBe` Nothing
+        -- a period with no event has nothing to tell
+        snd (movedBetween importer (day 1 1) (day 1 31)) `shouldBe` Map.empty

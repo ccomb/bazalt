@@ -26,6 +26,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | reserved stock | Commitment that names the lot | [ADR 0022](adr/0022-clauses-and-fulfilment.md) |
 | delivery, receipt | Economic Event (outflow, inflow) | |
 | lot bought whole and sold unit by unit | Resource, named by the purchase and by each sale | the stock and the margin of its Process read it |
+| money received in a month, money paid in a year | Events that hand rights over, added up between two days | the view `movements`; the stock keeps only the difference, and a return counts as one more movement, not as less sold |
 | carriage of a lot | service Event received in the Process of the lot | it enters the cost per unit ([ADR 0025](adr/0025-deal-as-process-and-shared-costs.md)) |
 | freight, storage, insurance shared by several lots | service Event split between their Processes, in proportion to the goods held | same ADR; the split is computed, never typed |
 | payment, collection | Economic Event | |
