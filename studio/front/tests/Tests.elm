@@ -1,12 +1,55 @@
-module Tests exposing (days, numbersShown, rounding)
+module Tests exposing (days, fulfilments, numbersShown, rounding)
 
 import Day
+import Dict
 import Expect
 import Expression.Rational as R
 import Expression.Unary as U
 import Ontology.Expression.Unary exposing (Operator(..), Way(..))
+import Ontology.MessageFlow exposing (MessageFlow(..))
+import Ontology.Payload as Payload
+import Ontology.Service exposing (Service(..))
+import Prng.Uuid as Uuid
+import Random.Pcg.Extended as Random
+import State
 import Test exposing (Test, describe, test)
 import Time
+
+
+{-| What an event fulfils is kept as the engine keeps it: one quantity per
+event and commitment, corrected when said again, and gone with the event.
+-}
+fulfilments : Test
+fulfilments =
+    let
+        ( uuids, _ ) =
+            Random.step (Random.list 3 Uuid.generator) (Random.initialSeed 1 [ 2, 3 ])
+
+        after message payloads =
+            List.foldl (\load -> State.aggregate { meta = { uuid = message, when = Time.millisToPosix 0, from = [ Front ], flow = Processed, author = Nothing }, load = load }) State.empty payloads
+                |> .fulfilments
+                |> Dict.values
+                |> List.map .qty
+    in
+    case uuids of
+        [ message, event, commitment ] ->
+            let
+                fulfilled n =
+                    Payload.Fulfilled { event = event, commitment = commitment, qty = { numerator = n, denominator = 1 } }
+            in
+            describe "what an event fulfils"
+                [ test "is corrected when said again" <|
+                    \_ -> Expect.equal (after message [ fulfilled 10, fulfilled 7 ]) [ { numerator = 7, denominator = 1 } ]
+                , test "is taken back" <|
+                    \_ -> Expect.equal (after message [ fulfilled 10, Payload.Unfulfilled { event = event, commitment = commitment, qty = { numerator = 10, denominator = 1 } } ]) []
+                , test "leaves with the event" <|
+                    \_ -> Expect.equal (after message [ fulfilled 10, Payload.RemovedEvent event ]) []
+                , test "leaves with the commitment" <|
+                    \_ -> Expect.equal (after message [ fulfilled 10, Payload.RemovedCommitment commitment ]) []
+                ]
+
+        _ ->
+            test "three identifiers were asked for" <| \_ -> Expect.fail "not three"
 
 
 {-| A day typed in the studio is the instant the gateway writes for that day:

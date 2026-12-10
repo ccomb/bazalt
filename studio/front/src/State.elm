@@ -1,5 +1,6 @@
 module State exposing (State, aggregate, empty)
 
+import Commitment.Fulfilment as Fulfilment
 import Configuration
 import Dict exposing (Dict)
 import Group.Link as GroupLink
@@ -10,6 +11,7 @@ import MessageId exposing (MessageId)
 import Ontology.Agent.Agent exposing (Agent)
 import Ontology.AgentType.AgentType exposing (AgentType)
 import Ontology.Commitment.Commitment exposing (Commitment)
+import Ontology.Commitment.Fulfilment exposing (Fulfilment)
 import Ontology.CommitmentType.CommitmentType exposing (CommitmentType)
 import Ontology.Configuration exposing (Configuration)
 import Ontology.Contract.Contract exposing (Contract)
@@ -85,6 +87,9 @@ type alias State =
     , reconciliations : Dict String Reconciliation
     , equivalences : Dict String Equivalence
 
+    -- how much of a commitment an event fulfils, one per event and commitment
+    , fulfilments : Dict String Fulfilment
+
     -- ident
     , identifierTypes : Dict String IdentifierType
     , identifiers : Dict String Identifier
@@ -128,6 +133,7 @@ empty =
     , grouped = Dict.empty
     , reconciliations = Dict.empty
     , equivalences = Dict.empty
+    , fulfilments = Dict.empty
 
     -- behaviours
     , identifierTypes = Dict.empty
@@ -353,6 +359,9 @@ aggregate msg state =
             { commonState
                 | events = Dict.remove (Uuid.toString uuid) state.events
                 , reconciliations = Dict.filter (\_ r -> r.event /= uuid) state.reconciliations
+
+                -- an event leaves with what it fulfils, as the engine drops it
+                , fulfilments = Dict.filter (\_ f -> f.event /= uuid) state.fulfilments
                 , types = Dict.remove (Uuid.toString uuid) state.types
             }
 
@@ -377,6 +386,7 @@ aggregate msg state =
         RemovedCommitment uuid ->
             { commonState
                 | commitments = Dict.remove (Uuid.toString uuid) state.commitments
+                , fulfilments = Dict.filter (\_ f -> f.commitment /= uuid) state.fulfilments
                 , types = Dict.remove (Uuid.toString uuid) state.types
             }
 
@@ -464,12 +474,12 @@ aggregate msg state =
                 | reconciliations = Dict.remove (Reconcile.compare reconciliation) state.reconciliations
             }
 
-        -- Fulfilments are written through the gateway: the studio does not show them yet.
-        Fulfilled _ ->
-            commonState
+        -- said again for the same event and commitment, a fulfilment corrects its quantity
+        Fulfilled f ->
+            { commonState | fulfilments = Dict.insert (Fulfilment.compare f) f state.fulfilments }
 
-        Unfulfilled _ ->
-            commonState
+        Unfulfilled f ->
+            { commonState | fulfilments = Dict.remove (Fulfilment.compare f) state.fulfilments }
 
         DefinedEquivalence e ->
             { commonState | equivalences = Dict.insert (Equivalence.compare e) e state.equivalences }
