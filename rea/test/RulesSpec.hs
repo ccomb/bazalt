@@ -199,6 +199,12 @@ spec = do
                     ]
             refused (journal <> unpriced) `shouldBe` []
             check (importerWith unpriced) (fulfils payGivre givreOwes 30000) `shouldBe` Left (FulfilledBeyondKnownPromise givreOwes 8389.20 (NoReturn another))
+            -- another payment asked to take all that fits is refused too: what does not fit may be owed after all
+            Rules.room (importerWith unpriced) givreOwes 30000 `shouldBe` Left (FulfilledBeyondKnownPromise givreOwes 19308.45 (NoReturn another))
+            Rules.room (importerWith unpriced) givreOwes 100 `shouldBe` Right 100
+        it "takes of what is offered all that fits, when nothing leaves its price in doubt: the 10,691.55 € still owed" $ do
+            Rules.room (importerWith []) givreOwes 30000 `shouldBe` Right 10691.55
+            Rules.room (importerWith []) givreOwes 100 `shouldBe` Right 100
         it "is refused without that doubt when the term that failed adds nothing to a price: a tax that lacks the rate of its day" $ do
             -- without a rate, the Swiss tax in francs cannot be computed, but the 52 € added to the invoice of Glaces du Léman are known
             let unrated = importerWith [RemovedEquivalence (Equivalence euro franc (95 % 100) (instant 6 1)), happened extra payment (glaces, soleil) "2100" (of_ euro) (instant 7 10)]
