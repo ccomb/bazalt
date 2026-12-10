@@ -65,11 +65,15 @@ returned 100 kg worth 230.00 €, the deal would have sold 7,100 kg for
 16,330.00 €. A thing handed back whole, or for more than came in, is no
 longer a thing of the deal.
 
-A credit that takes nothing back and only lowers a price names the resource
+A credit that takes nothing back and only lowers a price names a resource
 type, for a quantity of 1, and never a lot: a lot named would be counted as
 partly gone back. The storage above is such a credit. A grower that takes
-540.00 € off the lot A-01 is another: Soleil Import hands back one "alphonso
-purée", the lot stays 18,000 kg, and its cost drops to 20,988.00 €.
+540.00 € off the lot A-01 is another: the lot stays 18,000 kg, and its
+cost drops to 20,988.00 €. On goods, the credit names a resource type made
+for it, one "price reduction", and not the goods: naming "one alphonso
+purée" gives the same cost, but shows Soleil Import one kilo short in its
+stock, and the credit moved no purée. On a service, which no stock counts,
+the credit names the service, as the storage above.
 
 ## Consequences
 
@@ -84,8 +88,8 @@ no more: the book notes that a return may be worth less than the sale.
 
 A price lowered with nothing handed back has no notion of its own. Said as
 one unit of a type handed back, it leaves what the buyer owns of that type
-short by one. This is of no consequence for a service, and a figure to read
-with care for goods counted outside their lots.
+short by one. This is of no consequence for a service, and is why a
+reduction on goods names a type made for it and not the goods.
 
 One more event type per kind of return, each under the type it undoes.
 
