@@ -128,8 +128,8 @@ update state msg =
 
 {- | A request waits behind the earlier ones until its answer arrives. The
 order is the one of the store's journal, not the time each message carries:
-an interface gives one time to all the facts of one action, and a fact is
-checked against those the store received before it (ADR 0018).
+a fact is checked against those the store received before it (ADR 0018),
+and the clocks of two interfaces do not say which of their facts came first.
 -}
 queue :: Message -> [Message] -> [Message]
 queue msg = case getFlow msg of
