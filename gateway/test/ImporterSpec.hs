@@ -11,8 +11,9 @@ module ImporterSpec (spec) where
 import Control.Monad (void)
 import Data.Aeson (Value (..), object, toJSON, (.=))
 import Data.Aeson.Types (Pair)
-import Data.Foldable (for_, toList)
+import Data.Foldable (for_, toList, traverse_)
 import Data.List (sort)
+import Data.Map.Strict qualified as Map
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
@@ -31,6 +32,10 @@ data Told = Told
     , euro :: UUID
     , pallet :: UUID
     , givreVolume :: UUID
+    , calls :: [UUID]
+    -- ^ The calls of Givre et Fils on its volume, oldest first.
+    , storageInvoice :: UUID
+    -- ^ The group that holds the lines of the storage invoice of May.
     , d1 :: UUID
     , d2 :: UUID
     , terms :: UUID
@@ -159,11 +164,16 @@ story d = do
     let beyondCall = ["type" .= foodSold, "provider" .= soleil, "receiver" .= givre, "resource" .= lotA, "quantity" .= n 1, "on" =: "2026-05-21", "fulfils" .= [object ["commitment" .= c, "quantity" .= n 1] | c <- take 1 calls]]
     let otherPurée = ["type" .= foodSold, "provider" .= soleil, "receiver" .= givre, "resource" .= lotK, "quantity" .= n 1, "on" =: "2026-05-21", "fulfils" .= [object ["commitment" .= givreVolume, "quantity" .= n 1]]]
     void $ event payment (givre, soleil) euro 10919.25 "2026-06-12" [(givreOwes, 10919.25)] Nothing
-    -- the storage invoice
+    -- the storage invoice: a group that holds the two commitments of each of its lines
+    invoice <- new d "add_group_type" ["name" =: "Invoice", "one_per_item" .= False]
+    storageInvoice <- new d "add_group" ["name" =: "Storage invoice of May", "type" .= invoice, "holds" =: "commitment"]
+    let onInvoice :: [UUID] -> IO ()
+        onInvoice = traverse_ (\line -> write d "put_in_group" ["item" .= line, "group" .= storageInvoice])
     let monday day = ["on" =: day]
     -- the term gives 1 July, 30 days after the invoice; the date entered with the money says the same
     for_ [(storage, 23, 92, monday "2026-05-04"), (storage, 18, 72, monday "2026-05-11"), (storage, 18, 72, monday "2026-05-18"), (storage, 15, 60, monday "2026-05-25"), (insurance, 23, 46, ["on" =: "2026-05-01", "peak_until" =: "2026-05-31"])] $ \(kind, pallets, amount, counted) -> do
-        (ordered, _) <- exchange storageContract "2026-06-01" (promise serviceOrder (quai, soleil) kind pallets "2026-06-01") (promise moneyOwed (soleil, quai) euro amount "2026-07-01")
+        (ordered, owed) <- exchange storageContract "2026-06-01" (promise serviceOrder (quai, soleil) kind pallets "2026-06-01") (promise moneyOwed (soleil, quai) euro amount "2026-07-01")
+        onInvoice [ordered, owed]
         done <- event service (quai, soleil) kind pallets "2026-06-01" [(ordered, pallets)] Nothing
         void $ write d "allocate_cost" (["event" .= done, "held_by" .= quai, "counted_in" .= pallet, "round_up" .= True] <> counted)
     -- the purchase in another country of the Union
@@ -179,9 +189,10 @@ story d = do
             -- a contract of its own, with no terms: under the terms of the invoice, a child of the service type
             -- would fire them too, and the credit would fall due 30 days after its own day
             creditContract <- new d "add_item" ["kind" =: "contract", "name" =: "Credit on the storage of May", "type" .= plainTerms]
-            (back, _) <- exchange creditContract "2026-06-18" (promise serviceOrder (soleil, quai) storage 1 "2026-06-18") (promise moneyOwed (quai, soleil) euro 36 "2026-07-01")
+            (back, refund) <- exchange creditContract "2026-06-18" (promise serviceOrder (soleil, quai) storage 1 "2026-06-18") (promise moneyOwed (quai, soleil) euro 36 "2026-07-01")
             void $ event serviceCredited (soleil, quai) storage 1 "2026-06-18" [(back, 1)] (Just d1)
-    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
+            onInvoice [back, refund]
+    pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, calls, storageInvoice, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
 
 {- | A line of a schedule as the case writes it: the day, the currency, the
 way and the amount. The lines of one day come in the order of the identifiers
@@ -195,6 +206,13 @@ cash answer =
         , let currency = at ["resource_type", "name"] line
         , currency `elem` ["Euro", "US dollar", "Swiss franc"]
         ]
+
+-- | What the schedule of a group makes each agent owe each other in euros, all due dates together.
+owedOn :: UUID -> Desk -> IO [(Value, Value, Scientific)]
+owedOn group d = do
+    rows <- rowsAt ["rows"] <$> ask d "schedule" ["group" .= group]
+    let owed = [((at ["provider", "name"] row, at ["receiver", "name"] row), amount) | row <- rows, at ["resource_type", "name"] row == "Euro", Number amount <- [at ["amount"] row]]
+    pure [(provider, receiver, amount) | ((provider, receiver), amount) <- Map.toAscList (Map.fromListWith (+) owed)]
 
 spec :: Spec
 spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit importer, entered through the operations" $ do
@@ -265,6 +283,21 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         answers <- for ["schedule", "agent_schedule", "stock"] $ \view -> refused d view ["agent" .= told.euro]
         answers `shouldBe` replicate 3 (Just "not found")
 
+    it "gives the schedule of an invoice, a group of commitments: what it asks for, tax included, and the tax each side owes" $ \(d, told) -> do
+        owedOn told.storageInvoice d `shouldReturn` [("Entrepôts du Quai", "French State", 68.40), ("French State", "Soleil Import", 68.40), ("Soleil Import", "Entrepôts du Quai", 410.40)]
+        refused d "schedule" ["group" .= told.soleil] `shouldReturn` Just "not found"
+
+    it "gives the invoice of one call on a volume what that call asks for, not what the whole volume does" $ \(d, told) -> do
+        kind <- new d "add_group_type" ["name" =: "Sales invoice", "one_per_item" .= False]
+        firstInvoice <- new d "add_group" ["name" =: "Delivery of 6 May", "type" .= kind, "holds" =: "commitment"]
+        for_ (take 1 told.calls) $ \call -> write d "put_in_group" ["item" .= call, "group" .= firstInvoice]
+        owedOn firstInvoice d `shouldReturn` [("French State", "Givre et Fils", 569.25), ("Givre et Fils", "Soleil Import", 10919.25), ("Soleil Import", "French State", 569.25)]
+
+    it "refuses the schedule of a group that holds neither commitments nor events, which would read as nothing due" $ \(d, _) -> do
+        kind <- new d "add_group_type" ["name" =: "Region", "one_per_item" .= True]
+        region <- new d "add_group" ["name" =: "North", "type" .= kind, "holds" =: "agent"]
+        refused d "schedule" ["group" .= region] `shouldReturn` Just "invalid input"
+
     it "sends who follows up a tax back to the schedule, which follows the commitments terms create" $ \(d, told) -> do
         rows <- rowsAt ["rows"] <$> ask d "schedule" ["agent" .= told.france]
         let taxes = [at ["commitment"] row | row <- rows, at ["why"] row == "created_by_term"]
@@ -312,3 +345,5 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         -- on 1 July like its invoice
         falling <- ask d "agent_schedule" ["agent" .= told.soleil]
         [(way, amount) | (due, currency, way, amount) <- cash falling, due == "2026-07-01", currency == "Euro"] `shouldMatchList` [("provides", n 410.40), ("receives", n 43.20)]
+        -- put in the group of its invoice, the credit note shows beside it, with the tax it takes back on each side
+        owedOn told.storageInvoice d `shouldReturn` [("Entrepôts du Quai", "French State", 68.40), ("Entrepôts du Quai", "Soleil Import", 43.20), ("French State", "Entrepôts du Quai", 7.20), ("French State", "Soleil Import", 68.40), ("Soleil Import", "Entrepôts du Quai", 410.40), ("Soleil Import", "French State", 7.20)]

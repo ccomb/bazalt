@@ -50,6 +50,10 @@ No invoice-specific code: group types, identifiers and commitments are
 enough, which respects ADR 0002. Accounting entries remain a computed
 view, exported by a connector (ADR 0004).
 
+The schedule can be asked for one group: it then gives what the invoice
+asks for, tax included, what is left to pay on it, and the credit note put
+in the same group beside it.
+
 One capability is missing: an issued invoice can no longer be changed; it
 is corrected by a credit note. It will have to be possible to freeze a
 group, that is, to refuse any link added or removed after it is issued.
