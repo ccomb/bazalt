@@ -15,6 +15,7 @@ module Rea.Rules (
     checkFrom,
     checkMessage,
     room,
+    typeKind,
 ) where
 
 import Agent.Agent (Agent (..))

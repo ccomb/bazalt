@@ -22,17 +22,18 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.UUID (UUID)
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, found, kindType)
+import Gateway.Catalogue.Common (Kind, found, kindType, present)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command)
 import Ident.Fragment (Fragment (..))
 import Ident.Identifier (Identifier (..))
 import Ident.IdentifierType (IdentifierType (..))
 import Payload (Payload (AddedIdentifier, AddedIdentifierType))
 import Rea.Name (render)
+import Rea.Rules qualified as Rules (typeKind)
 import Rea.Scope (member)
 import Rea.State (Entry (..), FieldKey (..), State (..))
 import Scope (Scope (HasType, HasUserType))
-import Type (Type)
+import Type (Type (HType))
 
 numberingOperations :: [Operation State]
 numberingOperations = [addNumbering, numberItem]
@@ -71,8 +72,9 @@ addNumbering =
             if any (\t -> t.name == i.name || i.name `elem` mapMaybe sequenceName t.fragments) (Map.elems s.identifierTypes)
                 then Left (Unprocessable "An identifier or a sequence of that name exists already: a numbering has a name of its own, which is also the name of its sequence.")
                 else Right ()
-            traverse_ (found "type" s.index) i.ofType
             let kind = kindType i.kind
+            -- a type of another kind would make a numbering that numbers nothing
+            traverse_ (present s (HType (Rules.typeKind kind))) i.ofType
             pure [AddedIdentifierType (IdentifierType i.name ([Fixed p | p <- maybe [] pure i.prefix] <> [Sequence i.name padding 1 0 Nothing]) (maybe (HasType kind) (HasUserType kind) i.ofType) True False)]
         )
 
@@ -97,9 +99,11 @@ numberItem =
             }
         ( \_ s (i :: NumberItem) -> do
             entry <- found "item" s.index i.item
-            kept <- case [t | t <- numberings s, t.name == i.numbering, member s entry.kind i.item t.scope] of
-                [] -> Left (NotFound "No numbering of that name numbers items of this kind. Add it with add_numbering, or name one that exists.")
+            let named = [t | t <- numberings s, t.name == i.numbering]
+            kept <- case filter (member s entry.kind i.item . (.scope)) named of
                 t : _ -> Right t
+                [] | null named -> Left (NotFound "No numbering has that name. Name one that exists, or add it with add_numbering under a name no identifier has yet.")
+                [] -> Left (Unprocessable "This numbering exists, but it does not number this item: it numbers the items of another kind, or of another type.")
             if Map.member (FieldKey entry.kind i.item kept.name) s.identifiers
                 then Left (Unprocessable "This item already has its number in this numbering.")
                 else Right [AddedIdentifier (Identifier entry.kind i.item kept.name kept.fragments)]
