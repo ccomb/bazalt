@@ -10,7 +10,7 @@
 * The page of a Commitment says and corrects what makes it part of an exchange: its contract, the commitment it is given in return for, the broader one it is made within and the day it was agreed on
 * The page of an Event says which commitments it fulfils and for how much, adds one and takes one back; the page of a Commitment lists the events that fulfil it
 * A fact the engine refuses is no longer shown as accepted
-* The reason of a refusal is shown whole, with the names of the items
+* The reason of a refusal is shown whole, with the names of the items, and with the day and hour the refused fact was entered
 * A menu entry with no Menu Title configured takes the Smallcard Title instead of showing an identifier
 * A form says what its step still asks for, where the "Next" button used to wait without a word
 * The page of a Contract Type says each of its terms in a sentence, adds one, corrects one in its place, removes one, and says whether they apply to its own contracts or to every exchange
