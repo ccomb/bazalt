@@ -45,6 +45,17 @@ spec = describe "a term entered by mistake" $ do
         sold "Sale of March" "2026-03-14"
         owedAmounts `shouldReturn` [n 27]
         termsOf plain `shouldReturn` []
+        -- a payment term entered with the wrong delay is said again in its place, then taken back: the sales have no particular terms
+        let delay days more = void . write d "add_payment_term" $ more <> ["contract_type" .= plain, "on" .= fires "fulfilled" sale, "ratio" .= n 1, "round_to" .= n 0.01, "base" =: "with_additions", "due" .= [addDays days]]
+            dueToWorkshop = (\answer -> [at ["due"] row | row <- rowsAt ["rows"] answer, at ["receiver", "id"] row == toJSON workshop]) <$> ask d "schedule" ["agent" .= workshop]
+        delay 30 []
+        dueToWorkshop `shouldReturn` ["2026-04-13"]
+        delayed <- termsOf plain
+        for_ delayed $ \term -> delay 45 ["replaces" .= term]
+        dueToWorkshop `shouldReturn` ["2026-04-28"]
+        termsOf plain `shouldReturn` delayed
+        for_ delayed $ \term -> void $ write d "remove_term" ["contract_type" .= plain, "term" .= term]
+        termsOf plain `shouldReturn` []
         -- it should be 20 %: the term is taken back, by the identifier the list gives, and entered again
         mistaken <- termsOf law
         length mistaken `shouldBe` 1
