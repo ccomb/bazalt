@@ -57,5 +57,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | margin by type of customer and product | view over duality, per Group? |
 | certificate a member must hold to use a machine | the same dated observation, on the agent, with a Policy that refuses the Event? |
 | price list applied by itself (6 hours at 12 € make 72 €) | a Commitment quantity that reads the quantity of the Commitment it pays for and an Equivalence? Today the price of an exchange is the ratio of its two quantities, both typed |
+| fee read from brackets of income (so much up to 1,500 €, so much above) | an Expression that compares a Value with thresholds? Today the member is put by hand in the Group of its bracket, which carries the amount |
+| surcharge for joining late in the year | a Commitment quantity that reads the day it is agreed on? Today a second Commitment Type carries the surcharge, chosen by hand |
 | free units beyond a volume in a period (the eleventh hour of a month) | a Commitment quantity that reads a running total of Events over a period? |
 | buyer who cannot recover the VAT | a condition on the Commitment a Contract Type creates, on the Type or a Group of its receiver? An Event Type of its own with the seller's side only gives the right tax on the sale, but not on its credit note, where the buyer is the provider |
