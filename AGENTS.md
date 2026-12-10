@@ -239,8 +239,10 @@ to refuse is a constructor of `Refusal` with its sentence. Taking an item
 back is a bare removal, in `remove_item` as in the studio: an event leaves
 with what it fulfils and the processes it belongs to, and a resource type
 with its equivalences, as `Rea.State.apply` drops them. `unassign_event`
-takes one fulfilment back; no operation and no page takes an equivalence
-back. A commitment or a
+takes one fulfilment back, and `remove_term` one term of a contract type, as
+`end_term` says its last day: both are refused while an event fulfils a
+commitment they would undo; no operation
+and no page takes an equivalence back. A commitment or a
 process stays until the events that fulfil it or belong to it are taken
 back. A correction that leaves a commitment fulfilled beyond its new promise
 is not refused: a view lists it (`docs/adr/0023`). After an outage, `rules`

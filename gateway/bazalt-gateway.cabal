@@ -85,6 +85,7 @@ test-suite bazalt-gateway-test
         , MembersSpec
         , OpenApiSpec
         , PrivateBuyerSpec
+        , TermBackSpec
         , ProtocolSpec
         , RegistrySpec
         , SchemaSpec

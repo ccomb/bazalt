@@ -1,0 +1,82 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | A term entered by mistake: a tax law entered at 10 % that should be
+20 %, taken back and entered again, before and after the tax is paid.
+-}
+module TermBackSpec (spec) where
+
+import Control.Monad (void)
+import Data.Aeson (object, toJSON, (.=))
+import Data.Foldable (for_)
+import Data.Traversable (for)
+import Desk
+import Test.Hspec
+
+spec :: Spec
+spec = describe "a term entered by mistake" $ do
+    it "is taken back and entered again, as long as no event fulfils what it created" $ do
+        d <- desk
+        [company, stateType] <- for ["Company", "State"] $ \name -> new d "add_type" ["kind" =: "agent_type", "name" =: name]
+        workshop <- new d "add_item" ["kind" =: "agent", "name" =: "The Shared Bench", "type" .= company]
+        joinery <- new d "add_item" ["kind" =: "agent", "name" =: "Menuiserie du Port", "type" .= company]
+        france <- new d "add_item" ["kind" =: "agent", "name" =: "French State", "type" .= stateType]
+        [euro, board] <- for ["Euro", "Oak board"] $ \name -> new d "add_type" ["kind" =: "resource_type", "name" =: name]
+        sale <- new d "add_event_type" ["name" =: "Taxed sale", "hands_over" =: "rights"]
+        paid <- new d "add_event_type" ["name" =: "Payment", "hands_over" =: "rights"]
+        [order, owed, taxOwed] <- for ["Order of goods", "Money owed", "Tax owed"] $ \name -> new d "add_commitment_type" ["name" =: name]
+        plain <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
+        law <- new d "add_contract_type" ["name" =: "Tax law", "reach" =: "every_exchange"]
+        let tax ratio = taxSince ratio []
+            tax' ratio since = taxSince ratio ["since" =: since]
+            taxSince ratio more = void . write d "add_created_commitment" $ more <> ["contract_type" .= law, "on" .= fires "fulfilled" sale, "type" .= taxOwed, "provider" .= the "provider", "receiver" .= named france, "ratio" .= n ratio, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= [endOfMonth]]
+            termsOf kind = (\answer -> [at ["uuid"] term | item <- rowsAt ["items"] answer, at ["id"] item == toJSON kind, term <- rowsAt ["terms"] item]) <$> ask d "list_items" ["kind" =: "contract_type"]
+            owedToState = (\answer -> [(at ["commitment"] row, at ["amount"] row) | row <- rowsAt ["rows"] answer, at ["receiver", "id"] row == toJSON france]) <$> ask d "schedule" ["agent" .= workshop]
+            owedAmounts = map snd <$> owedToState
+            back term = ["contract_type" .= law, "term" .= term]
+            sold name on = do
+                contract <- new d "add_item" ["kind" =: "contract", "name" =: name, "type" .= plain]
+                news d "agree_exchange" ["contract" .= contract, "agreed" =: on, "given" .= promise order (workshop, joinery) board 10 on, "in_return" .= promise owed (joinery, workshop) euro 270 on] >>= \case
+                    [given, _] -> void $ new d "record_event" ["type" .= sale, "provider" .= workshop, "receiver" .= joinery, "resource" .= board, "quantity" .= n 10, "on" =: on, "fulfils" .= [object ["commitment" .= given]]]
+                    _ -> fail "an exchange is two commitments"
+        -- the tax is entered at 10 %, and a sale of 270 € makes the workshop owe 27 €
+        tax 0.1
+        sold "Sale of March" "2026-03-14"
+        owedAmounts `shouldReturn` [n 27]
+        termsOf plain `shouldReturn` []
+        -- it should be 20 %: the term is taken back, by the identifier the list gives, and entered again
+        mistaken <- termsOf law
+        length mistaken `shouldBe` 1
+        for_ mistaken $ \term -> void $ write d "remove_term" (back term)
+        owedToState `shouldReturn` []
+        tax 0.2
+        owedAmounts `shouldReturn` [n 54]
+        -- a term already taken back is not found
+        for_ mistaken $ \term -> refused d "remove_term" (back term) `shouldReturn` Just "not found"
+        -- the rate becomes 10 % on 1 April: the term of 20 % is ended on 31 March, and March keeps its 54 €
+        current <- termsOf law
+        for_ current $ \term -> do
+            refused d "end_term" (back term <> ["ended" =: "1969-12-31"]) `shouldReturn` Just "invalid input"
+            void $ write d "end_term" (back term <> ["ended" =: "2026-03-31"])
+        tax' 0.1 "2026-04-01"
+        owedAmounts `shouldReturn` [n 54]
+        -- a sale of April is taxed at 10 %, by the new term alone
+        sold "Sale of April" "2026-04-10"
+        owedAmounts >>= (`shouldMatchList` [n 54, n 27])
+        -- the end is taken back and said again: without it both terms would tax April
+        for_ current $ \term -> void $ write d "end_term" (back term)
+        owedAmounts >>= (`shouldMatchList` [n 54, n 27, n 54])
+        for_ current $ \term -> void $ write d "end_term" (back term <> ["ended" =: "2026-03-31"])
+        -- once the workshop has paid the State for March, the term of 20 % stays: the payment is taken back first
+        march <- filter ((== n 54) . snd) <$> owedToState
+        case march of
+            [(commitment, _)] -> do
+                payment <- new d "record_event" ["type" .= paid, "provider" .= workshop, "receiver" .= france, "resource" .= euro, "quantity" .= n 54, "on" =: "2026-04-20", "fulfils" .= [object ["commitment" .= commitment]]]
+                for_ current $ \term -> refused d "remove_term" (back term) `shouldReturn` Just "unprocessable"
+                -- nor does the whole law leave, nor the term end before the sale
+                refused d "remove_item" ["kind" =: "contract_type", "id" .= law] `shouldReturn` Just "unprocessable"
+                for_ current $ \term -> refused d "end_term" (back term <> ["ended" =: "2026-02-28"]) `shouldReturn` Just "unprocessable"
+                void $ write d "unassign_event" ["event" .= payment, "commitment" .= commitment]
+                for_ current $ \term -> void $ write d "remove_term" (back term)
+                owedAmounts `shouldReturn` [n 27]
+            _ -> expectationFailure "the workshop owes the State one commitment of 54 €"

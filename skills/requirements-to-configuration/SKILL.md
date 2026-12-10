@@ -104,10 +104,13 @@ with the document.
   document. Find it. Never enter a number by hand to make it match.
 - An item entered wrong is taken back with `remove_item`, once nothing
   names it any more. A figure or a group link is corrected by saying it
-  again, for the same day. A term of a contract type and an equivalence
-  have no operation that takes them back: read a term twice before adding
-  it, and if one is wrong all the same, say so in your report instead of
-  writing facts by hand.
+  again, for the same day. A term of a contract type entered wrong (a
+  rate, a due date) is taken back with `remove_term` and entered again:
+  `list_items` gives the terms of each contract type with their
+  identifiers, and a payment unassigned for it is assigned again to the
+  commitment the new term creates. A term that was right and stops holding (a rate that
+  changes on 1 January) is ended with `end_term`. An equivalence has no operation that takes it back: if one
+  is wrong, say so in your report instead of writing facts by hand.
 
 ## 5. Report
 
