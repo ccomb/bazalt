@@ -414,6 +414,9 @@ howDue :: Text
 howDue =
     "\"due\" is the list of steps from the day the term fires to the due date, applied in order: {\"step\": \"add_days\", \"count\": 30}, \
     \{\"step\": \"end_of_month\"}, {\"step\": \"next_day_of_month\", \"count\": 15}. An empty list makes it due the day the term fires. \
+    \\"next_day_of_month\" keeps a day that is already that day of the month, and stays in the month when that day is still to come: \
+    \from 14 March the next 20th is 20 March. For a day of the month after, go to its first day before: \
+    \{\"step\": \"end_of_month\"}, {\"step\": \"add_days\", \"count\": 1}, {\"step\": \"next_day_of_month\", \"count\": 20} gives 20 April. \
     \A term fires on the day the event happened, or on the day the commitment was agreed: a service invoiced the month after it was rendered, \
     \whose tax belongs to the month of the invoice, is recorded as one event on the day of its invoice. "
 
