@@ -371,6 +371,17 @@ spec = do
                 let paid = importerWith [happened extra payment (soleil, owed.receiver) "1000" (of_ franc) (instant 7 20), fulfils extra owed.uuid owed.amount]
                 check paid (RemovedEquivalence rate) `shouldBe` Left (UndoesFulfilled owed.uuid)
                 check importer (RemovedEquivalence rate) `shouldBe` Right ()
+            -- the rate said of the types above, a second rate as near with another answer leaves none to choose
+            let eurozone = nth 960
+                swissMoney = nth 961
+                kind u parent = AddedResourceType (ResourceType HType.ResourceType u parent)
+                above = [kind eurozone Nothing, kind swissMoney Nothing, kind euro (Just eurozone), kind franc (Just swissMoney), RemovedEquivalence rate, DefinedEquivalence (Equivalence eurozone franc (95 % 100) (instant 6 1))]
+                second = DefinedEquivalence (Equivalence euro swissMoney 1 (instant 6 1))
+            for_ swissOwed $ \owed -> do
+                let paid = importerWith (above <> [happened extra payment (soleil, owed.receiver) "1000" (of_ franc) (instant 7 20), fulfils extra owed.uuid owed.amount])
+                check paid second `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (DefinedEquivalence (Equivalence euro swissMoney (95 % 100) (instant 6 1))) `shouldBe` Right ()
+                check (importerWith above) second `shouldBe` Right ()
 
     describe "the kind of an item" $ do
         it "is the one a removal says: removed as a group, an agent would only lose its place in the index" $ do
