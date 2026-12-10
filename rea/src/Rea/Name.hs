@@ -6,6 +6,7 @@
 the studio's @displayZone@ (@Configuration/Zone/View.elm@).
 -}
 module Rea.Name (
+    configured,
     display,
     identifiersOf,
     named,
@@ -43,7 +44,7 @@ import Type (Type (..))
 import Typed.Type qualified as TType
 
 {- | The name of an item in a zone: the fragments of the most specific
-display configured for it, or its uuid when none is.
+display configured for it, or its uuid when none is or when it gives nothing.
 -}
 display :: State -> Zone -> Type -> UUID -> Text
 display s zone = go Set.empty
@@ -52,7 +53,9 @@ display s zone = go Set.empty
     go :: Set (Type, UUID) -> Type -> UUID -> Text
     go naming t u
         | (t, u) `Set.member` naming = UUID.toText u
-        | otherwise = maybe (UUID.toText u) (T.concat . map (fragment (Set.insert (t, u) naming) t u)) (configured s zone t u)
+        | otherwise = maybe (UUID.toText u) (orUuid u . T.concat . map (fragment (Set.insert (t, u) naming) t u)) (configured s zone t u)
+    -- a display that gives nothing for an item, like the name of one that has none, leaves its uuid: a blank would say nothing of which item it is
+    orUuid u text = if T.null text then UUID.toText u else text
     fragment naming t u = \case
         Zone.IdentifierName name -> named s name [u]
         Zone.GroupIdentifierName _ name -> named s name (groupsOf s u)
@@ -114,13 +117,13 @@ subject s t u = case t of
         HType.GroupType -> OfOther
 
 {- | The fragments of the most specific display configured for an item: its
-own, else the one of its type, of a parent of that type, and at last of its
-kind (@Configuration.getMostSpecific@).
+own, else the one of its type, of a parent of that type, of its kind, and at
+last the one configured for anything (@Configuration.getMostSpecific@).
 -}
 configured :: State -> Zone -> Type -> UUID -> Maybe [Zone.Fragment]
 configured s zone t u = asum (map fragmentsFor scopes)
   where
-    scopes = IsItem t u : map (HasUserType t) (drop 1 (lineage s u)) <> [HasType t]
+    scopes = IsItem t u : map (HasUserType t) (drop 1 (lineage s u)) <> [HasType t, Anything]
     fragmentsFor scope = Map.lookup (ZoneKey zone (scopeKey scope)) s.configs >>= matching scope
     matching scope = \case
         ZoneDisplay _ fragments scope' | scope' == scope -> Just fragments

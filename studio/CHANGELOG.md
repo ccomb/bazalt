@@ -9,6 +9,7 @@
 * A fact the engine refuses is no longer shown as accepted
 * The reason of a refusal is shown whole, with the names of the items
 * The page of a Contract Type says each of its terms in a sentence, adds one, corrects one in its place, removes one, and says whether they apply to its own contracts or to every exchange
+* A display configured for Anything, the choice the form proposes first, now applies to every item that has no closer one
 
 ## version 19 -- 2026-12-09
 
