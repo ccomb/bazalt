@@ -1,6 +1,4 @@
-module Util exposing (andMapR, checkAllOk, checkEmptyDict, checkEmptyList, checkEmptyString, checkListOne, checkMaybe, chooseIfSingleton, flip, ifEmpty, indexOf, otherwise, otherwiseR, third)
-
-import Dict exposing (Dict)
+module Util exposing (andMapR, checkAllOk, checkEmptyList, checkEmptyString, checkListOne, checkMaybe, chooseIfSingleton, flip, ifEmpty, indexOf, otherwise, otherwiseR, third)
 
 
 otherwise : Maybe a -> Maybe a -> Maybe a
@@ -49,15 +47,6 @@ checkEmptyString str err =
 
     else
         Ok str
-
-
-checkEmptyDict : Dict comparable a -> String -> Result String (Dict comparable a)
-checkEmptyDict dict err =
-    if Dict.isEmpty dict then
-        Err err
-
-    else
-        Ok dict
 
 
 checkEmptyList : List a -> String -> Result String (List a)

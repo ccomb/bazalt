@@ -44,7 +44,7 @@ import Shared
 import Spa.Page
 import State exposing (State)
 import Time exposing (millisToPosix)
-import Util exposing (andMapR, checkAllOk, checkEmptyDict, checkMaybe, chooseIfSingleton, third)
+import Util exposing (andMapR, checkAllOk, checkMaybe, chooseIfSingleton, third)
 import Value.Input exposing (inputValues)
 import Value.Valuable exposing (getValues)
 import Value.Value as Value
@@ -378,7 +378,20 @@ update s msg model =
             )
 
         SelectProcessTypes pts ->
-            ( { model | processTypes = pts |> List.map (\pt -> ( Uuid.toString pt, pt )) |> Dict.fromList }, Effect.none )
+            let
+                -- a process stays chosen only while its type is: the next step no longer shows the others
+                kept process =
+                    Dict.get (Uuid.toString process) s.state.processes
+                        |> Maybe.map (\p -> List.member p.type_ pts)
+                        |> Maybe.withDefault False
+            in
+            ( { model
+                | processTypes = pts |> List.map (\pt -> ( Uuid.toString pt, pt )) |> Dict.fromList
+                , processes = Dict.filter (\_ process -> kept process) model.processes
+                , allocations = List.filter (Tuple.first >> kept) model.allocations
+              }
+            , Effect.none
+            )
 
         SelectProvider uuid ->
             ( { model | provider = uuid }, Effect.none )
@@ -465,6 +478,12 @@ update s msg model =
                                 ++ List.map (\uuid -> Payload.Ungrouped (GroupLink.fromStart (Type.TType TType.Event) e.uuid uuid)) (Dict.values <| Group.Input.removed model.gsubmodel)
                                 ++ List.map (\uuid -> Payload.Grouped (GroupLink.fromStart (Type.TType TType.Resource) (Flow.uuidOf e.flow) uuid)) (Dict.values <| Group.Input.added model.resgsubmodel)
                                 ++ List.map (\uuid -> Payload.Ungrouped (GroupLink.fromStart (Type.TType TType.Resource) (Flow.uuidOf e.flow) uuid)) (Dict.values <| Group.Input.removed model.resgsubmodel)
+                                -- a corrected event leaves the processes that are no longer chosen
+                                ++ (s.state.reconciliations
+                                        |> Dict.values
+                                        |> List.filter (\r -> r.event == e.uuid && not (Dict.member (Uuid.toString r.process) model.processes))
+                                        |> List.map Payload.Unreconciled
+                                   )
                                 ++ (if Dict.isEmpty model.processes then
                                         model.processTypes
                                             |> Dict.foldl (always (Shared.uuidAggregator model.seed)) []
@@ -525,9 +544,6 @@ checkStep model =
 
         Step StepAllocate ->
             checkAllOk (Tuple.second >> Rational.fromString >> Result.map (always ())) model.allocations
-
-        Step StepProcessTypes ->
-            checkEmptyDict model.processTypes "You must choose at least one Process Types" |> Result.map (\_ -> ())
 
         Step _ ->
             Ok ()
@@ -607,7 +623,7 @@ viewContent model s =
                         { inputMsg = SelectProcessTypes
                         , selection = .processTypes >> Dict.values
                         , title = "Process Types: "
-                        , description = "Select all the Process Types related to this new Event"
+                        , description = "Select the Process Types this new Event is part of. Leave empty for an event that is part of no process, like the payment of a tax."
                         , toString = displayZone s.state SmallcardZone (Type.HType HType.ProcessType)
                         , empty = "There are no Process Types yet to choose from"
                         , toDesc = always ""
@@ -623,7 +639,12 @@ viewContent model s =
                         { inputMsg = SelectProcesses
                         , selection = .processes >> Dict.values
                         , title = "Processes: "
-                        , description = "Select the processes that correspond to this new event. Leave empty to create a new process."
+                        , description =
+                            if Dict.isEmpty model.processTypes then
+                                "No Process Type was chosen: this event is part of no process."
+
+                            else
+                                "Select the processes that correspond to this new event. Leave empty to create a new process."
                         , toString = displayZone s.state SmallcardZone (Type.TType TType.Process)
                         , empty = "There are no processes yet to choose from"
                         , toDesc = always ""
@@ -647,12 +668,17 @@ viewContent model s =
                         , empty = "(There are no Event Types yet to choose from)"
                         , additional = Nothing
                         }
-                        (model.processTypes
-                            |> Dict.values
-                            |> List.filterMap (\pt -> Dict.get (Uuid.toString pt) s.state.processTypes)
-                            |> List.concatMap .eventTypes
-                            |> List.map (\u -> ( Uuid.toString u, u ))
-                            |> Dict.fromList
+                        (if Dict.isEmpty model.processTypes then
+                            -- an event that is part of no process can be of any type
+                            Dict.map (\_ et -> et.uuid) s.state.eventTypes
+
+                         else
+                            model.processTypes
+                                |> Dict.values
+                                |> List.filterMap (\pt -> Dict.get (Uuid.toString pt) s.state.processTypes)
+                                |> List.concatMap .eventTypes
+                                |> List.map (\u -> ( Uuid.toString u, u ))
+                                |> Dict.fromList
                         )
 
                 Step.Step StepProvider ->
