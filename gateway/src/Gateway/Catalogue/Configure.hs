@@ -21,6 +21,7 @@ import ContractType.Term (Amount (Amount), Creation (Creation), DueStep, Effect 
 import ContractType.Term qualified as Term
 import Control.Monad (unless)
 import Data.Aeson (FromJSON)
+import Data.Data (toConstr)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
@@ -385,21 +386,29 @@ valueBase = \case
     BeforeAdditions -> Term.BeforeAdditions
     WithAdditions -> Term.WithAdditions
 
--- | The days between which a term holds.
+-- | The days between which a term holds, and the term it takes the place of when it corrects one.
 data Holds = Holds
     { since :: Maybe Day
     , ended :: Maybe Day
+    , replaces :: Maybe UUID
     }
 
-{- | The contract type with one more term. A term with no first day holds
-from the beginning of the journal, and one with a last day holds through that
-day: the ontology wants the first instant it no longer holds.
+{- | The contract type with one more term, or with a term said again: it
+then keeps its identifier and its place, so that what it created keeps its
+own. A term with no first day holds from the beginning of the journal, and
+one with a last day holds through that day: the ontology wants the first
+instant it no longer holds.
 -}
 withTerm :: Context -> State -> UUID -> Fires -> Holds -> Effect -> Either Refusal [Payload]
 withTerm context s contractType fires holds effect = do
-    known <- found "contract type" s.contractTypes contractType
-    let term = Term (derivedUuid context "term") (trigger fires) (maybe 0 instant holds.since) (instant . succ <$> holds.ended) effect
-    pure [AddedContractType known{terms = known.terms <> [term]}]
+    let term u = Term u (trigger fires) (maybe 0 instant holds.since) (instant . succ <$> holds.ended) effect
+    case holds.replaces of
+        Nothing -> (\known -> [AddedContractType known{terms = known.terms <> [term (derivedUuid context "term")]}]) <$> found "contract type" s.contractTypes contractType
+        Just corrected -> do
+            (known, old, others) <- termOf s contractType corrected
+            unless (toConstr old.effect == toConstr effect) $
+                Left (InvalidInput "\"replaces\" names a term of another kind: a term is said again by the operation that added it.")
+            pure [AddedContractType known{terms = others [term corrected]}]
 
 whatFires :: Text
 whatFires =
@@ -408,7 +417,12 @@ whatFires =
     \Either way the term acts on what is promised in return for that commitment: name the commitment type of the order of the goods or the service, \
     \or the event type of their delivery, not the type of the money owed for them nor a resource type. A term on a type fires for the types under it too. \
     \The term holds for what happens from the day \"since\" (from the beginning when absent) to the day \"ended\", that day included \
-    \(for ever when absent). "
+    \(for ever when absent). \
+    \\"replaces\" corrects a term already entered, a wrong rate or a wrong due date: give the identifier of that term \
+    \(list_items gives the terms of each contract type) and say the whole term again as it should be, in the operation that added it, \
+    \\"since\" and \"ended\" included: left out, they are forgotten, and \"ended\" is the last day, the day before the one list_items shows. \
+    \It keeps its identifier, and so does what it created: a payment already assigned stays assigned. It is refused when an event fulfils \
+    \a commitment the term said again would no longer create, or would make owed by another agent, to another, or in another resource type. "
 
 howDue :: Text
 howDue =
@@ -427,6 +441,7 @@ data AddPriceAddition = AddPriceAddition
     , roundTo :: Quantity
     , since :: Maybe Day
     , ended :: Maybe Day
+    , replaces :: Maybe UUID
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddPriceAddition
@@ -446,7 +461,7 @@ addPriceAddition =
                     <> "\"ratio\" is the share added (0.055 for 5.5 %), taken of what is owed in return before any addition, \
                        \and \"round_to\" the step the addition is rounded to (0.01 for a cent)."
             }
-        (\context s (i :: AddPriceAddition) -> withTerm context s i.contractType i.on (Holds i.since i.ended) (AddsToPrice (Share (exact i.ratio) (exact i.roundTo))))
+        (\context s (i :: AddPriceAddition) -> withTerm context s i.contractType i.on (Holds i.since i.ended i.replaces) (AddsToPrice (Share (exact i.ratio) (exact i.roundTo))))
 
 data AddPaymentTerm = AddPaymentTerm
     { contractType :: UUID
@@ -457,6 +472,7 @@ data AddPaymentTerm = AddPaymentTerm
     , due :: [Step]
     , since :: Maybe Day
     , ended :: Maybe Day
+    , replaces :: Maybe UUID
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddPaymentTerm
@@ -482,7 +498,7 @@ addPaymentTerm =
             }
         ( \context s (i :: AddPaymentTerm) -> do
             steps <- traverse dueStep i.due
-            withTerm context s i.contractType i.on (Holds i.since i.ended) (Schedules (Amount (Share (exact i.ratio) (exact i.roundTo)) (valueBase i.base) steps))
+            withTerm context s i.contractType i.on (Holds i.since i.ended i.replaces) (Schedules (Amount (Share (exact i.ratio) (exact i.roundTo)) (valueBase i.base) steps))
         )
 
 data AddCreatedCommitment = AddCreatedCommitment
@@ -499,6 +515,7 @@ data AddCreatedCommitment = AddCreatedCommitment
     , notForType :: Maybe UUID
     , since :: Maybe Day
     , ended :: Maybe Day
+    , replaces :: Maybe UUID
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddCreatedCommitment
@@ -540,7 +557,7 @@ addCreatedCommitment =
             case (provider, receiver, i.notForType) of
                 (Term.Named _, Term.Named _, Just _) -> Left (InvalidInput "\"not_for_type\" is about the party taken from what fired the term, and both parties here are named: it would change nothing.")
                 _ -> Right ()
-            withTerm context s i.contractType i.on (Holds i.since i.ended) (Creates (Creation i.type_ provider receiver amount i.expressedIn (maybe Anything (Not . HasUserType (TType TType.Agent)) i.notForType)))
+            withTerm context s i.contractType i.on (Holds i.since i.ended i.replaces) (Creates (Creation i.type_ provider receiver amount i.expressedIn (maybe Anything (Not . HasUserType (TType TType.Agent)) i.notForType)))
         )
 
 data RemoveTerm = RemoveTerm
@@ -557,11 +574,12 @@ removeTerm =
             { name = "remove_term"
             , title = "Take a term back from a contract type"
             , description =
-                "Take back a term entered by mistake on a contract type: a tax at the wrong rate, a due date that should count from another day. \
+                "Take back a term that should not be on a contract type at all: a tax entered twice, a payment rule of another contract type. \
                 \\"contract_type\" is the contract type and \"term\" the identifier of the term, which the answer of the operation that added it gives \
                 \among the terms of the contract type, and which list_items gives again for the contract types. \
                 \The term then never fired: the instalments, the additions and the commitments it made leave the schedule, for the past as for the future. \
-                \To correct a term, take it back and add it again as it should be: the term added has a new identifier, and so have the commitments \
+                \To correct a term, do not take it back: say it again with \"replaces\" in the operation that added it, and what it created keeps its identifiers. \
+                \A term taken back and added again has a new identifier, and so have the commitments \
                 \it creates, so a payment unassigned to take the term back is assigned again, with assign_event, to the commitment the schedule then shows. It is refused while an event fulfils a commitment the term created \
                 \(a tax already paid): take that back first with unassign_event. \
                 \A term that was right and stops holding is not a mistake: use end_term."
@@ -602,7 +620,7 @@ endTerm =
                 \with the same identifiers; what fires after that day no longer sees the term. Then add the term that takes over with its \"since\", \
                 \the day after: for a rate of 20 % from 1 January 2027, end the term of 10 % on 2026-12-31 and add the one of 20 % since 2027-01-01. \
                 \Said again with another day, it moves the last day, and said with no \"ended\" the term holds with no end again. It is refused while an event fulfils a commitment the term created after that day. \
-                \A term that was wrong from the start is not ended but taken back, with remove_term."
+                \A term that was wrong from the start is not ended: it is said again with \"replaces\", or taken back with remove_term if it should not be there at all."
             }
         ( \_ s (i :: EndTerm) -> do
             (known, t, others) <- termOf s i.contractType i.term

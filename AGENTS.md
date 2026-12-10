@@ -241,7 +241,9 @@ with what it fulfils and the processes it belongs to, and a resource type
 with its equivalences, as `Rea.State.apply` drops them. `unassign_event`
 takes one fulfilment back, and `remove_term` one term of a contract type, as
 `end_term` says its last day: both are refused while an event fulfils a
-commitment they would undo; no operation
+commitment they would undo. A term said again with `replaces`, in the
+operation that added it, keeps its identifier, and what it created keeps
+its own. No operation
 and no page takes an equivalence back. A commitment or a
 process stays until the events that fulfil it or belong to it are taken
 back. A correction that leaves a commitment fulfilled beyond its new promise
