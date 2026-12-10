@@ -380,7 +380,9 @@ whatFires =
 howDue :: Text
 howDue =
     "\"due\" is the list of steps from the day the term fires to the due date, applied in order: {\"step\": \"add_days\", \"count\": 30}, \
-    \{\"step\": \"end_of_month\"}, {\"step\": \"next_day_of_month\", \"count\": 15}. An empty list makes it due the day the term fires. "
+    \{\"step\": \"end_of_month\"}, {\"step\": \"next_day_of_month\", \"count\": 15}. An empty list makes it due the day the term fires. \
+    \A term fires on the day the event happened, or on the day the commitment was agreed: a service invoiced the month after it was rendered, \
+    \whose tax belongs to the month of the invoice, is recorded as one event on the day of its invoice. "
 
 data AddPriceAddition = AddPriceAddition
     { contractType :: UUID
@@ -431,9 +433,12 @@ addPaymentTerm =
                 \one fired when the shipment event fulfils the order with ratio 0.7 and the step add_days 45. "
                     <> whatFires
                     <> "\"ratio\" is the share of the value of what fired the term, rounded to \"round_to\". \"base\" says whether that value is taken \
-                       \\"before_additions\" or \"with_additions\" (with the taxes added to the price). "
+                       \\"before_additions\" or \"with_additions\" (with the taxes added to the price). \
+                       \A term only counts the additions fired by the same thing as itself: for a price \"payable 30 days after the invoice, tax included\", \
+                       \fire the term on the event type that fires the tax. A credit note recorded under a type below that one fires the term too, from its own day, \
+                       \when its contract has these terms. "
                     <> howDue
-                    <> "What no term gives a due date to falls due on the date of the commitment itself."
+                    <> "What no term gives a due date to falls due on the date of the commitment itself: so does a tax fired by something else than the term."
             }
         ( \context s (i :: AddPaymentTerm) -> do
             steps <- traverse dueStep i.due

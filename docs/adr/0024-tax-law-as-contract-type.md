@@ -31,7 +31,8 @@ The price agreed between a seller and a buyer is the price before tax
 law has three terms:
 
 - one **adds the tax to the price**: the buyer pays it to the seller with
-  the rest, on the dates of the payment terms;
+  the rest, on the dates of the payment terms fired by what fires the
+  tax, and otherwise on the date of the commitment;
 - one creates a commitment from the seller to the State: the tax **due**;
 - one creates a commitment from the State to the buyer: the tax
   **recoverable**.
