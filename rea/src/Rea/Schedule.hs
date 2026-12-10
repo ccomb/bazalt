@@ -90,7 +90,7 @@ schedule s =
     created = map createdRow outcome.created
     unknown =
         [ Missing (TType TType.Commitment) u
-        | u <- Map.keys l.fulfilling
+        | u <- l.fulfilled
         , u `Map.notMember` s.commitments
         , u `Map.notMember` createdIds
         ]
@@ -98,7 +98,7 @@ schedule s =
     enteredRows :: Commitment -> Either Problem ([Problem], [Row])
     enteredRows c = do
         quantity <- promised s c
-        within <- sum <$> traverse (promised s) (Map.findWithDefault [] c.uuid l.madeWithin)
+        within <- sum <$> traverse (promised s) (l.madeWithin c.uuid)
         done <- fulfilledOf s l c.uuid
         let row day amount origin =
                 Row{due = day, provider = c.provider, receiver = c.receiver, resourceType = counted c.flow, amount, settled = 0, commitment = c.uuid, origin}

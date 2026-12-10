@@ -19,6 +19,7 @@ module Rea.State.Types (
     Standing (..),
     ReconciliationKey (..),
     FulfilmentKey (..),
+    Backward (..),
     EquivalenceKey (..),
     empty,
     identifierKey,
@@ -45,6 +46,7 @@ import ContractType.ContractType (ContractType)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Ord (comparing)
+import Data.Set (Set)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Clock.POSIX (POSIXTime)
@@ -71,7 +73,8 @@ import Value.ValueType qualified as ValueType
 
 {- | Everything the facts in force say. The studio holds the same
 (@State.elm@), less the fulfilments and the equivalences, which it does not
-show yet. It keeps the latest value of each name only, and applies each
+show yet, and less the links read backwards, which only the checks and the
+views of this library need. It keeps the latest value of each name only, and applies each
 group link as it arrives, whatever the day it holds from.
 -}
 data State = State
@@ -100,6 +103,26 @@ data State = State
     , reconciliations :: Map ReconciliationKey Reconcile.Reconciliation
     , fulfilments :: Map FulfilmentKey Fulfilment.Fulfilment
     , equivalences :: Map EquivalenceKey Equivalence.Equivalence
+    , backward :: Backward
+    -- ^ what the commitments and the fulfilments above say, read from the other end
+    }
+    deriving (Eq, Show)
+
+{- | The links of the commitments and of the fulfilments, read backwards:
+from a commitment to those that name it, from an event to what it fulfils.
+They say nothing the facts do not say: they are kept as each fact arrives so
+that checking a fact entered does not read the whole journal. Each holds
+identifiers only, in their order, whatever the order the facts came in.
+-}
+data Backward = Backward
+    { givenFor :: Map UUID (Set UUID)
+    -- ^ The commitments that say they are given in return for this one.
+    , madeWithin :: Map UUID (Set UUID)
+    -- ^ The commitments made within this one: the calls on a volume.
+    , fulfilling :: Map UUID (Set UUID)
+    -- ^ The events that fulfil this commitment, entered or created by a term.
+    , fulfilledBy :: Map UUID (Set UUID)
+    -- ^ The commitments this event fulfils.
     }
     deriving (Eq, Show)
 
@@ -211,6 +234,7 @@ empty =
         , reconciliations = Map.empty
         , fulfilments = Map.empty
         , equivalences = Map.empty
+        , backward = Backward Map.empty Map.empty Map.empty Map.empty
         }
 
 identifierKey :: Identifier.Identifier -> FieldKey

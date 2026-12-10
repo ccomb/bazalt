@@ -16,6 +16,8 @@ module Rea.State (
     Standing (..),
     ReconciliationKey (..),
     FulfilmentKey (..),
+    Backward (..),
+    readBackwards,
     EquivalenceKey (..),
     empty,
     apply,
@@ -42,6 +44,9 @@ import Contract.Contract qualified as Contract
 import ContractType.ContractType qualified as ContractType
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (maybeToList)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.UUID (UUID)
 import Event.Event qualified as Event
 import EventType.EventType qualified as EventType
@@ -110,20 +115,18 @@ apply = \case
     AddedEvent x -> enter (TType TType.Event) x.uuid (Just x.type_) . \s -> s{events = Map.insert x.uuid x s.events}
     RemovedEvent u ->
         leave u . \s ->
-            s
+            (foldr (unfulfil . FulfilmentKey u) s (readBackwards u s.backward.fulfilledBy))
                 { events = Map.delete u s.events
-                , fulfilments = Map.filter ((/= u) . (.event)) s.fulfilments
                 , reconciliations = Map.filter ((/= u) . (.event)) s.reconciliations
                 }
     AddedAgent x -> enter (TType TType.Agent) x.uuid (Just x.type_) . \s -> s{agents = Map.insert x.uuid x s.agents}
     RemovedAgent u -> leave u . \s -> s{agents = Map.delete u s.agents}
-    AddedCommitment x -> enter (TType TType.Commitment) x.uuid (Just x.type_) . \s -> s{commitments = Map.insert x.uuid x s.commitments}
+    -- a commitment entered again takes the place of its former self: what the former named is forgotten first
+    AddedCommitment x -> enter (TType TType.Commitment) x.uuid (Just x.type_) . (\s -> naming link x s{commitments = Map.insert x.uuid x s.commitments}) . forget x.uuid
     RemovedCommitment u ->
         leave u . \s ->
-            s
-                { commitments = Map.delete u s.commitments
-                , fulfilments = Map.filter ((/= u) . (.commitment)) s.fulfilments
-                }
+            let without = forget u (foldr (\e -> unfulfil (FulfilmentKey e u)) s (readBackwards u s.backward.fulfilling))
+             in without{commitments = Map.delete u without.commitments}
     AddedContract x -> enter (TType TType.Contract) x.uuid (Just x.type_) . \s -> s{contracts = Map.insert x.uuid x s.contracts}
     RemovedContract u -> leave u . \s -> s{contracts = Map.delete u s.contracts}
     AddedProcess x -> enter (TType TType.Process) x.uuid (Just x.type_) . \s -> s{processes = Map.insert x.uuid x s.processes}
@@ -173,10 +176,48 @@ apply = \case
     Ungrouped l -> \s -> s{grouped = Map.insert (linkKey l) Out s.grouped}
     Reconciled r -> \s -> s{reconciliations = Map.insert (reconciliationKey r) r s.reconciliations}
     Unreconciled r -> \s -> s{reconciliations = Map.delete (reconciliationKey r) s.reconciliations}
-    Fulfilled f -> \s -> s{fulfilments = Map.insert (fulfilmentKey f) f s.fulfilments}
-    Unfulfilled f -> \s -> s{fulfilments = Map.delete (fulfilmentKey f) s.fulfilments}
+    Fulfilled f -> \s ->
+        s
+            { fulfilments = Map.insert (fulfilmentKey f) f s.fulfilments
+            , backward = s.backward{fulfilling = link f.commitment f.event s.backward.fulfilling, fulfilledBy = link f.event f.commitment s.backward.fulfilledBy}
+            }
+    Unfulfilled f -> unfulfil (fulfilmentKey f)
     DefinedEquivalence e -> \s -> s{equivalences = Map.insert (equivalenceKey e) e s.equivalences}
     RemovedEquivalence e -> \s -> s{equivalences = Map.delete (equivalenceKey e) s.equivalences}
+
+-- | Take one fulfilment out, and what is read backwards from it.
+unfulfil :: FulfilmentKey -> State -> State
+unfulfil key@(FulfilmentKey event commitment) s =
+    s
+        { fulfilments = Map.delete key s.fulfilments
+        , backward = s.backward{fulfilling = unlink commitment event s.backward.fulfilling, fulfilledBy = unlink event commitment s.backward.fulfilledBy}
+        }
+
+-- | Forget what the commitment under that identifier names, when the state holds one.
+forget :: UUID -> State -> State
+forget u s = maybe s (\former -> naming unlink former s) (Map.lookup u s.commitments)
+
+-- | Note, or forget, the commitments a commitment names: the one it is given in return for and the one it is made within.
+naming :: (UUID -> UUID -> Map UUID (Set UUID) -> Map UUID (Set UUID)) -> Commitment.Commitment -> State -> State
+naming change c s =
+    s
+        { backward =
+            s.backward
+                { givenFor = foldr (`change` c.uuid) s.backward.givenFor (maybeToList c.inReturnFor)
+                , madeWithin = foldr (`change` c.uuid) s.backward.madeWithin (maybeToList c.within)
+                }
+        }
+
+-- | The identifiers read backwards from one.
+readBackwards :: UUID -> Map UUID (Set UUID) -> [UUID]
+readBackwards = (foldMap Set.toList .) . Map.lookup
+
+link :: UUID -> UUID -> Map UUID (Set UUID) -> Map UUID (Set UUID)
+link from = Map.insertWith Set.union from . Set.singleton
+
+-- | Nothing is kept under an identifier that nothing names any more.
+unlink :: UUID -> UUID -> Map UUID (Set UUID) -> Map UUID (Set UUID)
+unlink from to = Map.update ((\left -> if Set.null left then Nothing else Just left) . Set.delete to) from
 
 -- | Note the kind of an item and what is above it.
 enter :: Type -> UUID -> Maybe UUID -> State -> State

@@ -122,7 +122,7 @@ summary s agent currency process = do
         kind <- lookupEventType s e.type_
         whole <- moved s e
         unless (whole /= 0) (Left (MovedNothing e.uuid))
-        mapM_ (Left . NoReturn) [f.commitment | f <- Map.findWithDefault [] e.uuid l.fulfilledBy, f.commitment `Set.member` created]
+        mapM_ (Left . NoReturn) [f.commitment | f <- l.fulfilledBy e.uuid, f.commitment `Set.member` created]
         let day = dayOf e.when
         parts <- valueOf s l e >>= traverse (\(unit, amount) -> convert s day unit currency amount)
         pure (e, kind, Piece{event = e.uuid, on = day, stocked = stockedBy e.flow, quantity = r.qty, value = sum parts * r.qty / whole})
