@@ -269,8 +269,9 @@ under another type, or a resource type moved under another one, is not
 checked against what the events that fulfil a commitment moved. A
 commitment a term created is kept while an event fulfils it against the
 facts that change an item, a type, a contract or a rate
-(`docs/adr/0023`), not against a value or a group link: a quantity computed
-from a figure that is corrected to nothing can still undo one. An event can be assigned
+(`docs/adr/0023`), not against what a computed quantity reads: a value, a
+group link, a group or a group type. A figure corrected to nothing, or
+the group that carries it moved under another type, can still undo one. An event can be assigned
 to commitments for more than it moved: a view that values it reports it.
 
 **Known gap**: an agent has one type, with no date. A term that creates a
