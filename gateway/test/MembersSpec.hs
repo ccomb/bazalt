@@ -27,6 +27,9 @@ data Told = Told
     , blaisePaid :: UUID
     , blaiseFee :: UUID
     , fullTime :: UUID
+    , person :: UUID
+    , promisedTo :: UUID -> UUID -> Value
+    -- ^ A membership promised to that agent with no quantity, by a commitment type.
     , unsaid :: UUID -> Value
     -- ^ A membership promised to Ada with no quantity, by a commitment type.
     , owed :: UUID
@@ -102,7 +105,8 @@ story d = do
             void $ pay d payment (ada, jardiniers) euro 140 "2026-03-10" adaFee 140
             -- Blaise pays 200 €, of which 180 € are all his fee can take
             blaisePaid <- pay d payment (blaise, jardiniers) euro 200 "2026-01-20" blaiseFee 180
-            pure Told{jardiniers, fees, blaisePaid, blaiseFee, fullTime, owed, blaise, step7, chloe, step4, newStep, rules, tooMuch, toNoPerson, nextYear, unsaid = \kind -> object ["type" .= kind, "provider" .= jardiniers, "receiver" .= ada, "resource" .= membership, "due" =: "2026-01-05"]}
+            let promisedTo receiver kind = object ["type" .= kind, "provider" .= jardiniers, "receiver" .= receiver, "resource" .= membership, "due" =: "2026-01-05"]
+            pure Told{person, promisedTo, jardiniers, fees, blaisePaid, blaiseFee, fullTime, owed, blaise, step7, chloe, step4, newStep, rules, tooMuch, toNoPerson, nextYear, unsaid = promisedTo ada}
         _ -> fail "the case has three members"
 
 -- | One more contract under the rules of the association.
@@ -166,6 +170,20 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         contract <- oneMore d told
         promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid toTheEuro, "in_return" .= told.unsaid toTheEuro]
         for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 203, n 203]
+
+    it "computes a quantity from a figure of the member itself, the one that holds on the day agreed" $ \(d, told) -> do
+        -- a member the case does not have: a pensioner, whose fee is a share of the pension
+        dora <- new d "add_item" ["kind" =: "agent", "name" =: "Dora", "type" .= told.person]
+        void $ write d "set_figure" ["on" .= dora, "name" =: "Pension", "value" .= n 1830.5]
+        void $ write d "set_figure" ["on" .= dora, "name" =: "Pension", "value" .= n 2000, "since" =: "2027-01-01"]
+        let pension extra = object (["from" =: "own_figure", "figure" =: "Pension", "of" =: "receiver"] <> extra)
+        share <- new d "add_commitment_type" ["name" =: "Share of a pension", "quantity" .= [pension [], object ["from" =: "number", "number" .= n 0.01]], "round_to" .= n 1, "rounding" =: "up"]
+        refused d "add_commitment_type" ["name" =: "Of a group too", "quantity" .= [pension ["group_type" .= told.rules]]] `shouldReturn` Just "invalid input"
+        let agreedOn day = do
+                contract <- oneMore d told
+                promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: day, "given" .= told.promisedTo dora share, "in_return" .= told.promisedTo dora share]
+                for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c])
+        traverse agreedOn ["2026-01-05", "2027-01-05"] `shouldReturn` [[n 19, n 19], [n 20, n 20]]
 
     it "rounds a computed quantity up or down when its type says so" $ \(d, told) -> do
         let fee way = do
