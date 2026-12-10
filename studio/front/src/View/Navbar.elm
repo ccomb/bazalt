@@ -1,6 +1,7 @@
 module View.Navbar exposing (view)
 
 import Configuration.Zone.View exposing (displayZone)
+import Date
 import Dict
 import Element exposing (Element, alignBottom, alignLeft, alignTop, centerX, centerY, clip, column, el, fill, height, htmlAttribute, link, mouseOver, newTabLink, padding, paddingXY, paragraph, px, row, spacing, text, width)
 import Element.Background as Background
@@ -180,7 +181,7 @@ refusals s =
                     (\m ->
                         case m.meta.flow of
                             Error reason ->
-                                Just ( posixToMillis m.meta.when, reason )
+                                Just ( m.meta.when, reason )
 
                             Requested ->
                                 Nothing
@@ -188,12 +189,22 @@ refusals s =
                             Processed ->
                                 Nothing
                     )
-                |> List.sortBy (Tuple.first >> negate)
+                |> List.sortBy (Tuple.first >> posixToMillis >> negate)
 
         earlier =
             List.length all - 2
+
+        -- a refusal stays in the journal, and carries the day and hour its fact was entered: they tell an old one from a recent one.
+        -- In UTC, and said so: the studio does not read the time zone of the browser yet
+        moment when =
+            Date.format "d MMM y" (Date.fromPosix Time.utc when)
+                ++ " at "
+                ++ String.padLeft 2 '0' (String.fromInt (Time.toHour Time.utc when))
+                ++ ":"
+                ++ String.padLeft 2 '0' (String.fromInt (Time.toMinute Time.utc when))
+                ++ " UTC"
     in
-    (List.take 2 all |> List.map (\( _, reason ) -> warning ("⚠ Refused, and not applied: " ++ named s reason)))
+    (List.take 2 all |> List.map (\( when, reason ) -> warning ("⚠ Refused, and not applied (entered on " ++ moment when ++ "): " ++ named s reason)))
         ++ (if earlier > 0 then
                 [ warning ("and " ++ String.fromInt earlier ++ " earlier refused, not applied either") ]
 
