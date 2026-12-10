@@ -94,7 +94,6 @@ group walked through is one the item is in on that day.
 eval :: State -> Day -> UUID -> Expression -> Either EvalError Rational
 eval s day context = go Set.empty
   where
-    held = heldOn day s
     go :: Set FieldKey -> Expression -> Either EvalError Rational
     go path = \case
         Leaf obs -> observe path obs
@@ -105,7 +104,7 @@ eval s day context = go Set.empty
         Variable _ input -> typed input
         ObsValue selection -> case selection of
             UndefinedValue -> Left Undefined
-            SelectedValue what for name -> maybe (Left (missing (FieldKey what for name) name)) (stored path) (Map.lookup (FieldKey what for name) held)
+            SelectedValue what for name -> maybe (Left (missing (FieldKey what for name) name)) (stored path) (heldOn day s (FieldKey what for name))
         ObsLink link -> case endpoints s day link [context] of
             [v] -> stored path v
             [] -> Left NoResult
@@ -168,20 +167,25 @@ loops = \case
     DivisionByZero -> False
     NoStep -> False
 
-{- | The value that holds on a day under each name of each item: the latest
-that holds from that day or before.
+{- | The value that holds on a day under one name of one item: the latest
+that holds from that day or before. The values of one name come oldest
+first, so it is the one just before the day after.
 -}
-heldOn :: Day -> State -> Map.Map FieldKey Value.Value
-heldOn day s = Map.fromAscListWith const [(field, v) | (ValueKey field since, v) <- Map.toAscList s.values, since < startOf (addDays 1 day)]
+heldOn :: Day -> State -> FieldKey -> Maybe Value.Value
+heldOn day s field = case Map.lookupLT (ValueKey field (startOf (addDays 1 day))) s.values of
+    Just (ValueKey found _, v) | found == field -> Just v
+    Just _ -> Nothing
+    Nothing -> Nothing
 
 -- | The values that hold on a day at the end of a link walked, on that day, from the given items (@dleval@).
 endpoints :: State -> Day -> DeepLink -> [UUID] -> [Value.Value]
 endpoints s day = \case
     Null -> const []
     Link hardlink next -> endpoints s day next . concatMap (step s day hardlink)
-    EndPoint scope name -> \us -> [v | u <- filter (within scope) us, v <- Map.elems held, v.for == u, v.name == name]
+    EndPoint scope name -> \us -> [v | u <- filter (within scope) us, what <- kinds, v <- maybeToList (heldOn day s (FieldKey what u name))]
   where
-    held = heldOn day s
+    -- a value is filed under the kind it was written with, which the studio does not hold to the kind of its item: each kind is asked
+    kinds = map TType [minBound ..] <> map HType [minBound ..]
     within :: Scope -> UUID -> Bool
     within scope u = maybe False (\t -> member s t u scope) (kindOf scope)
 
