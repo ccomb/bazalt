@@ -24,6 +24,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
+import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref, agentKind, found, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
@@ -60,6 +61,7 @@ data AskSchedule = AskSchedule
     { agent :: Maybe UUID
     , group :: Maybe UUID
     , contract :: Maybe UUID
+    , commitment :: Maybe UUID
     , asOf :: Maybe Day
     }
     deriving stock (Generic)
@@ -122,6 +124,7 @@ scheduleView =
                 \\"contract\" names the contract the row comes from, when it has one: the fee of one year and the fee of the next are told apart by it. \
                 \A row a term made carries the contract of what fired the term: a tax, the contract of the sale it is owed on. \
                 \With \"agent\", only the rows this agent provides or receives. With \"contract\", only the rows of that contract. \
+                \With \"commitment\", only the rows of that commitment, by the identifier a row gives: how much of one tax is settled and when it falls due. \
                 \With \"group\", only the rows of what was put in that group, and of what terms made of it: an invoice is a group \
                 \(add_group, with \"holds\": \"commitment\") in which put_in_group puts the two commitments of each of its lines, \
                 \and the schedule of that group is what the invoice asks for, tax included, and what is left to pay on it. \
@@ -140,13 +143,18 @@ scheduleView =
                 concerns row = maybe True (\who -> row.provider == who || row.receiver == who) i.agent
                 gathered row = maybe True (\group -> any (elem group . groupsOf s) (gatheredBy row)) i.group
                 within row = maybe True ((== contractOfRow s row) . Just) i.contract
+                itself row = maybe True (== row.commitment) i.commitment
             traverse_ (found "agent" s.agents) i.agent
             traverse_ (found "contract" s.contracts) i.contract
+            -- a commitment a term created is in no journal: it is known by what the terms make
+            for_ i.commitment $ \c ->
+                unless (Map.member c s.commitments || any ((== c) . (.commitment)) book.rows || any ((== c) . (.uuid)) (snd (outcomes s (links s))).created) $
+                    Left (NotFound ("No commitment has the identifier " <> UUID.toText c <> ": a row of the schedule gives it."))
             for_ i.group $ \group -> do
                 held <- kindOf . (.scope) <$> found "group" s.groups group
                 unless (held `elem` [Just (TType TType.Commitment), Just (TType TType.Event)]) $
                     Left (InvalidInput "The schedule of a group is asked of a group that holds commitments or events: this one holds something else.")
-            let kept = filter (\row -> concerns row && gathered row && within row) book.rows
+            let kept = filter (\row -> concerns row && gathered row && within row && itself row) book.rows
             pure DueRows{rows = map (dueRow s) kept, totals = map (dueTotal s) (Due.totals kept) <$ i.group, problems = told book.problems}
         )
 
@@ -327,7 +335,7 @@ data Followed = Followed
 
 -- | Why a commitment a term creates has no follow-up: nothing is made within it, and the schedule already follows it.
 createdByTerm :: Refusal
-createdByTerm = Unprocessable "A term created this commitment, a tax for example: follow_up reads only the commitments that were entered. Its row of the schedule says how much of it is settled and how much is left."
+createdByTerm = Unprocessable "A term created this commitment, a tax for example: follow_up reads only the commitments that were entered. Ask schedule with this \"commitment\": its row says when it falls due, how much of it is settled and how much is left."
 
 followUpView :: Operation State
 followUpView =

@@ -92,6 +92,9 @@ spec = describe "a term entered by mistake" $ do
                 let again more = ["contract_type" .= law, "type" .= taxOwed, "provider" .= the "provider", "receiver" .= named france, "ratio" .= n 0.2, "round_to" .= n 0.01, "base" =: "before_additions", "ended" =: "2026-03-31"] <> more
                     marchRow = (\answer -> [(at ["due"] row, at ["settled"] row) | row <- rowsAt ["rows"] answer, at ["commitment"] row == commitment]) <$> ask d "schedule" ["agent" .= workshop]
                 marchRow `shouldReturn` [("2026-03-31", n 54)]
+                -- the schedule asked for that commitment alone gives its row
+                (map (at ["settled"]) . rowsAt ["rows"] <$> ask d "schedule" ["commitment" .= commitment]) `shouldReturn` [n 54]
+                refused d "schedule" ["commitment" .= payment] `shouldReturn` Just "not found"
                 listed <- termsOf law
                 for_ current $ \term -> do
                     void $ write d "add_created_commitment" (again ["replaces" .= term, "on" .= fires "fulfilled" sale, "due" .= [endOfMonth, object ["step" =: "add_days", "count" .= n 20]]])
