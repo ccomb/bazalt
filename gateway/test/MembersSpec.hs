@@ -287,8 +287,10 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         numberOf told.blaise `shouldReturn` said "M-0002"
         numberOf third `shouldReturn` said "M-0003"
         -- the association is an agent too, but not a person: the numbering of the members does not number it
-        refused d "number_item" ["item" .= told.jardiniers, "numbering" =: "Member number"] `shouldReturn` Just "not found"
+        refused d "number_item" ["item" .= told.jardiniers, "numbering" =: "Member number"] `shouldReturn` Just "unprocessable"
         refused d "add_numbering" ["name" =: " ", "kind" =: "agent"] `shouldReturn` Just "invalid input"
+        -- the type named must be a type of the kind numbered: a group type would number no agent
+        refused d "add_numbering" ["name" =: "Card number", "kind" =: "agent", "of_type" .= told.rules] `shouldReturn` Just "not found"
         refused d "number_item" ["item" .= told.blaise, "numbering" =: "Member number"] `shouldReturn` Just "unprocessable"
         refused d "number_item" ["item" .= told.blaise, "numbering" =: "Invoice number"] `shouldReturn` Just "not found"
         refused d "add_numbering" ["name" =: "Member number", "kind" =: "group"] `shouldReturn` Just "unprocessable"
