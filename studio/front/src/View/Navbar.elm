@@ -1,16 +1,19 @@
 module View.Navbar exposing (view)
 
+import Configuration.Zone.View exposing (displayZone)
 import Dict
-import Element exposing (Element, alignBottom, alignLeft, alignTop, centerX, centerY, clip, column, el, fill, height, htmlAttribute, link, mouseOver, newTabLink, padding, paddingXY, px, row, spacing, text, width)
+import Element exposing (Element, alignBottom, alignLeft, alignTop, centerX, centerY, clip, column, el, fill, height, htmlAttribute, link, mouseOver, newTabLink, padding, paddingXY, paragraph, px, row, spacing, text, width)
 import Element.Background as Background
 import Element.Border as Border
 import Element.Font as Font
 import Html.Attributes as Attr
 import IOStatus as IO
+import Ontology.Configuration.Zone exposing (Zone(..))
 import Ontology.MessageFlow exposing (MessageFlow(..))
 import Prng.Uuid as Uuid
 import Route exposing (Route, toString)
 import Shared
+import Time exposing (posixToMillis)
 import View exposing (zero)
 import View.Style as Style exposing (color, navbarHoverstyle)
 import Websocket as WS
@@ -119,34 +122,84 @@ desktop s r =
                     , View.separator color.navbar.separator
                     , row [ width fill ]
                         [ column [ width fill, paddingXY 5 0 ]
-                            ([ el [ paddingXY 0 5, htmlAttribute <| Attr.title <| WS.toText s.wsstatus ] (text <| WS.toEmoji s.wsstatus ++ " WS")
-                             , el [ htmlAttribute <| Attr.title <| IO.toText s.iostatus ] (text <| IO.toEmoji s.iostatus ++ " IO")
-                             ]
-                                ++ refusals s
-                            )
+                            [ el [ paddingXY 0 5, htmlAttribute <| Attr.title <| WS.toText s.wsstatus ] (text <| WS.toEmoji s.wsstatus ++ " WS")
+                            , el [ htmlAttribute <| Attr.title <| IO.toText s.iostatus ] (text <| IO.toEmoji s.iostatus ++ " IO")
+                            ]
                         , column [ Border.color color.navbar.separator, Border.widthEach { zero | left = 1 }, width fill, centerX, centerY ]
                             [ View.switch Shared.SwitchAdmin s.admin "user" "admin"
                             , View.switch Shared.SwitchOffline s.offline "online" "offline"
                             ]
                         ]
+                    , column [ width fill ] (refusals s)
                     ]
                ]
 
 
+{-| The reason of a refusal names items by their identifier: each one the
+studio knows is said by its name, whatever punctuation follows it.
+-}
+named : Shared.Model -> String -> String
+named s =
+    let
+        said word =
+            Dict.get word s.state.types
+                |> Maybe.map (\( uuid, t, _ ) -> displayZone s.state SmallcardZone t uuid)
+                -- an item whose display gives nothing keeps its identifier: it is all that says which one it is
+                |> Maybe.andThen
+                    (\n ->
+                        if String.isEmpty n then
+                            Nothing
+
+                        else
+                            Just n
+                    )
+
+        -- an identifier is 36 characters: what follows it in the word is punctuation
+        name word =
+            said (String.left 36 word)
+                |> Maybe.map (\n -> n ++ String.dropLeft 36 word)
+                |> Maybe.withDefault word
+    in
+    String.words >> List.map name >> String.join " "
+
+
+{-| The latest refusals, newest first. The browser keeps every refusal in its
+journal: the older ones are counted, not listed, so that they do not fill the
+screen for ever.
+-}
 refusals : Shared.Model -> List (Element msg)
 refusals s =
-    -- a message refused by a service comes back as Error with its reason
-    s.state.pendingMessages
-        |> Dict.values
-        |> List.filterMap
-            (\m ->
-                case m.meta.flow of
-                    Error reason ->
-                        Just <| el [ paddingXY 5 5, Font.color color.text.warning ] (text <| "⚠ Refused: " ++ reason)
+    let
+        warning string =
+            paragraph [ paddingXY 5 5, Font.size 13, Font.color color.text.warning ] [ text string ]
 
-                    _ ->
-                        Nothing
-            )
+        all =
+            s.state.pendingMessages
+                |> Dict.values
+                |> List.filterMap
+                    (\m ->
+                        case m.meta.flow of
+                            Error reason ->
+                                Just ( posixToMillis m.meta.when, reason )
+
+                            Requested ->
+                                Nothing
+
+                            Processed ->
+                                Nothing
+                    )
+                |> List.sortBy (Tuple.first >> negate)
+
+        earlier =
+            List.length all - 2
+    in
+    (List.take 2 all |> List.map (\( _, reason ) -> warning ("⚠ Refused, and not applied: " ++ named s reason)))
+        ++ (if earlier > 0 then
+                [ warning ("and " ++ String.fromInt earlier ++ " earlier refused, not applied either") ]
+
+            else
+                []
+           )
 
 
 menuitem : Shared.Model -> Route -> Route -> Element msg
