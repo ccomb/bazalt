@@ -29,6 +29,7 @@ import Ontology.Process.Process exposing (Process)
 import Ontology.Process.Reconcile exposing (Reconciliation)
 import Ontology.ProcessType.ProcessType exposing (ProcessType)
 import Ontology.Resource.Resource exposing (Resource)
+import Ontology.ResourceType.Equivalence exposing (Equivalence)
 import Ontology.ResourceType.ResourceType exposing (ResourceType)
 import Ontology.Scope exposing (Scope(..))
 import Ontology.Type as Type exposing (Type)
@@ -40,6 +41,7 @@ import Process.Reconcile as Reconcile
 import Relation.ProcessCommitments exposing (ProcessCommitments)
 import Relation.ProcessEvents exposing (ProcessEvents)
 import Resource.Resource as Resource
+import ResourceType.Equivalence as Equivalence
 import Scope.State exposing (containsScope)
 import Time exposing (millisToPosix)
 import Value.Value as Value
@@ -81,6 +83,7 @@ type alias State =
     , process_events : Dict String ProcessEvents
     , grouped : Dict String GroupLink.Link
     , reconciliations : Dict String Reconciliation
+    , equivalences : Dict String Equivalence
 
     -- ident
     , identifierTypes : Dict String IdentifierType
@@ -124,6 +127,7 @@ empty =
     , process_commitments = Dict.empty
     , grouped = Dict.empty
     , reconciliations = Dict.empty
+    , equivalences = Dict.empty
 
     -- behaviours
     , identifierTypes = Dict.empty
@@ -262,6 +266,9 @@ aggregate msg state =
             { commonState
                 | resourceTypes = Dict.remove (Uuid.toString uuid) state.resourceTypes
                 , types = Dict.remove (Uuid.toString uuid) state.types
+
+                -- a resource type leaves with its equivalences, as the engine drops them
+                , equivalences = Dict.filter (\_ e -> e.from /= uuid && e.to /= uuid) state.equivalences
             }
 
         AddedEventType et ->
@@ -464,12 +471,11 @@ aggregate msg state =
         Unfulfilled _ ->
             commonState
 
-        -- Equivalences are written through the gateway too, and not shown yet either.
-        DefinedEquivalence _ ->
-            commonState
+        DefinedEquivalence e ->
+            { commonState | equivalences = Dict.insert (Equivalence.compare e) e state.equivalences }
 
-        RemovedEquivalence _ ->
-            commonState
+        RemovedEquivalence e ->
+            { commonState | equivalences = Dict.remove (Equivalence.compare e) state.equivalences }
 
 
 updatePending : Message -> Dict String Message -> Dict String Message

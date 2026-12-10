@@ -1,10 +1,41 @@
-module Tests exposing (rounding)
+module Tests exposing (days, numbersShown, rounding)
 
+import Day
 import Expect
 import Expression.Rational as R
 import Expression.Unary as U
 import Ontology.Expression.Unary exposing (Operator(..), Way(..))
 import Test exposing (Test, describe, test)
+import Time
+
+
+{-| A day typed in the studio is the instant the gateway writes for that day:
+the start of the day, whatever the place of the browser.
+-}
+days : Test
+days =
+    describe "a day typed as 2026-03-14"
+        [ test "is the instant that day starts" <|
+            \_ -> Expect.equal (Day.fromIso "2026-03-14" |> Result.map Time.posixToMillis) (Ok 1773446400000)
+        , test "is shown again as it was typed" <|
+            \_ -> Expect.equal (Day.fromIso "2024-02-29" |> Result.map Day.toIso) (Ok "2024-02-29")
+        , test "is refused when it is not a day" <|
+            \_ -> Expect.err (Day.fromIso "2026-02-30")
+        , test "is refused in another form" <|
+            \_ -> Expect.err (Day.fromIso "2026-W11-6")
+        ]
+
+
+{-| A number is shown as a decimal only when the decimal is the number.
+-}
+numbersShown : Test
+numbersShown =
+    describe "a number shown"
+        [ test "23/25 is 0.92" <| \_ -> Expect.equal (R.display { numerator = 23, denominator = 25 }) "0.92"
+        , test "a third stays a fraction" <| \_ -> Expect.equal (R.display { numerator = 1, denominator = 3 }) "1/3"
+        , test "ten decimals stay a decimal" <| \_ -> Expect.equal (R.display { numerator = 10823456789, denominator = 10000000000 }) "1.0823456789"
+        , test "a whole number has no point" <| \_ -> Expect.equal (R.display { numerator = 900, denominator = 1 }) "900"
+        ]
 
 
 {-| The studio computes what the engine computes: the cases to the nearest

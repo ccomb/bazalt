@@ -3,7 +3,7 @@
 set -e
 
 # don't forget the CHANGELOG
-export APPVERSION=19
+export APPVERSION=20
 export IDBVERSION=58 ### IndexedDB version. Upgrade when a json format change occurs ###
 
 # change to the dir of this script

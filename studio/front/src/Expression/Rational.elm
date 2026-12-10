@@ -1,4 +1,4 @@
-module Expression.Rational exposing (Rational, add, fromString, inv, multiply, neg, one, parse, resultToString, roundTo, toFloatString, toString, zero)
+module Expression.Rational exposing (Rational, add, display, fromString, inv, multiply, neg, one, parse, resultToString, roundTo, toFloatString, toString, zero)
 
 import Ontology.Expression.Unary exposing (Way(..))
 import Ontology.Prim as Prim
@@ -202,6 +202,27 @@ toString r =
             else
                 "/" ++ String.fromInt r.denominator
            )
+
+
+{-| A number as a person reads it: a decimal when it writes exactly as one, a
+fraction otherwise (a third stays 1/3, never 0.333).
+-}
+display : Rational -> String
+display r =
+    let
+        without p n =
+            if n /= 0 && modBy p n == 0 then
+                -- not (//), which cuts its result to 32 bits
+                without p (floor (toFloat n / toFloat p))
+
+            else
+                n
+    in
+    if r.denominator /= 0 && abs (without 5 (without 2 r.denominator)) == 1 then
+        toFloatString r
+
+    else
+        toString r
 
 
 toFloatString : Rational -> String
