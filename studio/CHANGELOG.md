@@ -4,6 +4,7 @@
 
 ## version 20 -- 2026-12-10
 
+* A form that corrects an item says so in its title, where it said "Adding"
 * The page of a Resource Type shows its equivalences (a price, an exchange rate, a pallet in kilos) and defines one
 * An Event can be part of no process, like the payment of a tax: its form can be filled in with no Process Type, and a corrected Event leaves the processes that are no longer chosen
 * The page of a Commitment says and corrects what makes it part of an exchange: its contract, the commitment it is given in return for, the broader one it is made within and the day it was agreed on

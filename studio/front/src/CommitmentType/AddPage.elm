@@ -304,7 +304,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Commitment Type"
+    { title = Step.title model.isNew "a Commitment Type"
     , attributes = []
     , element = viewContent model
     , route = model.route
@@ -383,7 +383,7 @@ viewContent model s =
     in
     floatingContainer2 s
         (Just <| Button Step.Cancel)
-        "Adding a Commitment Type"
+        (Step.title model.isNew "a Commitment Type")
         (List.map (Element.map Button) (buttons model (checkStep model)))
         [ step
         ]

@@ -242,7 +242,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Group"
+    { title = Step.title model.isNew "a Group"
     , attributes = []
     , element = viewContent model
     , route = model.route
@@ -326,7 +326,7 @@ viewContent model s =
     in
     floatingContainer s
         (Just <| Button Step.Cancel)
-        "Adding a Group"
+        (Step.title model.isNew "a Group")
         (List.map (Element.map Button) (buttons model (checkStep model)))
         [ step
         ]

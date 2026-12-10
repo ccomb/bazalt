@@ -217,7 +217,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding an Agent"
+    { title = Step.title model.isNew "an Agent"
     , attributes = []
     , element = viewContent model
     , route = model.route
@@ -279,7 +279,7 @@ viewContent model s =
     in
     floatingContainer s
         (Just <| Button Step.Cancel)
-        "Adding an Agent"
+        (Step.title model.isNew "an Agent")
         (List.map (Element.map Button) (buttons model (checkStep model)))
         [ step
         ]
