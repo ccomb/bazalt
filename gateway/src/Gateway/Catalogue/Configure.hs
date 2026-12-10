@@ -438,9 +438,13 @@ addPriceAddition =
             { name = "add_price_addition"
             , title = "Add a term that adds to the price"
             , description =
-                "Add to a contract type a term that raises what is owed in return for what fired it: a tax invoiced on top of the price. "
+                "Add to a contract type a term that raises what is owed in return for what fired it: a tax invoiced on top of the price. \
+                \It says what the buyer pays, and nothing of what the seller then owes the State nor of what the State owes a buyer who recovers the tax: \
+                \those are terms of their own, add_created_commitment, on the same contract type, and a rate corrected or changed \
+                \is corrected or changed on each of them. "
                     <> whatFires
-                    <> "\"ratio\" is the share added (0.055 for 5.5 %) and \"round_to\" the step the addition is rounded to (0.01 for a cent)."
+                    <> "\"ratio\" is the share added (0.055 for 5.5 %), taken of what is owed in return before any addition, \
+                       \and \"round_to\" the step the addition is rounded to (0.01 for a cent)."
             }
         (\context s (i :: AddPriceAddition) -> withTerm context s i.contractType i.on (Holds i.since i.ended) (AddsToPrice (Share (exact i.ratio) (exact i.roundTo))))
 
