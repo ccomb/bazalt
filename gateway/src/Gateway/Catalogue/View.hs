@@ -83,8 +83,24 @@ data DueRow = DueRow
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed DueRow
 
+{- | What the rows of a group add up to between two agents, in one resource
+type: an invoice asks for one total, where its lines give one row each.
+-}
+data DueTotal = DueTotal
+    { provider :: Ref
+    , receiver :: Ref
+    , resourceType :: Ref
+    , amount :: Scientific
+    , settled :: Scientific
+    , left :: Scientific
+    , net :: Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed DueTotal
+
 data DueRows = DueRows
     { rows :: [DueRow]
+    , totals :: Maybe [DueTotal]
     , problems :: [Text]
     }
     deriving stock (Generic)
@@ -107,7 +123,10 @@ scheduleView =
                 \and the schedule of that group is what the invoice asks for, tax included, and what is left to pay on it. \
                 \A row a term made follows what fired the term, so the invoice of one call on a volume holds that call alone, \
                 \not the money owed for the whole volume, which the other calls share. \
-                \A credit note put in the group of its invoice shows beside it. "
+                \A credit note put in the group of its invoice shows beside it. \
+                \With \"group\", \"totals\" adds the rows up, all due dates together: one total for each provider, receiver and resource type, \
+                \with its \"amount\", what is \"settled\" and \"left\", and \"net\", what is left less what the receiver still owes the provider \
+                \in the same group: what is left to pay on an invoice once its credit note is taken off. "
                     <> asOfHelp
                     <> "\"problems\" lists what could not be computed."
             }
@@ -121,8 +140,21 @@ scheduleView =
                 held <- kindOf . (.scope) <$> found "group" s.groups group
                 unless (held `elem` [Just (TType TType.Commitment), Just (TType TType.Event)]) $
                     Left (InvalidInput "The schedule of a group is asked of a group that holds commitments or events: this one holds something else.")
-            pure DueRows{rows = map (dueRow s) (filter (\row -> concerns row && gathered row) book.rows), problems = told book.problems}
+            let kept = filter (\row -> concerns row && gathered row) book.rows
+            pure DueRows{rows = map (dueRow s) kept, totals = map (dueTotal s) (Due.totals kept) <$ i.group, problems = told book.problems}
         )
+
+dueTotal :: State -> Due.Total -> DueTotal
+dueTotal s total =
+    DueTotal
+        { provider = ref s agentKind total.provider
+        , receiver = ref s agentKind total.receiver
+        , resourceType = ref s resourceTypeKind total.resourceType
+        , amount = shown total.amount
+        , settled = shown total.settled
+        , left = shown (total.amount - total.settled)
+        , net = shown total.net
+        }
 
 dueRow :: State -> Row -> DueRow
 dueRow s row =
