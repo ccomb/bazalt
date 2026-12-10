@@ -76,7 +76,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Value Type"
+    { title = "Value Type"
     , attributes = []
     , element = viewContent model
     , route = model.route

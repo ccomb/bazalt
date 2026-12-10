@@ -75,7 +75,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Configuration"
+    { title = "Configuration"
     , attributes = []
     , element = viewContent model
     , route = model.route
