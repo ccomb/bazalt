@@ -122,8 +122,9 @@ agreeExchange =
                 \credit names and the seller owes the amount of the credit in return. Record the event that hands it back with record_event, under an \
                 \event type whose \"hands_over\" is \"rights_back\" (a child of the type of the first event, so that the same taxes apply), and for \
                 \the process the cost or the sale was in: its cost or its revenue drops, and the taxes go back by themselves. \
-                \A credit that takes nothing back and only lowers a price names the resource type with a quantity of 1, never a lot: \
-                \a lot named would be counted as partly gone back. \
+                \A credit that takes nothing back and only lowers a price names a resource type with a quantity of 1, never a lot: \
+                \a lot named would be counted as partly gone back. On a service, it names the service. On goods, it names a resource type \
+                \made for it (a service such as \"Price reduction\") and not the goods, which would show one unit less in the stock of the buyer. \
                 \The first fact written is the commitment given, the second the commitment in return: their \"uuid\" are what events will fulfil."
             }
         ( \context s (i :: AgreeExchange) -> do
