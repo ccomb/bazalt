@@ -56,6 +56,7 @@ data Item = Item
     , above :: Maybe UUID
     , numbers :: Maybe [Numbered]
     , terms :: Maybe [Object]
+    , rule :: Maybe Object
     }
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Item
@@ -77,11 +78,14 @@ listItems =
                 \\"numbers\" gives the numbers the item was given by number_item, each with the name of its numbering; it is absent for an item with none. \
                 \\"terms\" gives the terms of a contract type as the journal stores them, each with its identifier (\"uuid\"), which remove_term, end_term and \"replaces\" take; \
                 \there \"since\" and \"ended\" are instants, and \"ended\" is the first instant the term no longer holds, the day after the last day given; \
-                \it is absent for a contract type with none and for every other kind."
+                \it is absent for a contract type with none and for every other kind. \
+                \\"rule\" gives a commitment type as the journal stores it: who may give (\"providers\"), who may receive (\"receivers\"), \
+                \what may be exchanged (\"flowscope\") and the quantity it computes (\"qty\"), rounding included. Read it before saying the type again \
+                \with \"replaces\" in add_commitment_type; it is absent for every other kind."
             }
         ( \_ state ListItems{kind} ->
             Right . Items $
-                [ Item{id = uuid, name = display state SmallcardZone (kindType kind) uuid, above = entry.above, numbers = given (numbersOf state (kindType kind) uuid), terms = given (termsOf state uuid)}
+                [ Item{id = uuid, name = display state SmallcardZone (kindType kind) uuid, above = entry.above, numbers = given (numbersOf state (kindType kind) uuid), terms = given (termsOf state uuid), rule = parseMaybe parseJSON . toJSON =<< Map.lookup uuid state.commitmentTypes}
                 | (uuid, entry) <- Map.toList state.index
                 , entry.kind == kindType kind
                 ]
