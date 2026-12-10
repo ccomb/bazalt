@@ -10,16 +10,18 @@ module Rea.Schedule (
     Schedule (..),
     schedule,
     gatheredBy,
+    contractOfRow,
 ) where
 
 import Commitment.Commitment (Commitment (..))
+import Contract.Contract (Contract (uuid))
 import Data.Either (partitionEithers)
 import Data.List (mapAccumL, nub, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Rea.Calendar (dayOf)
-import Rea.Exchange (Links (..), counted, fulfilledOf, links, promised)
+import Rea.Exchange (Links (..), contractOf, counted, fulfilledOf, links, promised)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
 import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source (..), outcomes)
@@ -63,6 +65,23 @@ gatheredBy row = case row.origin of
     fired source = case source of
         Agreed commitment -> [commitment]
         Fulfilling event commitment -> [event, commitment]
+
+{- | The contract a row comes from: that of the commitment it dates, or of
+the commitment that fired the term that made it, so that a tax carries the
+contract of the sale it is owed on. A commitment in no contract gives none,
+and so does one whose contract cannot be found: the schedule already lists
+that among its problems.
+-}
+contractOfRow :: State -> Row -> Maybe UUID
+contractOfRow s row = either (const Nothing) (fmap (.uuid)) . contractOf s =<< Map.lookup followed s.commitments
+  where
+    followed = case row.origin of
+        ByTerm source -> committed source
+        OnItsDate -> row.commitment
+        CreatedBy _ source -> committed source
+    committed source = case source of
+        Agreed commitment -> commitment
+        Fulfilling _ commitment -> commitment
 
 data Schedule = Schedule
     { rows :: [Row]

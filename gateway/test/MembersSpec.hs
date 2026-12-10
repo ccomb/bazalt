@@ -168,6 +168,14 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid gift, "in_return" .= told.unsaid gift]
         for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]) `shouldReturn` [n 1, n 1]
 
+    it "names the contract of each row of the schedule, and lists those of one contract alone" $ \(d, told) -> do
+        contract <- oneMore d told
+        promised <- news d "agree_exchange" (["contract" .= contract] <> told.nextYear)
+        rows <- rowsAt ["rows"] <$> ask d "schedule" ["contract" .= contract]
+        map (at ["commitment"]) rows `shouldMatchList` map toJSON promised
+        map (at ["contract", "name"]) rows `shouldBe` ["One more", "One more"]
+        refused d "schedule" ["contract" .= told.blaise] `shouldReturn` Just "not found"
+
     it "rounds a computed quantity to the step its type names" $ \(d, told) -> do
         let half = object ["from" =: "number", "number" .= n 202.5]
         toTheEuro <- new d "add_commitment_type" ["name" =: "Fee in whole euros", "quantity" .= [half], "round_to" .= n 1]

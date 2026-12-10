@@ -36,7 +36,7 @@ import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf)
 import Rea.Position (Position (..), positions)
 import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summary)
-import Rea.Schedule (Row (..), Schedule (..), gatheredBy, schedule)
+import Rea.Schedule (Row (..), Schedule (..), contractOfRow, gatheredBy, schedule)
 import Rea.Schedule qualified as Schedule (Origin (..))
 import Rea.Scope (kindOf)
 import Rea.State (State (..))
@@ -59,6 +59,7 @@ asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that 
 data AskSchedule = AskSchedule
     { agent :: Maybe UUID
     , group :: Maybe UUID
+    , contract :: Maybe UUID
     , asOf :: Maybe Day
     }
     deriving stock (Generic)
@@ -78,6 +79,7 @@ data DueRow = DueRow
     , settled :: Scientific
     , left :: Scientific
     , commitment :: UUID
+    , contract :: Maybe Ref
     , why :: Why
     }
     deriving stock (Generic)
@@ -117,7 +119,9 @@ scheduleView =
                 \and how much is \"left\". A commitment split by payment terms gives one row per instalment; taxes and other commitments created by terms \
                 \have their own rows. \"commitment\" is the identifier an event must fulfil to settle the row. \"why\" says where the due date comes from: \
                 \\"by_term\" (a payment term), \"on_its_date\" (the date entered with the commitment), \"created_by_term\" (a commitment a term created). \
-                \With \"agent\", only the rows this agent provides or receives. \
+                \\"contract\" names the contract the row comes from, when it has one: the fee of one year and the fee of the next are told apart by it. \
+                \A row a term made carries the contract of what fired the term: a tax, the contract of the sale it is owed on. \
+                \With \"agent\", only the rows this agent provides or receives. With \"contract\", only the rows of that contract. \
                 \With \"group\", only the rows of what was put in that group, and of what terms made of it: an invoice is a group \
                 \(add_group, with \"holds\": \"commitment\") in which put_in_group puts the two commitments of each of its lines, \
                 \and the schedule of that group is what the invoice asks for, tax included, and what is left to pay on it. \
@@ -135,12 +139,14 @@ scheduleView =
                 book = schedule s
                 concerns row = maybe True (\who -> row.provider == who || row.receiver == who) i.agent
                 gathered row = maybe True (\group -> any (elem group . groupsOf s) (gatheredBy row)) i.group
+                within row = maybe True ((== contractOfRow s row) . Just) i.contract
             traverse_ (found "agent" s.agents) i.agent
+            traverse_ (found "contract" s.contracts) i.contract
             for_ i.group $ \group -> do
                 held <- kindOf . (.scope) <$> found "group" s.groups group
                 unless (held `elem` [Just (TType TType.Commitment), Just (TType TType.Event)]) $
                     Left (InvalidInput "The schedule of a group is asked of a group that holds commitments or events: this one holds something else.")
-            let kept = filter (\row -> concerns row && gathered row) book.rows
+            let kept = filter (\row -> concerns row && gathered row && within row) book.rows
             pure DueRows{rows = map (dueRow s) kept, totals = map (dueTotal s) (Due.totals kept) <$ i.group, problems = told book.problems}
         )
 
@@ -167,6 +173,7 @@ dueRow s row =
         , settled = shown row.settled
         , left = shown (row.amount - row.settled)
         , commitment = row.commitment
+        , contract = ref s (TType TType.Contract) <$> contractOfRow s row
         , why = case row.origin of
             Schedule.ByTerm _ -> ByTerm
             Schedule.OnItsDate -> OnItsDate
