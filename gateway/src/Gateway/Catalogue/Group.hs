@@ -193,11 +193,11 @@ setFigure =
 -- ---------------------------------------------------------------------------
 
 -- | Where a factor of a quantity comes from.
-data Source = Number | Figure
+data Source = Number | Figure | OwnFigure
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed Source
 
--- | The side of a commitment whose group carries a figure.
+-- | The side of a commitment that carries a figure, itself or through a group it is in.
 data Side = Provider | Receiver
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed Side
@@ -218,8 +218,11 @@ factor f = case (f.from, f.number, f.figure, f.of_, f.groupType) of
     (Number, Just n, Nothing, Nothing, Nothing) -> Right (constant n)
     (Figure, Nothing, Just name, Just side, Just groupType) ->
         Right . Leaf . ObsLink . Link (CommitmentLink (party side)) . Link (AgentLink AgentGroup) $ EndPoint (HasUserType (TType TType.Group) groupType) name
+    (OwnFigure, Nothing, Just name, Just side, Nothing) ->
+        Right . Leaf . ObsLink . Link (CommitmentLink (party side)) $ EndPoint (HasType (TType TType.Agent)) name
     (Number, _, _, _, _) -> Left (InvalidInput "A factor that is a number has a \"number\" and nothing else.")
     (Figure, _, _, _, _) -> Left (InvalidInput "A factor that is a figure names the \"figure\", the side it is read \"of\" and the \"group_type\" of the group that carries it, and has no \"number\".")
+    (OwnFigure, _, _, _, _) -> Left (InvalidInput "A factor that is an own figure names the \"figure\" and the side it is read \"of\", and nothing else.")
   where
     party side = case side of
         Provider -> CommitmentProvider

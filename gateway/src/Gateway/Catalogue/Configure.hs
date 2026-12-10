@@ -180,7 +180,8 @@ addCommitmentType =
                 \the rate of the member's kind of employment. It is a list of factors multiplied together. A factor is either {\"from\": \"number\", \"number\": 0.5}, \
                 \or {\"from\": \"figure\", \"figure\": the name given in set_figure, \"of\": \"provider\" or \"receiver\", \"group_type\": the group type of the group \
                 \that carries the figure}: the figure is read on the group of that type the provider or the receiver of the commitment is in \
-                \(the provider of a fee is the member who pays it). \
+                \(the provider of a fee is the member who pays it). A figure set on the provider or the receiver itself, \
+                \for a fee that is a share of the member's own income, is {\"from\": \"own_figure\", \"figure\": its name, \"of\": \"provider\" or \"receiver\"}. \
                 \\"round_to\" rounds that computed quantity to the nearest multiple of a step, a half going away from zero: 1 for a fee in whole euros \
                 \(202.50 becomes 203), 0.01 for the cent. It is given only with \"quantity\". \
                 \\"rounding\" says which multiple is taken, and is given only with \"round_to\": \"nearest\" when left out, \"up\" for a fee \
