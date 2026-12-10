@@ -83,11 +83,13 @@ Each step needs the identifiers the steps before return.
 6. Commitment types. A quantity that follows from figures is written once,
    on the type, never typed on each commitment.
 7. Contract types and their terms: when a part falls due, what is added to
-   a price, what a term makes someone owe. A tax invoiced has two sides:
-   enter both. A term said of an event type fires for the types under it
-   too: keep out from under it what the term must not reach.
-   When some buyers cannot recover the tax (private persons), give both
-   sides `not_for_type`, the type of the agents that cannot.
+   a price, what a term makes someone owe. A tax invoiced on top of a
+   price is one gesture, `add_tax`: what the buyer pays, what the seller
+   owes the State and what the State owes the buyer, at one rate, and
+   corrected together. A term said of an event type fires for the types
+   under it too: keep out from under it what the term must not reach.
+   When some buyers cannot recover the tax (private persons), give the
+   tax `not_for_type`, the type of the agents that cannot.
 8. A process type, then a process for each thing followed as a deal.
 
 The contracts themselves come with the facts of the next step: one for
@@ -108,6 +110,8 @@ with the document.
   rate, a due date) is said again with `replaces` in the operation that
   added it: `list_items` gives the terms of each contract type with their
   identifiers, and what the term created keeps its own, payments included.
+  A tax entered with `add_tax` is said again with `add_tax`, and ended or
+  taken back whole by any of its terms.
   A term that should not be there at all is taken back with `remove_term`. A term that was right and stops holding (a rate that
   changes on 1 January) is ended with `end_term`. An equivalence has no operation that takes it back: if one
   is wrong, say so in your report instead of writing facts by hand.

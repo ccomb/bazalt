@@ -36,6 +36,7 @@ module Gateway.Operation (
     callerId,
     RequestId (..),
     derivedUuid,
+    partOf,
 
     -- * What a call answers
     Refusal (..),
@@ -319,7 +320,11 @@ the same request and the same label always give the same identifier, so a
 command that names what it creates is still a function.
 -}
 derivedUuid :: Context -> Text -> UUID
-derivedUuid Context{request = RequestId root} = generateNamed root . BS.unpack . encodeUtf8
+derivedUuid Context{request = RequestId root} = partOf root
+
+-- | The identifier of a part of something, made from the identifier of the whole and a label.
+partOf :: UUID -> Text -> UUID
+partOf whole = generateNamed whole . BS.unpack . encodeUtf8
 
 -- ---------------------------------------------------------------------------
 -- What a call answers

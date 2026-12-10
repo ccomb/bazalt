@@ -241,7 +241,9 @@ with what it fulfils and the processes it belongs to, and a resource type
 with its equivalences, as `Rea.State.apply` drops them. `unassign_event`
 takes one fulfilment back, and `remove_term` one term of a contract type, as
 `end_term` says its last day: both are refused while an event fulfils a
-commitment they would undo. A term said again with `replaces`, in the
+commitment they would undo. A tax entered in one gesture with `add_tax`
+is three terms that stay together: it is said again whole, and ended or
+taken back whole by any of its terms. A term said again with `replaces`, in the
 operation that added it, keeps its identifier, and what it created keeps
 its own. No operation
 and no page takes an equivalence back. A commitment or a
