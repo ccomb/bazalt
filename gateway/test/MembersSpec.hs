@@ -274,6 +274,25 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         refused d "assign_event" ["event" .= told.blaisePaid, "fulfils" .= ([] :: [Value])] `shouldReturn` Just "invalid input"
         refused d "assign_event" ["event" .= told.blaisePaid, "fulfils" .= [object ["commitment" .= told.blaiseFee, "quantity" .= n 0]]] `shouldReturn` Just "invalid input"
 
+    it "numbers the members as they are admitted, each number following the one before, and an item keeps its number" $ \(d, told) -> do
+        void $ write d "add_numbering" ["name" =: "Member number", "kind" =: "agent", "of_type" .= told.person, "prefix" =: "M-", "digits" .= (4 :: Int)]
+        let admit who = write d "number_item" ["item" .= who, "numbering" =: "Member number"]
+            numberOf who = fmap (map (at ["numbers"]) . filter ((== toJSON who) . at ["id"]) . rowsAt ["items"]) (ask d "list_items" ["kind" =: "agent"])
+            said number = [toJSON [object ["numbering" =: "Member number", "number" =: number]]]
+        void $ admit told.chloe
+        void $ admit told.blaise
+        third <- new d "add_item" ["kind" =: "agent", "name" =: "Edmée", "type" .= told.person]
+        void $ admit third
+        numberOf told.chloe `shouldReturn` said "M-0001"
+        numberOf told.blaise `shouldReturn` said "M-0002"
+        numberOf third `shouldReturn` said "M-0003"
+        -- the association is an agent too, but not a person: the numbering of the members does not number it
+        refused d "number_item" ["item" .= told.jardiniers, "numbering" =: "Member number"] `shouldReturn` Just "not found"
+        refused d "add_numbering" ["name" =: " ", "kind" =: "agent"] `shouldReturn` Just "invalid input"
+        refused d "number_item" ["item" .= told.blaise, "numbering" =: "Member number"] `shouldReturn` Just "unprocessable"
+        refused d "number_item" ["item" .= told.blaise, "numbering" =: "Invoice number"] `shouldReturn` Just "not found"
+        refused d "add_numbering" ["name" =: "Member number", "kind" =: "group"] `shouldReturn` Just "unprocessable"
+
     it "assigns a payment for all that fits when no quantity is said: all of it, then what is left of the fee, then nothing" $ \(d, told) -> do
         let fitting event = ["event" .= event, "fulfils" .= [object ["commitment" .= told.blaiseFee]]]
         -- the 200 € of the payment fit in the fee of 300 €, and saying it again changes nothing

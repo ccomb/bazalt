@@ -28,16 +28,20 @@ import Data.Aeson (Value (..), object, toJSON, (.=))
 import Data.Aeson.Key (Key)
 import Data.Aeson.KeyMap qualified as KM
 import Data.Aeson.Types (Pair, parseJSON, parseMaybe)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Traversable (mapAccumL)
 import Data.UUID (UUID)
 import Gateway.Catalogue (catalogue, ruled)
 import Gateway.Engine (Answer (..), Engine (..), execute, inMemoryEngine, newContext)
 import Gateway.Operation (Outcome (..), Refusal (..), Registry, findOperation)
-import Payload (Payload)
-import Rea.State (State)
+import Ident.Identifier qualified as Identifier
+import Ident.Numbering (given, number)
+import Payload (Payload (AddedIdentifier))
+import Rea.State (State (..))
 import Rea.State qualified as State
 
 -- | An engine in memory, with the operations of Bazalt.
@@ -47,7 +51,18 @@ data Desk = Desk
     }
 
 desk :: IO Desk
-desk = Desk . (\engine -> engine{accepts = ruled}) <$> inMemoryEngine ruled State.empty <*> either (fail . show) pure catalogue
+desk = Desk . (\engine -> engine{accepts = ruled}) <$> inMemoryEngine (\context s -> ruled context s . numbered s) State.empty <*> either (fail . show) pure catalogue
+
+{- | What the capability that numbers answers to a fact: an identifier gets
+the next number of each of its sequences, by the rule that capability applies.
+-}
+numbered :: State -> Payload -> Payload
+numbered s = \case
+    AddedIdentifier i -> AddedIdentifier i{Identifier.fragments = snd (mapAccumL number last_ i.fragments)}
+    other -> other
+  where
+    -- the state keeps no order of arrival: the last number of a sequence is the greatest it gave
+    last_ = Map.unionsWith max (map (given Map.empty) (concatMap (.fragments) (Map.elems s.identifiers)))
 
 run :: Desk -> Text -> [Pair] -> IO (Either Refusal Answer)
 run d name fields = do
