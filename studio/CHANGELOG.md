@@ -2,6 +2,10 @@
 
 [Back to app](../)
 
+## version 20 -- 2026-12-10
+
+* The page of a Resource Type shows its equivalences (a price, an exchange rate, a pallet in kilos) and defines one
+
 ## version 19 -- 2026-12-09
 
 * An Event Type says whether it hands over the rights on a resource, the resource itself, or the rights back (a return, a credit note)
