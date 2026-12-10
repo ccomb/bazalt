@@ -150,9 +150,21 @@ data AddCommitmentType = AddCommitmentType
     , receivers :: Maybe UUID
     , quantity :: Maybe [Factor]
     , roundTo :: Maybe Quantity
+    , rounding :: Maybe Rounding
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddCommitmentType
+
+-- | Which multiple of the step a computed quantity is brought to.
+data Rounding = Nearest | Up | Down
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Rounding
+
+way :: Rounding -> U.Way
+way = \case
+    Nearest -> U.Nearest
+    Up -> U.Up
+    Down -> U.Down
 
 addCommitmentType :: Operation State
 addCommitmentType =
@@ -171,15 +183,18 @@ addCommitmentType =
                 \(the provider of a fee is the member who pays it). \
                 \\"round_to\" rounds that computed quantity to the nearest multiple of a step, a half going away from zero: 1 for a fee in whole euros \
                 \(202.50 becomes 203), 0.01 for the cent. It is given only with \"quantity\". \
+                \\"rounding\" says which multiple is taken, and is given only with \"round_to\": \"nearest\" when left out, \"up\" for a fee \
+                \rounded up to the next euro (202.01 becomes 203), \"down\" for the one below (202.99 becomes 202). \
                 \agree_exchange then takes this quantity when a promise of this type gives none. Leave \"quantity\" out for an ordinary type. \
                 \The identifier of the new type is the \"uuid\" of the first fact written."
             }
         ( \context s (i :: AddCommitmentType) -> do
             let u = derivedUuid context "commitment type"
-            quantity <- case (i.quantity, i.roundTo) of
-                (Nothing, Nothing) -> Right asked
-                (Nothing, Just _) -> Left (InvalidInput "\"round_to\" rounds a computed quantity: give \"quantity\" with it, or leave both out.")
-                (Just factors, step) -> maybe id (roundedBy U.Nearest) step <$> productOf factors
+            quantity <- case (i.quantity, i.roundTo, i.rounding) of
+                (Nothing, Nothing, Nothing) -> Right asked
+                (Nothing, Just _, _) -> Left (InvalidInput "\"round_to\" rounds a computed quantity: give \"quantity\" with it, or leave both out.")
+                (_, Nothing, Just _) -> Left (InvalidInput "\"rounding\" says which way \"round_to\" rounds a computed quantity: give \"quantity\" and \"round_to\" with it, or leave it out.")
+                (Just factors, step, chosen) -> maybe id (roundedBy (maybe U.Nearest way chosen)) step <$> productOf factors
             AddedCommitmentType (CommitmentType.CommitmentType HType.CommitmentType u i.parent (among i.providers) (among i.receivers) Anything quantity) `namedBy` naming s (HType HType.CommitmentType) u i.name
         )
 
