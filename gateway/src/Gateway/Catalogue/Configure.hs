@@ -203,7 +203,7 @@ addCommitmentType =
                 \agree_exchange then takes this quantity when a promise of this type gives none. Leave \"quantity\" out for an ordinary type. \
                 \\"replaces\" corrects a commitment type already entered, a rule that lacked its rounding or read the wrong figure: give its identifier \
                 \and say the whole type again, name included: what is left out is forgotten, so a \"parent\" left out puts the type under none, \
-                \and the terms that fire on the type above no longer reach it. Only \"providers\" and \"receivers\" are kept when left out, since nothing shows them. \
+                \and the terms that fire on the type above no longer reach it. Only \"providers\" and \"receivers\" are kept when left out, so that a correction never opens the type to every agent; list_items shows them under \"rule\". \
                 \It keeps its identifier, and the resources it was limited to elsewhere. A promise takes the rule of its type on the day it is entered \
                 \and keeps it: those already agreed stay as they were, those agreed afterwards follow the corrected rule. \
                 \The identifier of the new type is the \"uuid\" of the first fact written."
@@ -211,7 +211,7 @@ addCommitmentType =
         ( \context s (i :: AddCommitmentType) -> do
             before <- traverse (found "commitment type" s.commitmentTypes) i.replaces
             let u = maybe (derivedUuid context "commitment type") (.uuid) before
-                -- no operation shows who may give or receive under a type: said again without them, it keeps those it had
+                -- said again without who may give or receive, a type keeps those it had: a correction must not open it to every agent
                 who side = maybe (maybe (among Nothing) side before) (among . Just)
             sequence_
                 [ Left (InvalidInput "\"parent\" is the type said again, or a type under it: a type cannot be put under itself.")

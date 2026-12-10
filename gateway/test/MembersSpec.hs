@@ -205,10 +205,17 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
                 contract <- oneMore d told
                 promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid kind, "in_return" .= told.unsaid kind]
                 pure (for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]))
-        kind <- new d "add_commitment_type" (rule [])
+        kind <- new d "add_commitment_type" (rule ["receivers" .= told.person])
+        let shown part = (\listed -> [at ["rule", part] item | item <- rowsAt ["items"] listed, at ["id"] item == toJSON kind]) <$> ask d "list_items" ["kind" =: "commitment_type"]
+        receivers <- shown "receivers"
+        unrounded <- shown "qty"
         earlier <- agreedFor kind
         earlier `shouldReturn` [n 202.5, n 202.5]
+        -- said again without who may receive: the type keeps them, and list_items shows the new rule
         new d "add_commitment_type" (rule ["replaces" .= kind, "round_to" .= n 1]) `shouldReturn` kind
+        shown "receivers" `shouldReturn` receivers
+        shown "qty" `shouldNotReturn` unrounded
+        length receivers `shouldBe` 1
         later <- agreedFor kind
         later `shouldReturn` [n 203, n 203]
         earlier `shouldReturn` [n 202.5, n 202.5]
