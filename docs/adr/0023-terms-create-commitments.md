@@ -89,8 +89,10 @@ than hide them. The rules capability refuses to remove an event or a
 commitment while a commitment it triggered is fulfilled: the payment has
 to be taken back first ([ADR 0018](0018-rules-capability.md)). The same
 holds for a contract type entered again without a term, with a term
-ended earlier, or removed: it is refused while an event fulfils a
-commitment that would no longer be created. So is any fact that changes an item, a
+changed or ended earlier, or removed: it is refused while an event fulfils a
+commitment that would no longer be created, or that would become another
+debt under the same identifier (owed by another agent, to another, or in
+another resource type). So is any fact that changes an item, a
 type, a contract or an equivalence already in the journal: `Rea.Rules`
 holds the cases. What a computed quantity reads is not checked: a value or a
 group link corrected afterwards, a group or a group type moved, a group
