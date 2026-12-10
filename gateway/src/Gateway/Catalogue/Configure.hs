@@ -372,8 +372,8 @@ whatFires :: Text
 whatFires =
     "\"on\" says what fires the term: {\"when\": \"committed\", \"type\": a commitment type} when a commitment of that type is agreed, \
     \or {\"when\": \"fulfilled\", \"type\": an event type} when an event of that type fulfils a commitment. \
-    \Either way the term acts on what is promised in return for that commitment: name the type of the goods or the service ordered or delivered, \
-    \not the type of the money owed for them. A term on a type fires for the types under it too. \
+    \Either way the term acts on what is promised in return for that commitment: name the commitment type of the order of the goods or the service, \
+    \or the event type of their delivery, not the type of the money owed for them nor a resource type. A term on a type fires for the types under it too. \
     \The term holds for what happens from the day \"since\" (from the beginning when absent) to the day \"ended\", that day included \
     \(for ever when absent). "
 
@@ -435,8 +435,8 @@ addPaymentTerm =
                     <> "\"ratio\" is the share of the value of what fired the term, rounded to \"round_to\". \"base\" says whether that value is taken \
                        \\"before_additions\" or \"with_additions\" (with the taxes added to the price). \
                        \A term only counts the additions fired by the same thing as itself: for a price \"payable 30 days after the invoice, tax included\", \
-                       \fire the term on the event type that fires the tax. A credit note recorded under a type below that one fires the term too, from its own day, \
-                       \when its contract has these terms. "
+                       \fire the term on the event type that fires the tax. A credit note recorded under a type below that one would fire the term too, from its own day: \
+                       \put a credit note on a contract of a type without these terms, with its due date entered. "
                     <> howDue
                     <> "What no term gives a due date to falls due on the date of the commitment itself: so does a tax fired by something else than the term."
             }
