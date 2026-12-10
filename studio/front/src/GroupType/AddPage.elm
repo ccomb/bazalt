@@ -333,7 +333,7 @@ viewContent model s =
     in
     floatingContainer s
         (Just <| Button Step.Cancel)
-        "Adding an GroupType"
+        "Adding a Group Type"
         (List.map (Element.map Button) (buttons model checkStep))
         [ step
         ]

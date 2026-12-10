@@ -246,7 +246,7 @@ viewContent model s =
     in
     floatingContainer2 s
         (Just <| Button Step.Cancel)
-        "Adding an Value Type"
+        "Adding a Value Type"
         (List.map (Element.map Button) (buttons model (checkStep model)))
         [ step
         ]
