@@ -98,7 +98,7 @@ update s msg model =
 
 view : Model -> View Msg
 view model =
-    { title = "Adding a Group Type"
+    { title = "Group Type"
     , attributes = []
     , element = viewContent model
     , route = model.route
