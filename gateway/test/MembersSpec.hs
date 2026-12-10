@@ -199,6 +199,22 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         refused d "add_commitment_type" ["name" =: "A way to nothing", "quantity" .= [half], "rounding" =: "up"] `shouldReturn` Just "invalid input"
         refused d "add_commitment_type" ["name" =: "A number for a figure", "quantity" .= [half], "round_to_figure" .= half] `shouldReturn` Just "invalid input"
 
+    it "says a commitment type again in its place: the promises agreed before keep their rule, those agreed after follow the new one" $ \(d, told) -> do
+        let rule more = ["name" =: "Fee said twice", "quantity" .= [object ["from" =: "number", "number" .= n 202.5]]] <> more
+            agreedFor kind = do
+                contract <- oneMore d told
+                promised <- news d "agree_exchange" ["contract" .= contract, "agreed" =: "2026-01-05", "given" .= told.unsaid kind, "in_return" .= told.unsaid kind]
+                pure (for promised (\c -> at ["promised"] <$> ask d "follow_up" ["commitment" .= c]))
+        kind <- new d "add_commitment_type" (rule [])
+        earlier <- agreedFor kind
+        earlier `shouldReturn` [n 202.5, n 202.5]
+        new d "add_commitment_type" (rule ["replaces" .= kind, "round_to" .= n 1]) `shouldReturn` kind
+        later <- agreedFor kind
+        later `shouldReturn` [n 203, n 203]
+        earlier `shouldReturn` [n 202.5, n 202.5]
+        refused d "add_commitment_type" (rule ["replaces" .= told.blaise]) `shouldReturn` Just "not found"
+        refused d "add_commitment_type" (rule ["replaces" .= kind, "parent" .= kind]) `shouldReturn` Just "invalid input"
+
     it "computes a quantity from a figure of the member itself, the one that holds on the day agreed" $ \(d, told) -> do
         -- a member the case does not have: a pensioner, whose fee is a share of the pension
         dora <- new d "add_item" ["kind" =: "agent", "name" =: "Dora", "type" .= told.person]
