@@ -105,10 +105,10 @@ with the document.
 - An item entered wrong is taken back with `remove_item`, once nothing
   names it any more. A figure or a group link is corrected by saying it
   again, for the same day. A term of a contract type entered wrong (a
-  rate, a due date) is taken back with `remove_term` and entered again:
-  `list_items` gives the terms of each contract type with their
-  identifiers, and a payment unassigned for it is assigned again to the
-  commitment the new term creates. A term that was right and stops holding (a rate that
+  rate, a due date) is said again with `replaces` in the operation that
+  added it: `list_items` gives the terms of each contract type with their
+  identifiers, and what the term created keeps its own, payments included.
+  A term that should not be there at all is taken back with `remove_term`. A term that was right and stops holding (a rate that
   changes on 1 January) is ended with `end_term`. An equivalence has no operation that takes it back: if one
   is wrong, say so in your report instead of writing facts by hand.
 

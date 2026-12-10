@@ -75,7 +75,7 @@ listItems =
                 \\"above\" is the type of an entity, or the parent of a type; it is absent for a type with no parent. \
                 \An item no display is configured for is named by its identifier. \
                 \\"numbers\" gives the numbers the item was given by number_item, each with the name of its numbering; it is absent for an item with none. \
-                \\"terms\" gives the terms of a contract type as the journal stores them, each with its identifier (\"uuid\"), which remove_term and end_term take; \
+                \\"terms\" gives the terms of a contract type as the journal stores them, each with its identifier (\"uuid\"), which remove_term, end_term and \"replaces\" take; \
                 \there \"since\" and \"ended\" are instants, and \"ended\" is the first instant the term no longer holds, the day after the last day given; \
                 \it is absent for a contract type with none and for every other kind."
             }

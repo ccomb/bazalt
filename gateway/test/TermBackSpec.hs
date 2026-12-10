@@ -2,7 +2,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | A term entered by mistake: a tax law entered at 10 % that should be
-20 %, taken back and entered again, before and after the tax is paid.
+20 %, taken back and entered again, then corrected in its place once the
+tax is paid.
 -}
 module TermBackSpec (spec) where
 
@@ -15,7 +16,7 @@ import Test.Hspec
 
 spec :: Spec
 spec = describe "a term entered by mistake" $ do
-    it "is taken back and entered again, as long as no event fulfils what it created" $ do
+    it "is taken back and entered again as long as no event fulfils what it created, and corrected in its place even then" $ do
         d <- desk
         [company, stateType] <- for ["Company", "State"] $ \name -> new d "add_type" ["kind" =: "agent_type", "name" =: name]
         workshop <- new d "add_item" ["kind" =: "agent", "name" =: "The Shared Bench", "type" .= company]
@@ -76,6 +77,22 @@ spec = describe "a term entered by mistake" $ do
                 -- nor does the whole law leave, nor the term end before the sale
                 refused d "remove_item" ["kind" =: "contract_type", "id" .= law] `shouldReturn` Just "unprocessable"
                 for_ current $ \term -> refused d "end_term" (back term <> ["ended" =: "2026-02-28"]) `shouldReturn` Just "unprocessable"
+                -- a term corrected in its place keeps what it created: the tax falls due another day, and stays paid
+                let again more = ["contract_type" .= law, "type" .= taxOwed, "provider" .= the "provider", "receiver" .= named france, "ratio" .= n 0.2, "round_to" .= n 0.01, "base" =: "before_additions", "ended" =: "2026-03-31"] <> more
+                    marchRow = (\answer -> [(at ["due"] row, at ["settled"] row) | row <- rowsAt ["rows"] answer, at ["commitment"] row == commitment]) <$> ask d "schedule" ["agent" .= workshop]
+                marchRow `shouldReturn` [("2026-03-31", n 54)]
+                listed <- termsOf law
+                for_ current $ \term -> do
+                    void $ write d "add_created_commitment" (again ["replaces" .= term, "on" .= fires "fulfilled" sale, "due" .= [endOfMonth, object ["step" =: "add_days", "count" .= n 20]]])
+                    -- said again so that it would no longer fire on the sale, it is refused
+                    refused d "add_created_commitment" (again ["replaces" .= term, "on" .= fires "fulfilled" paid, "due" .= [endOfMonth]]) `shouldReturn` Just "unprocessable"
+                marchRow `shouldReturn` [("2026-04-20", n 54)]
+                for_ current $ \term -> do
+                    -- nor is it said again as owed to another agent, or by an operation that adds another kind of term
+                    refused d "add_created_commitment" (filter ((/= "receiver") . fst) (again ["replaces" .= term, "on" .= fires "fulfilled" sale, "due" .= [endOfMonth]]) <> ["receiver" .= named joinery]) `shouldReturn` Just "unprocessable"
+                    refused d "add_price_addition" ["contract_type" .= law, "replaces" .= term, "on" .= fires "fulfilled" sale, "ratio" .= n 0.2, "round_to" .= n 0.01] `shouldReturn` Just "invalid input"
+                termsOf law `shouldReturn` listed
+                refused d "add_created_commitment" (again ["replaces" .= law, "on" .= fires "fulfilled" sale, "due" .= [endOfMonth]]) `shouldReturn` Just "not found"
                 void $ write d "unassign_event" ["event" .= payment, "commitment" .= commitment]
                 for_ current $ \term -> void $ write d "remove_term" (back term)
                 owedAmounts `shouldReturn` [n 27]
