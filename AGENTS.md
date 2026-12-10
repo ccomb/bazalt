@@ -263,8 +263,11 @@ agent.
 checks nothing of this kind), values, configurations or what is put in a
 group, nor what an expression or a scope outside a type names. An item that
 only a scope or an expression names can still be removed. A resource entered again
-under another type, or a type moved under another one, is not checked against
-what already fulfils a commitment. An event can be assigned
+under another type, or a resource type moved under another one, is not
+checked against what the events that fulfil a commitment moved. An
+equivalence removed, or a resource type moved away from one, can undo a
+commitment a term created in another currency while an event fulfils it:
+every other way of undoing one is refused (`docs/adr/0023`). An event can be assigned
 to commitments for more than it moved: a view that values it reports it.
 
 **Known gap**: an agent has one type, with no date. A term that creates a

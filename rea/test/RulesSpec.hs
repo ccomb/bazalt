@@ -10,6 +10,8 @@ import Arbitrary ()
 import Association qualified
 import Commitment.Commitment (Commitment (..))
 import Commitment.Fulfilment (Fulfilment (Fulfilment))
+import CommitmentType.CommitmentType (CommitmentType (CommitmentType))
+import Contract.Contract (Contract (Contract))
 import ContractType.ContractType (ContractType (ContractType))
 import ContractType.Term (Base (..), Effect (..), Party (..), Reach (..), Term (..), Trigger (..))
 import Data.Foldable (find, for_)
@@ -325,6 +327,37 @@ spec = do
                 check (apply (RemovedEvent extra) paid) (RemovedEvent sale1) `shouldBe` Right ()
                 check paid (Unfulfilled (Fulfilment extra owed.uuid 569.25)) `shouldBe` Right ()
                 check importer (Unfulfilled (Fulfilment sale1 call1 4500)) `shouldBe` Right ()
+        it "is an event type moved, a commitment type moved or a contract given another type, while what a term created through it is paid" $ do
+            -- the first delivery is of a kind of sale of its own, under the one the tax fires on: moved elsewhere, its tax would be undone
+            let daily = nth 950
+                asDaily = [eventType daily (Just foodSoldInFrance) Rights, happened sale1 daily (soleil, givre) "4500" (lot lotA) (instant 5 6)]
+            for_ taxOnFirstDelivery $ \owed -> do
+                let paid = importerWith (asDaily <> [taxPayment, fulfils extra owed.uuid 569.25])
+                check paid (eventType daily (Just rightsHandOver) Rights) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (eventType daily (Just foodSoldInFrance) Rights) `shouldBe` Right ()
+                check (importerWith asDaily) (eventType daily (Just rightsHandOver) Rights) `shouldBe` Right ()
+            -- the sale contract makes the seller owe a levy on each call: a kind of commitment under "ordered", which the call is put under
+            let ordered = nth 951
+                kindOf u parent = AddedCommitmentType (CommitmentType HType.CommitmentType u parent (HasType agents) (HasType agents) Anything (quantity "1"))
+                levy = term 952 (WhenCommitted (HasUserType commitments ordered)) (tax (Collector france Nothing) (1 % 100) TriggerProvider (Named france))
+                saleLaw = AddedContractType (ContractType HType.ContractType saleTerms Nothing [levy] OwnContracts)
+                levied = [kindOf ordered Nothing, kindOf call (Just ordered), saleLaw]
+                onFirstCall = find (\c -> c.source == Agreed call1 && c.provider == soleil) (snd (outcomes (importerWith levied) (links (importerWith levied)))).created
+            onFirstCall `shouldSatisfy` isJust
+            for_ onFirstCall $ \owed -> do
+                let paid = importerWith (levied <> [taxPayment, fulfils extra owed.uuid owed.amount])
+                check paid (kindOf call Nothing) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (kindOf call (Just ordered)) `shouldBe` Right ()
+                check paid (AddedContract (Contract TType.Contract saleContract plainTerms)) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (AddedContract (Contract TType.Contract saleContract saleTerms)) `shouldBe` Right ()
+                check (importerWith levied) (kindOf call Nothing) `shouldBe` Right ()
+            -- the delivery or the call itself entered again: as another kind of event, or in a contract of another type
+            for_ taxOnFirstDelivery $ \owed -> do
+                let paid = importerWith [taxPayment, fulfils extra owed.uuid 569.25]
+                    delivered kind = happened sale1 kind (soleil, givre) "4500" (lot lotA) (instant 5 6)
+                check paid (delivered rightsHandOver) `shouldBe` Left (UndoesFulfilled owed.uuid)
+                check paid (delivered foodSoldInFrance) `shouldBe` Right ()
+                check importer (delivered rightsHandOver) `shouldBe` Right ()
 
     describe "the kind of an item" $ do
         it "is the one a removal says: removed as a group, an agent would only lose its place in the index" $ do
