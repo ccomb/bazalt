@@ -21,7 +21,8 @@ a real-world test case) live in the unversioned parent workspace directory.
 
 Read `docs/` before any design change: `docs/adr/` records each decision and
 its reason, `docs/glossary.md` defines the REA notions,
-`docs/business-to-rea.md` maps business words to them, and
+`docs/business-to-rea.md` maps business words to them,
+`docs/services.md` draws the services with what each keeps, and
 `docs/roadmap.md` gives the order of work.
 
 - **No client notion in the code.** "Member", "mango purée" or "FOB incoterm"
