@@ -189,8 +189,9 @@ then each new request as it arrives. Reconnects back off exponentially.
 pages for every entity and type), elm-ui only (no HTML/CSS). All browser IO
 goes through ports whose JS lives inline in `src/index.html` (IndexedDB,
 WebSocket, crypto seeds for client-side UUIDs). `State.elm` holds the
-aggregated REA state; `State.aggregate` is the single fold applied by replaying
-the entire IndexedDB log on every batch received. Display is
+aggregated REA state; `State.replay` rebuilds it from the
+entire IndexedDB log on every batch received: it folds each message with
+`State.aggregate`, except the requests the engine refused. Display is
 configuration-driven: `Configuration/Zone.elm` maps identifier fragments to
 display zones per `Scope` — this is how the UI adapts to a modeled business
 without code.
@@ -290,7 +291,7 @@ values and the groups of the day a quantity was agreed on
 written as agreed on the day it is due, so it reads those of that day. The
 studio writes group links that hold from the beginning: removing there a
 link that holds from a day is refused by `rules`, and changes nothing in the
-journal's state under `dumb`, while the studio shows it gone.
+journal's state under `dumb`, where the studio shows it gone.
 
 **Known gap**: the gateway cannot write while the store is out of reach: it
 refuses, where the vision wants every interface to keep the fact and send it
