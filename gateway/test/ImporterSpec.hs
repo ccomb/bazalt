@@ -89,6 +89,9 @@ story d = do
     void $ write d "add_payment_term" (["contract_type" .= purchaseTerms, "on" .= fires "fulfilled" boughtAbroad, "ratio" .= n 0.7, "base" =: "before_additions", "due" .= [addDays 45]] <> cents)
     saleTerms <- new d "add_contract_type" ["name" =: "30 days after delivery, then the 15th", "reach" =: "own_contracts"]
     void $ write d "add_payment_term" (["contract_type" .= saleTerms, "on" .= fires "fulfilled" foodSold, "ratio" .= n 1, "base" =: "with_additions", "due" .= [addDays 30, nextDayOfMonth 15]] <> cents)
+    -- fired by the service, as its tax is: the term then gives its date to the price and to the tax
+    invoiceTerms <- new d "add_contract_type" ["name" =: "30 days from the invoice", "reach" =: "own_contracts"]
+    void $ write d "add_payment_term" (["contract_type" .= invoiceTerms, "on" .= fires "fulfilled" service, "ratio" .= n 1, "base" =: "with_additions", "due" .= [addDays 30]] <> cents)
     plainTerms <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
     french <- (\law -> Collector france law Nothing) <$> new d "add_contract_type" ["name" =: "French tax law", "reach" =: "every_exchange"]
     swiss <- (\law -> Collector switzerland law (Just franc)) <$> new d "add_contract_type" ["name" =: "Swiss tax law", "reach" =: "every_exchange"]
@@ -111,9 +114,10 @@ story d = do
     -- the contracts and the deals
     purchaseContract <- new d "add_item" ["kind" =: "contract", "name" =: "Purchase from Ratna Orchards", "type" .= purchaseTerms]
     saleContract <- new d "add_item" ["kind" =: "contract", "name" =: "Season of Givre et Fils", "type" .= saleTerms]
-    [freightContract, storageContract, apricotContract, glacesContract, carriageContract] <-
-        for ["Freight of the container", "Storage of May", "Purchase from Verger du Piémont", "Sale to Glaces du Léman", "Carriage by Transports du Jura"] $ \name ->
+    [freightContract, apricotContract, glacesContract, carriageContract] <-
+        for ["Freight of the container", "Purchase from Verger du Piémont", "Sale to Glaces du Léman", "Carriage by Transports du Jura"] $ \name ->
             new d "add_item" ["kind" =: "contract", "name" =: name, "type" .= plainTerms]
+    storageContract <- new d "add_item" ["kind" =: "contract", "name" =: "Storage of May", "type" .= invoiceTerms]
     deal <- new d "add_type" ["kind" =: "process_type", "name" =: "Deal"]
     d1 <- new d "add_item" ["kind" =: "process", "name" =: "D1", "type" .= deal]
     d2 <- new d "add_item" ["kind" =: "process", "name" =: "D2", "type" .= deal]
@@ -157,6 +161,7 @@ story d = do
     void $ event payment (givre, soleil) euro 10919.25 "2026-06-12" [(givreOwes, 10919.25)] Nothing
     -- the storage invoice
     let monday day = ["on" =: day]
+    -- the term gives 1 July, 30 days after the invoice; the date entered with the money says the same
     for_ [(storage, 23, 92, monday "2026-05-04"), (storage, 18, 72, monday "2026-05-11"), (storage, 18, 72, monday "2026-05-18"), (storage, 15, 60, monday "2026-05-25"), (insurance, 23, 46, ["on" =: "2026-05-01", "peak_until" =: "2026-05-31"])] $ \(kind, pallets, amount, counted) -> do
         (ordered, _) <- exchange storageContract "2026-06-01" (promise serviceOrder (quai, soleil) kind pallets "2026-06-01") (promise moneyOwed (soleil, quai) euro amount "2026-07-01")
         done <- event service (quai, soleil) kind pallets "2026-06-01" [(ordered, pallets)] Nothing
@@ -171,7 +176,10 @@ story d = do
     void $ event swissService (jura, soleil) roadFreight 1 "2026-06-10" [(carriageOrder, 1)] Nothing
     let credited = do
             serviceCredited <- new d "add_event_type" ["name" =: "Service credited in France", "parent" .= service, "hands_over" =: "rights_back"]
-            (back, _) <- exchange storageContract "2026-06-18" (promise serviceOrder (soleil, quai) storage 1 "2026-06-18") (promise moneyOwed (quai, soleil) euro 36 "2026-07-01")
+            -- a contract of its own, with no terms: under the terms of the invoice, a child of the service type
+            -- would fire them too, and the credit would fall due 30 days after its own day
+            creditContract <- new d "add_item" ["kind" =: "contract", "name" =: "Credit on the storage of May", "type" .= plainTerms]
+            (back, _) <- exchange creditContract "2026-06-18" (promise serviceOrder (soleil, quai) storage 1 "2026-06-18") (promise moneyOwed (quai, soleil) euro 36 "2026-07-01")
             void $ event serviceCredited (soleil, quai) storage 1 "2026-06-18" [(back, 1)] (Just d1)
     pure Told{soleil, quai, france, switzerland, euro, pallet, givreVolume, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
 
@@ -301,3 +309,6 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         map (\field -> at ["margin", field] deal) ["bought", "unit_cost", "cost_of_sold", "margin"] `shouldBe` [n 18000, n 1.194, n 8596.80, n 7963.20]
         towards <- ask d "position" ["agent" .= told.soleil, "towards" .= told.france]
         [(at ["owes"] row, at ["is_owed"] row) | row <- rowsAt ["rows"] towards, at ["month"] row == "2026-06"] `shouldBe` [(n 188.70, n 249.90)]
+        -- on 1 July like its invoice
+        falling <- ask d "agent_schedule" ["agent" .= told.soleil]
+        [(way, amount) | (due, currency, way, amount) <- cash falling, due == "2026-07-01", currency == "Euro"] `shouldMatchList` [("provides", n 410.40), ("receives", n 43.20)]
