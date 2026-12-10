@@ -10,6 +10,8 @@ module Rea.Balance (
     Stocked (..),
     Balance (..),
     balances,
+    Moved (..),
+    movedBetween,
     stockedBy,
     unitOf,
 ) where
@@ -17,11 +19,13 @@ module Rea.Balance (
 import Data.Either (partitionEithers)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Event.Event (Event (..))
 import EventType.EventType (EventType (..), Transfer (..))
 import Flow (Flow (..))
-import Rea.Exchange (lookupEventType, moved)
+import Rea.Calendar (dayOf)
+import Rea.Exchange (counted, lookupEventType, moved)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
 import Resource.Resource (Resource (..))
@@ -70,3 +74,34 @@ balances s = Map.fromListWith (<>) . concat <$> partitionEithers (map movement (
                 RightsBack -> Balance q 0
                 Control -> Balance 0 q
         pure [((e.provider, stocked), handed (negate quantity)), ((e.receiver, stocked), handed quantity)]
+
+-- | What an agent received and what it handed over, each added up on its own.
+data Moved = Moved
+    { received :: Rational
+    , provided :: Rational
+    }
+    deriving (Eq, Show)
+
+instance Semigroup Moved where
+    a <> b = Moved (a.received + b.received) (a.provided + b.provided)
+
+{- | The rights each agent received and handed over from a day through
+another, per resource type. Where a balance only keeps the difference, this
+keeps both sides: an association that received 440 € of fees and paid 90 €
+of rent owns 350 € more, and received 440 €. An event that hands rights back
+counts like any other, for the agent that hands them back and the one that
+gets them. Events that move the thing itself, not the rights, are left out.
+-}
+movedBetween :: State -> Day -> Day -> ([Problem], Map (UUID, UUID) Moved)
+movedBetween s from through = Map.fromListWith (<>) . concat <$> partitionEithers [movement e | e <- Map.elems s.events, dayOf e.when >= from, dayOf e.when <= through]
+  where
+    movement :: Event -> Either Problem [((UUID, UUID), Moved)]
+    movement e = do
+        kind <- lookupEventType s e.type_
+        quantity <- moved s e
+        let unit = counted e.flow
+            both = [((e.receiver, unit), Moved quantity 0), ((e.provider, unit), Moved 0 quantity)]
+        pure $ case kind.transfers of
+            Rights -> both
+            RightsBack -> both
+            Control -> []
