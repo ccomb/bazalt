@@ -4,7 +4,7 @@ import Configuration.Zone.View exposing (displayZone)
 import DateTime
 import Dict
 import Effect exposing (Effect)
-import Element exposing (Element, text)
+import Element exposing (Element, column, spacing, text)
 import Expression.Eval exposing (exeval)
 import Expression.Rational as Rational
 import Flow
@@ -157,4 +157,13 @@ viewContent model s =
         , model.groups
             |> List.map (\guuid -> displayZone s.state SmallcardZone (Type.TType TType.Group) guuid)
             |> displayGroupTable "(none)"
+        , h2 "Fulfilled by:"
+        , column [ spacing 10 ] <|
+            case s.state.fulfilments |> Dict.values |> List.filter (\f -> f.commitment == model.uuid) of
+                [] ->
+                    [ text "(no event yet)" ]
+
+                fulfilments ->
+                    List.map (\f -> text <| Rational.display f.qty ++ " by " ++ displayZone s.state SmallcardZone (Type.TType TType.Event) f.event) fulfilments
+        , text "An event is said to fulfil a commitment on the page of the event."
         ]

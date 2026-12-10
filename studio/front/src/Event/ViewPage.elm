@@ -4,16 +4,19 @@ import Configuration.Zone.View exposing (displayZone)
 import DateTime
 import Dict exposing (Dict)
 import Effect exposing (Effect)
-import Element exposing (Element, row, spacing, text)
+import Element exposing (Element, column, row, spacing, text)
 import Expression.Rational as Rational
+import Expression.RationalInput as RationalInput exposing (RationalInput)
 import Flow
 import Group.View exposing (displayGroupTable)
 import Ident.Identifiable exposing (getIdentifiers)
 import Ident.View exposing (displayIdentifierDict)
+import Ontology.Commitment.Fulfilment exposing (Fulfilment)
 import Ontology.Configuration.Zone exposing (Zone(..))
 import Ontology.Flow exposing (Flow)
 import Ontology.Hierarchy.Type as HType
 import Ontology.Payload as Payload
+import Ontology.Prim exposing (Rational)
 import Ontology.Process.Reconcile exposing (Reconciliation)
 import Ontology.Type as Type exposing (Type)
 import Ontology.Typed.Type as TType
@@ -26,7 +29,8 @@ import Time exposing (Posix, millisToPosix)
 import Util exposing (third)
 import Value.Valuable exposing (getValues)
 import Value.View exposing (displayValueDict)
-import View exposing (View, button, closeMenu, floatingContainer, h1, h2)
+import View exposing (View, button, closeMenu, floatingContainer, h1, h2, p)
+import View.FlatSelect exposing (flatSelect)
 
 
 mainTType : Type
@@ -57,6 +61,10 @@ type alias Model =
     , groups : List Uuid
     , when : Posix
     , reconciliations : Dict String Reconciliation
+
+    -- the fulfilment being entered: this event fulfils that much of a commitment
+    , fulfils : Maybe Uuid
+    , fulfilQty : RationalInput
     }
 
 
@@ -65,6 +73,10 @@ type Msg
     | Close
     | ViewProcess Uuid
     | Unreconciled Reconciliation
+    | InputFulfils (Maybe Uuid)
+    | InputFulfilQty RationalInput
+    | Fulfil Fulfilment
+    | Unfulfil Fulfilment
 
 
 page : Shared.Model -> Spa.Page.Page Flags Shared.Msg (View Msg) Model Msg
@@ -109,6 +121,8 @@ init s f =
       , reconciliations =
             s.state.reconciliations
                 |> Dict.filter (\_ r -> r.event == f.uuid)
+      , fulfils = Nothing
+      , fulfilQty = ""
       }
     , Effect.batch [ closeMenu f s.menu ]
     )
@@ -129,6 +143,36 @@ update s msg model =
         Unreconciled r ->
             ( model
             , Shared.dispatch s (Payload.Unreconciled r)
+            )
+
+        InputFulfils muuid ->
+            ( { model | fulfils = muuid }, Effect.none )
+
+        InputFulfilQty qty ->
+            ( { model | fulfilQty = qty }, Effect.none )
+
+        Fulfil fulfilment ->
+            ( { model | fulfils = Nothing, fulfilQty = "" }, Shared.dispatch s (Payload.Fulfilled fulfilment) )
+
+        Unfulfil fulfilment ->
+            ( model, Shared.dispatch s (Payload.Unfulfilled fulfilment) )
+
+
+{-| The quantity an event fulfils: above zero, as the gateway asks. A part of
+zero would keep the commitment from being removed while fulfilling nothing,
+and a negative one would hide what another event fulfils beyond the promise.
+-}
+above0 : RationalInput -> Result String Rational
+above0 input =
+    Rational.fromString input
+        |> Result.mapError (always "Give the quantity fulfilled")
+        |> Result.andThen
+            (\r ->
+                if r.numerator * r.denominator > 0 then
+                    Ok r
+
+                else
+                    Err "The quantity fulfilled is above zero"
             )
 
 
@@ -185,4 +229,51 @@ viewContent model s =
                         Process.Reconcile.View.viewAsProcess s.state ViewProcess Unreconciled r
                     )
             )
+        , h2 "Fulfils:"
+        , p "The commitments this event carries out, and how much of each: a delivery fulfils an order, a payment fulfils the money owed. Said again for the same commitment, the quantity is corrected."
+        , column [ spacing 10 ] <|
+            case s.state.fulfilments |> Dict.values |> List.filter (\f -> f.event == model.uuid) of
+                [] ->
+                    [ text "(nothing)" ]
+
+                fulfilments ->
+                    List.map
+                        (\f ->
+                            row [ spacing 10 ]
+                                [ text <| Rational.display f.qty ++ " of " ++ displayZone s.state SmallcardZone (Type.TType TType.Commitment) f.commitment
+                                , button.secondary (Ok (Unfulfil f)) "Take back"
+                                ]
+                        )
+                        fulfilments
+        , flatSelect s.state
+            { what = Type.TType TType.Commitment
+            , muuid = model.fulfils
+            , onInput = InputFulfils
+            , title = "Commitment:"
+            , explain = "Choose the commitment this event fulfils"
+            , empty = "(There is no Commitment yet)"
+            , additional = Nothing
+            }
+            (s.state.commitments |> Dict.map (\_ c -> c.uuid))
+        , row [ spacing 10 ]
+            [ text "Quantity fulfilled:"
+            , RationalInput.inputText
+                (\input ->
+                    if input == "" then
+                        Err ""
+
+                    else
+                        above0 input
+                )
+                "fulfilQty"
+                (Just "10 or 2.5")
+                InputFulfilQty
+                model.fulfilQty
+            , button.primary
+                (Result.map2 (\commitment qty -> Fulfil { event = model.uuid, commitment = commitment, qty = qty })
+                    (Result.fromMaybe "Choose the commitment" model.fulfils)
+                    (above0 model.fulfilQty)
+                )
+                "Fulfil"
+            ]
         ]
