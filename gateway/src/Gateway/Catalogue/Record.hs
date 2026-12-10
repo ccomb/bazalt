@@ -113,6 +113,8 @@ agreeExchange =
                 \and what is promised \"in_return\" (usually money). The price is the ratio of the two quantities: no price is stored. \
                 \An order, an invoice line, a subscription are all exchanges. Each promise names its commitment \"type\", its \"provider\" and \"receiver\" agents, \
                 \its \"resource\" (the identifier of a resource type, or of one resource such as a lot), its \"quantity\" and the day it is \"due\". \
+                \A promise that names a resource type is fulfilled by any resource of that type or of a type under it, and one that names a lot by that lot alone: \
+                \a volume agreed for a season names the type of the goods, since the lots that will be delivered are not known yet. \
                 \\"due\" is the last day to keep the promise: whatever no term and no call has given an earlier date stays due that day, \
                 \so a volume agreed for a season and its return are due at the end of the season. \
                 \A promise that gives no \"quantity\" takes the one its commitment type computes (see add_commitment_type): a fee that follows from a scale. \
@@ -219,7 +221,8 @@ recordEvent =
                 \from the warehouse keeper. \"fulfils\" lists the commitments this event fulfils and for how much each, in the unit of the commitment: \
                 \leave the \"quantity\" of a part out to fulfil the commitment for all that fits, that is what the event has left once the quantities said for the other parts are taken off, up to what is left on the commitment \
                 \(a payment of 200 € on a fee of 180 € settles 180 € and leaves 20 € that fulfil nothing; a quantity beyond what is left is refused); \
-                \one payment can settle several commitments, and what it fulfils can also be said later with assign_event. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
+                \one payment can settle several commitments, and what it fulfils can also be said later with assign_event. \
+                \When terms cut a commitment into instalments, they all carry its identifier, and what fulfils it settles the instalment due first, then the next. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
                 \nothing has no value. \"process\" is the process (the deal, the project) the whole event belongs to: its purchases and its sales. \
                 \A payment and a movement of goods belong to no process: the first is not a revenue, the second fulfils nothing. \
                 \A cost shared between several processes is left out here and split with allocate_cost. The \"uuid\" of the first fact written is the event's identifier."
