@@ -27,7 +27,6 @@ module Gateway.Catalogue.Common (
     exactly,
     exact,
     constant,
-    single,
     asked,
     written,
     shown,
@@ -180,13 +179,10 @@ exactly x = Quantity (shown x) <$ guard (toRational (shown x) == x)
 constant :: Quantity -> Expression
 constant = Leaf . Constant . written
 
--- | The quantity a type proposes for its events and commitments when it computes none.
-single :: Expression
-single = Leaf (Constant "1")
-
-{- | The quantity of a commitment type that computes none: a number each
-promise has to give. No list of factors makes this expression, so a type that
-computes one, were it the number 1, is never taken for a type that does not.
+{- | The quantity of a type that computes none: a number each promise or each
+event has to give, and the field the studio shows to enter it. No list of
+factors makes this expression, so a commitment type that computes a quantity,
+were it the number 1, is never taken for a type that does not.
 -}
 asked :: Expression
 asked = Leaf (Variable "Quantity" "")

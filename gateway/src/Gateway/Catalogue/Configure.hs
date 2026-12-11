@@ -31,7 +31,7 @@ import Data.UUID qualified as UUID
 import EventType.EventType qualified as EventType
 import Expression.Unary qualified as U
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, namedBy, naming, processKind, resourceKind, resourceTypeKind, single)
+import Gateway.Catalogue.Common (Quantity, agentKind, asked, commitmentKind, eventKind, exact, found, instant, namedBy, naming, processKind, resourceKind, resourceTypeKind)
 import Gateway.Catalogue.Group (Factor, productOf, roundedBy, roundedByFigure, stepFigure)
 import Gateway.Operation (About (..), Closed (..), Context, Operation, Refusal (..), ToSchema, command, derivedUuid, partOf)
 import Hierarchy.Type qualified as HType
@@ -143,7 +143,7 @@ addEventType =
                         , receivers = among i.receivers
                         , resources = Anything
                         , createResource = False
-                        , qty = single
+                        , qty = asked
                         , transfers = case i.handsOver of
                             Rights -> EventType.Rights
                             RightsBack -> EventType.RightsBack
