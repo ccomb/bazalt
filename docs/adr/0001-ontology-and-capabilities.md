@@ -2,7 +2,10 @@
 
 Date: 2026-11-04. Status: accepted, amended by
 [ADR 0017](0017-views-in-the-gateway.md): balances are computed by a
-library, not by a capability.
+library, not by a capability, and by
+[ADR 0034](0034-a-table-is-configuration-over-a-view.md): what a client
+only reads is shown by one service for every client, which keeps no
+journal.
 
 ## Context
 
