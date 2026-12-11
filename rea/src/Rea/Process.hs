@@ -207,7 +207,8 @@ split s key eventId = do
         (problem : _, _) -> Left problem
     -- the highest count of a lot over the days of the key
     weight stocks lot = foldr max 0 <$> traverse (count lot) stocks
-    count lot (day, stock) = do
-        let held = maybe 0 (.control) (Map.lookup (key.holder, lot) stock)
-        counted <- convert s day (unitOf lot) key.unit held
-        pure (if key.roundedUp then fromInteger (ceiling counted) else counted)
+    -- a lot the holder has nothing of weighs nothing, whatever it is counted in: only what is held needs a unit
+    count lot (day, stock) = case maybe 0 (.control) (Map.lookup (key.holder, lot) stock) of
+        held
+            | held <= 0 -> pure 0
+            | otherwise -> (if key.roundedUp then fromInteger . ceiling else id) <$> convert s day (unitOf lot) key.unit held
