@@ -245,6 +245,6 @@ Givre et Fils returns 100 kg of the lot A-01, and Soleil Import owes it their pr
 - An event whose provider is not allowed by its type: a hand-over of goods
   out of the warehouse, recorded with Givre et Fils as the one who hands
   them over, when that type only lets a warehouse keeper provide.
-- A split of the freight when a lot has no equivalence to the unit asked
-  for: the engine says which equivalence is missing, it does not count the
+- A split of the freight when a lot on board has no equivalence to the unit
+  asked for: the engine says which equivalence is missing, it does not count the
   lot as zero.

@@ -368,7 +368,7 @@ allocateCost =
                 \pallets to split by pallet), through the equivalences of that day; \"round_up\" counts a started unit as a whole one. With \"peak_until\", \
                 \each lot counts for its highest count between \"on\" and that day, both included: \"on\" is then the first day of the period. A lot belongs to the process its purchase event was recorded for. \
                 \The split is written as one fact per process, each for its part of the quantity of the event (0.25 of a service recorded \
-                \with a quantity of 1, for a quarter of the goods), and the cost then enters the cost of each. A lot with no equivalence to the unit is reported, \
+                \with a quantity of 1, for a quarter of the goods), and the cost then enters the cost of each. A lot the holder has and that has no equivalence to the unit is reported, \
                 \never counted as zero."
             }
         ( \_ s (i :: AllocateCost) ->
