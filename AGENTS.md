@@ -40,12 +40,15 @@ its reason, `docs/glossary.md` defines the REA notions,
   against the journal; external connectors come next. Balances
   and other views are computed by a pure library, in the gateway
   (`docs/adr/0017`).
-- **Every interface is autonomous and works offline.** `studio` and any
-  client UI keep their own event store and resync on reconnect; an invoice
-  entered offline gets its number from `ident` at that moment.
+- **Every interface where facts are entered is autonomous and works
+  offline.** `studio` and any client UI that enters facts keep their own
+  event store and resync on reconnect; an invoice entered offline gets its
+  number from `ident` at that moment.
 - **`studio` is the configuration tool**, enough to try a solution, not a
-  client's final UI. Client UIs are built per client, on top of the
-  capabilities.
+  client's final UI. Where a client enters facts, its UI is built for it,
+  on top of the capabilities. What it only reads is tables: configuration
+  over the views, in its own words, that one reading service is to show
+  for every client (`docs/adr/0034`).
 - **One journal** holds configuration facts and business facts in arrival
   order. Facts are validated in two stages: by the `message` types (always,
   offline included), then by a capability at sync time against the rest of

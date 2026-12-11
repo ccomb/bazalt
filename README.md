@@ -12,7 +12,7 @@ A client's solution has three parts, and none of them is code inside Bazalt:
 
 1. **A configuration**: the client's own notions (a member, a kilo of mango purée, a sales contract with its payment terms) expressed with the REA ontology, as messages in the journal. An AI agent can derive it from a requirements document, by following [`skills/requirements-to-configuration`](skills/requirements-to-configuration/SKILL.md); a person can enter it in `studio` or from the command line.
 2. **The capabilities it needs**: optional services that each add one responsibility (identifiers, rules, connectors to external data), so the engine never grows bigger than the solution.
-3. **An interface made for that client**, which works offline with its own event store and resynchronizes on reconnect.
+3. **Its interfaces**: tables in its own words over what the engine computes, which are configuration too ([ADR 0034](docs/adr/0034-a-table-is-configuration-over-a-view.md)), and, where it enters facts, an interface made for it, which works offline with its own event store and resynchronizes on reconnect.
 
 The ontology, in `message/`, guarantees that neither a user nor an AI agent can write something incoherent. Design decisions and their reasons live in [`docs/`](docs/).
 

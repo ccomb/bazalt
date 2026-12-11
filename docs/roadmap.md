@@ -46,10 +46,14 @@ importer first, a members' association second.
     applied to an invented requirements document. It relies on the
     [business to REA glossary](business-to-rea.md) and enriches it.
 
+13. Tables in the words of a client, read in a service beside the
+    studio ([ADR 0034](adr/0034-a-table-is-configuration-over-a-view.md)).
+
 Then, in no fixed order: the life cycle of an entity (proposed, validated,
 cancelled; [ADR 0020](adr/0020-ai-agents-write-facts.md)), rights of each
 user ([ADR 0012](adr/0012-users-as-agents.md)), connectors to the outside
-([ADR 0014](adr/0014-external-data-and-views.md)), studio pages for the
+([ADR 0014](adr/0014-external-data-and-views.md)), facts entered from
+documents, proposed and then validated, questions asked in a conversation, studio pages for the
 notions added since step 5.
 
 Out of scope for now: scaling (several instances of the same service,
