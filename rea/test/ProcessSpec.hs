@@ -63,6 +63,16 @@ spec = do
         it "names the equivalence a lot lacks instead of counting the lot as zero" $
             split (importerWith [RemovedEquivalence (Equivalence pallet kesar 900 (instant 1 1))]) (byPallets (OnDay (day 5 4))) (line 0)
                 `shouldBe` Left (NoEquivalence kesar pallet (day 5 4))
+        it "asks no equivalence of a lot the holder has nothing of" $
+            split
+                ( importerWith
+                    [ RemovedEquivalence (Equivalence pallet kesar 900 (instant 1 1))
+                    , happened (nth 9001) goodsHandOver (quai, givre) "2000" (lot lotK) (instant 5 1)
+                    ]
+                )
+                (byPallets (OnDay (day 5 4)))
+                (line 0)
+                `shouldBe` Right [Reconciliation 23 (line 0) d1]
         it "says so when the holder had nothing on that day" $
             split importer (byPallets (OnDay (day 3 25))) (line 0) `shouldBe` Left (NothingHeld quai (day 3 25))
         it "refuses to split by a lot that two deals take: what is held of it is not held for one of them" $
