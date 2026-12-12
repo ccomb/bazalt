@@ -1,0 +1,189 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+
+{- | A table shown to a client (ADR 0034), computed: the rows of its view
+that it keeps, read for an agent, each as the cells of its columns, gathered
+and totalled. A table computes nothing of the business: every cell is one
+a view gives, and a total only adds up a column.
+-}
+module Rea.Table (
+    Cell (..),
+    Gathered (..),
+    Sheet (..),
+    sheet,
+    tables,
+) where
+
+import Configuration (Configuration (..))
+import Configuration.Table (ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Table (..))
+import Control.Monad (unless)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (toList, traverse_)
+import Data.List (sortOn)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+import Data.UUID (UUID)
+import Hierarchy.Type qualified as HType
+import Rea.Balance (Stocked (..), unitOf)
+import Rea.Exchange (known)
+import Rea.Hierarchy (groupLineage, groupsOn, isAscendantOf)
+import Rea.Problem (Problem (KeptByNothing), describe)
+import Rea.Process (Summary (..), summaries)
+import Rea.Process qualified as Process (Margin (..), Sold (..), whyNoMargin)
+import Rea.Schedule (Row (..), Schedule (..), contractOfRow)
+import Rea.Schedule qualified as Schedule (schedule)
+import Rea.State (State (..))
+import Type (Type (..))
+import Typed.Type qualified as TType
+
+-- | What a table shows at the crossing of a row and a column.
+data Cell
+    = Blank
+    | OnDay Day
+    | -- | an item of the journal, with its kind
+      Names Type UUID
+    | -- | a quantity of a resource type, that adds up with others of the same
+      Counts Rational UUID
+    | -- | a quantity of a resource type for one of something: it does not add up
+      Rate Rational UUID
+    deriving (Eq, Ord, Show)
+
+{- | The rows that share what the table gathers by, and for each column its
+totals: one per resource type it counts, none for a column that counts
+nothing or in a table that totals nothing.
+-}
+data Gathered = Gathered
+    { by :: Maybe Cell
+    , rows :: [[Cell]]
+    , totals :: [[(UUID, Rational)]]
+    }
+    deriving (Eq, Show)
+
+data Sheet = Sheet
+    { name :: Text
+    , headings :: [Text]
+    , gathered :: [Gathered]
+    , problems :: [Problem]
+    -- ^ What the view could not compute.
+    , unread :: [(Type, UUID, Text)]
+    -- ^ The items that have no row, or a row with cells left empty, each with why.
+    }
+    deriving (Eq, Show)
+
+-- | The tables of the journal, by name.
+tables :: State -> [Table]
+tables s = sortOn (.name) [t | TableDisplay t <- Map.elems s.configs]
+
+{- | A table read for an agent on a day: the day says which groups an item is
+in. Nothing is totalled in a table of the schedule that keeps both what the
+agent provides and what it receives: the two do not add up.
+-}
+sheet :: State -> Day -> UUID -> Table -> Either Problem Sheet
+sheet s day agent table = do
+    known s (TType TType.Agent) agent
+    case table.rows of
+        FromSchedule asked -> do
+            traverse_ held asked.partnerWithin
+            traverse_ held asked.resourceTypeWithin
+            let book = Schedule.schedule s
+                provides row = row.provider == agent
+                partner row = if provides row then row.receiver else row.provider
+                kept row =
+                    agent `elem` [row.provider, row.receiver]
+                        && all (\case Provides -> provides row; Receives -> row.receiver == agent) asked.side
+                        && all (within (partner row)) asked.partnerWithin
+                        && all (within row.resourceType) asked.resourceTypeWithin
+                cell row = \case
+                    Due -> OnDay row.due
+                    Provider -> Names (TType TType.Agent) row.provider
+                    Receiver -> Names (TType TType.Agent) row.receiver
+                    Partner -> Names (TType TType.Agent) (partner row)
+                    ResourceType -> Names (HType HType.ResourceType) row.resourceType
+                    Amount -> Counts row.amount row.resourceType
+                    Settled -> Counts row.settled row.resourceType
+                    Remaining -> Counts (row.amount - row.settled) row.resourceType
+                    Contract -> maybe Blank (Names (TType TType.Contract)) (contractOfRow s row)
+            pure
+                Sheet
+                    { name = table.name
+                    , headings = map (.heading) asked.shown
+                    , gathered = gather (isJust asked.side) (\row -> cell row <$> asked.gatheredBy) (\row -> map (cell row . (.column)) asked.shown) (filter kept book.rows)
+                    , problems = book.problems
+                    , unread = []
+                    }
+        FromProcesses asked -> do
+            (failed, summed) <- summaries s agent asked.valuedIn asked.under
+            let stock = \case
+                    Lot lot _ -> Names (TType TType.Resource) lot
+                    Kind kind -> Names (HType HType.ResourceType) kind
+                sold f = \case
+                    Process.Sold m -> f m
+                    Process.NothingProvided -> Blank
+                    Process.SeveralProvided _ -> Blank
+                    Process.OtherLotsReceived _ -> Blank
+                    Process.NeverReceived _ -> Blank
+                cell (process, x) = \case
+                    Process -> Names (TType TType.Process) process
+                    Cost -> Counts x.cost asked.valuedIn
+                    Revenue -> Counts x.revenue asked.valuedIn
+                    SoldItem -> sold (stock . (.stocked)) x.sold
+                    Bought -> sold (\m -> Counts m.bought (unitOf m.stocked)) x.sold
+                    UnitCost -> sold (\m -> Rate m.unitCost asked.valuedIn) x.sold
+                    SoldQuantity -> sold (\m -> Counts m.quantity (unitOf m.stocked)) x.sold
+                    CostOfSold -> sold (\m -> Counts m.costOfSold asked.valuedIn) x.sold
+                    Margin -> sold (\m -> Counts m.margin asked.valuedIn) x.sold
+            pure
+                Sheet
+                    { name = table.name
+                    , headings = map (.heading) asked.shown
+                    , gathered = gather True (\row -> cell row <$> asked.gatheredBy) (\row -> map (cell row . (.column)) asked.shown) summed
+                    , problems = []
+                    , unread =
+                        [(TType TType.Process, process, describe problem) | (process, problem) <- failed]
+                            <> [(TType TType.Process, process, why) | any (margined . (.column)) asked.shown, (process, x) <- summed, unsold x.sold, why <- toList (Process.whyNoMargin x.sold)]
+                    }
+  where
+    held u = unless (Map.member u s.index) (Left (KeptByNothing u))
+    -- the item itself, a type above it, or a group it is in on that day, or a group above that one
+    within item above = isAscendantOf s item above || any (elem above . groupLineage s) (groupsOn day s item)
+    -- a process that sold nothing yet has no margin to show: only one whose margin cannot be worked out is named
+    unsold = \case
+        Process.NothingProvided -> False
+        Process.Sold _ -> False
+        Process.SeveralProvided _ -> True
+        Process.OtherLotsReceived _ -> True
+        Process.NeverReceived _ -> True
+    margined = \case
+        Process -> False
+        Cost -> False
+        Revenue -> False
+        SoldItem -> True
+        Bought -> True
+        UnitCost -> True
+        SoldQuantity -> True
+        CostOfSold -> True
+        Margin -> True
+
+{- | Rows gathered by what one of their cells shows, each group with its
+totals. The groups come in the order of their first row, and the rows of a
+group in the order the view gives them.
+-}
+gather :: Bool -> (row -> Maybe Cell) -> (row -> [Cell]) -> [row] -> [Gathered]
+gather adds by cells rows =
+    [ Gathered{by = shared, rows = shown, totals = totalled shown}
+    | shared <- nubOrd (map by rows)
+    , let shown = [cells row | row <- rows, by row == shared]
+    ]
+  where
+    totalled shown = map (Map.toList . Map.fromListWith (+) . concatMap counted) (columns shown)
+    counted cell = if adds then counts cell else []
+    counts = \case
+        Counts quantity unit -> [(unit, quantity)]
+        Rate _ _ -> []
+        Names _ _ -> []
+        OnDay _ -> []
+        Blank -> []
+    columns = foldr (zipWith (:)) (repeat [])

@@ -27,6 +27,7 @@ import Gateway.Catalogue.Configure (configuring)
 import Gateway.Catalogue.Group (grouping)
 import Gateway.Catalogue.Number (Numbered, numberingOperations, numbersOf)
 import Gateway.Catalogue.Record (recording)
+import Gateway.Catalogue.Table (tabling)
 import Gateway.Catalogue.View (viewing)
 import Gateway.Operation (About (..), Closed (..), Context (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, callerId, command, query, registry)
 import Payload (Payload)
@@ -44,7 +45,7 @@ ruled context s fact = apply fact s <$ first Rules.describe (Rules.checkFrom s (
 
 -- | Every operation of Bazalt.
 catalogue :: Either RegistryError (Registry State)
-catalogue = registry ([listItems] <> configuring <> grouping <> numberingOperations <> recording <> viewing <> [writeFacts])
+catalogue = registry ([listItems] <> configuring <> grouping <> numberingOperations <> recording <> viewing <> tabling <> [writeFacts])
 
 newtype ListItems = ListItems {kind :: Kind}
     deriving stock (Generic)

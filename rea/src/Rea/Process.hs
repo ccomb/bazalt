@@ -1,6 +1,7 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 {- | A process seen as a deal (ADR 0025): what came in and went out, what
 each piece is worth, the cost per unit and the margin. And the split of a
@@ -13,6 +14,7 @@ module Rea.Process (
     Margin (..),
     summary,
     summaries,
+    whyNoMargin,
     Key (..),
     At (..),
     split,
@@ -26,6 +28,7 @@ import Data.Either (partitionEithers)
 import Data.Foldable (traverse_)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Event.Event (Event (..))
@@ -146,6 +149,15 @@ handsBack = \case
     Rights -> False
     Control -> False
     RightsBack -> True
+
+-- | Why what a process sold has no margin, when it has none.
+whyNoMargin :: Sold -> Maybe Text
+whyNoMargin = \case
+    NothingProvided -> Just "Nothing went out through this process yet, or all of it came back."
+    SeveralProvided _ -> Just "Several different things went out through this process: its cost cannot be spread over one of them."
+    NeverReceived _ -> Just "What went out through this process never came in through it, or went back whole: there is no cost to set against it."
+    OtherLotsReceived _ -> Just "Other lots came in through this process than the one that went out: their cost is not a cost of that one. Follow each lot as a process of its own."
+    Sold _ -> Nothing
 
 {- | Every process the agent took part in, each with its summary, and apart
 those that cannot be summed up, each with what is missing. With a process

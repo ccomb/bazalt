@@ -9,6 +9,7 @@ module Rea.Hierarchy (
     lineage,
     isAscendantOf,
     parentOf,
+    groupLineage,
     groupsOf,
     groupsOn,
 ) where
@@ -42,6 +43,14 @@ which name it from the wrong end).
 -}
 isAscendantOf :: State -> UUID -> UUID -> Bool
 isAscendantOf s item ancestor = ancestor `elem` lineage s item
+
+-- | A group, then its parent, and so on upwards. A group met a second time ends the walk.
+groupLineage :: State -> UUID -> [UUID]
+groupLineage s = go Set.empty
+  where
+    go seen u
+        | u `Set.member` seen = []
+        | otherwise = u : maybe [] (go (Set.insert u seen)) (parentOf s u)
 
 -- | The parent of a group (@Tree.parentOf@).
 parentOf :: State -> UUID -> Maybe UUID

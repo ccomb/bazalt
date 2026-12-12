@@ -40,6 +40,7 @@ import Commitment.Commitment (Commitment)
 import Commitment.Fulfilment qualified as Fulfilment
 import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration (..))
+import Configuration.Table qualified as Table (Table (..))
 import Configuration.Zone (Zone)
 import Contract.Contract (Contract)
 import ContractType.ContractType (ContractType)
@@ -167,18 +168,20 @@ newtype ScopeKey = ScopeKey Text
     deriving (Eq, Ord, Show)
 
 {- | What tells two configurations apart. They come in the studio's order,
-the one of the key written as one text: menus first, then the zones by
-their name.
+the one of the key written as one text: menus first, then the tables, then the
+zones by their name.
 -}
 data ConfigKey
     = ZoneKey Zone ScopeKey
     | MenuKey HType.Type UUID
+    | TableKey UUID
     deriving (Eq, Show)
 
 instance Ord ConfigKey where
     compare = comparing $ \case
         ZoneKey zone (ScopeKey scope) -> "ZoneDisplay/" <> shown zone <> "/" <> scope
         MenuKey what u -> "MenuDisplay/" <> shown what <> "/" <> UUID.toText u
+        TableKey u -> "TableDisplay/" <> UUID.toText u
 
 {- | What tells two group links apart: the item, then the group, then the
 instant the link holds from. The kind of the item is not part of it. The
@@ -253,6 +256,7 @@ configKey :: Configuration -> ConfigKey
 configKey = \case
     ZoneDisplay zone _ scope -> ZoneKey zone (scopeKey scope)
     MenuDisplay what uuid _ -> MenuKey what uuid
+    TableDisplay table -> TableKey table.uuid
 
 linkKey :: GroupLink.Link -> LinkKey
 linkKey l = LinkKey l.groupable l.group l.since

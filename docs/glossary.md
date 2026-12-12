@@ -184,6 +184,12 @@ said this way yet.
 that describe a client. All of the client's vocabulary lives there, never
 in the code. See [ADR 0002](adr/0002-configuration-only.md).
 
+**Table**. A view of the engine shown under the client's own words: the
+rows it keeps, its columns under their headings, what the rows are
+gathered by. It is a fact of configuration, read for an agent. It adds
+up its columns and computes nothing else. See
+[ADR 0034](adr/0034-a-table-is-configuration-over-a-view.md).
+
 **Business fact**. A journal entry validated by the ontology and the
 capabilities: "commitment made", "event occurred", "reservation
 released". See [ADR 0003](adr/0003-journal-of-business-facts.md).

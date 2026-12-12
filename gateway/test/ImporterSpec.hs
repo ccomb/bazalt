@@ -203,6 +203,14 @@ story d = do
             void $ event purchaseCredited (soleil, ratna) reduction 1 "2026-06-22" [(back, 1)] (Just d1)
     pure Told{lowered, soleil, quai, france, switzerland, euro, pallet, givreVolume, calls, storageInvoice, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
 
+-- | The identifier of the one table of that name.
+tableNamed :: Desk -> Text -> IO Value
+tableNamed d name = do
+    listed <- ask d "list_tables" ["named" =: name]
+    case rowsAt ["tables"] listed of
+        [table] -> pure (at ["id"] table)
+        tables -> fail ("expected one table named " <> show name <> ", found " <> show (length tables))
+
 {- | A line of a schedule as the case writes it: the day, the currency, the
 way and the amount. The lines of one day come in the order of the identifiers
 of their currencies, which the desk draws at random: they are sorted here.
@@ -300,6 +308,48 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         rowsAt ["problems"] answer `shouldBe` []
         kept <- ask d "process_summaries" ["agent" .= told.quai, "valued_in" .= told.euro]
         [(at ["process", "name"] row, at ["cost"] row, at ["revenue"] row) | row <- rowsAt ["rows"] kept] `shouldMatchList` [("D1", n 0, n 288), ("D2", n 0, n 54)]
+
+    it "reads a table of what the importer has to pay in euros, under the client's headings, gathered by the party to pay" $ \(d, told) -> do
+        let headed column heading = object ["column" =: column, "heading" =: heading]
+        void . news d "add_table" $
+            [ "name" =: "À payer"
+            , "schedule"
+                .= object
+                    [ "way" =: "provides"
+                    , "resource_type_within" .= told.euro
+                    , "columns" .= [headed "due" "Échéance", headed "partner" "Fournisseur", headed "remaining" "Reste dû"]
+                    , "gathered_by" =: "partner"
+                    ]
+            ]
+        toPay <- tableNamed d "À payer"
+        answer <- ask d "read_table" ["table" .= toPay, "agent" .= told.soleil]
+        at ["headings"] answer `shouldBe` toJSON ["Échéance" :: Text, "Fournisseur", "Reste dû"]
+        let groups = rowsAt ["groups"] answer
+            total group = sum [amount | [_, _, euros] <- [rowsAt ["totals"] group], Number amount <- map (at ["amount"]) (rowsAt [] euros)]
+        -- every party the importer owes euros to, itself never, each once and with the euros left to pay it
+        map (at ["by", "item", "name"]) groups `shouldMatchList` ["French State", "Verger du Piémont", "Entrepôts du Quai", "Océan Transit"]
+        -- and in all what its schedule says it still provides in euros
+        falling <- ask d "agent_schedule" ["agent" .= told.soleil]
+        sum (map total groups) `shouldBe` sum [left | line <- rowsAt ["lines"] falling, at ["way"] line == "provides", at ["resource_type", "name"] line == "Euro", Number left <- [at ["left"] line]]
+        -- read for the keeper, the same table lists what the keeper has to pay, not what the importer does
+        kept <- ask d "read_table" ["table" .= toPay, "agent" .= told.quai]
+        map (at ["by", "item", "name"]) (rowsAt ["groups"] kept) `shouldNotContain` ["Entrepôts du Quai"]
+        refused d "read_table" ["table" .= told.euro, "agent" .= told.soleil] `shouldReturn` Just "not found"
+        -- a currency where a kind of partner is expected would keep no row at all
+        refused d "add_table" ["name" =: "Rien", "schedule" .= object ["partner_within" .= told.euro, "columns" .= [headed "due" "Échéance"]]] `shouldReturn` Just "invalid input"
+
+    it "reads a table of the deals with their cost and their margin, totalled, and takes it back" $ \(d, told) -> do
+        let headed column heading = object ["column" =: column, "heading" =: heading]
+        void . news d "add_table" $
+            ["name" =: "Affaires", "processes" .= object ["valued_in" .= told.euro, "columns" .= [headed "process" "Affaire", headed "cost" "Coût", headed "margin" "Marge"]]]
+        deals <- tableNamed d "Affaires"
+        answer <- ask d "read_table" ["table" .= deals, "agent" .= told.soleil]
+        [(at ["item", "name"] deal, at ["amount"] cost, at ["amount"] margin) | group <- rowsAt ["groups"] answer, [deal, cost, margin] <- map (rowsAt []) (rowsAt ["rows"] group)]
+            `shouldMatchList` [("D1", n 21528, n 7948.80), ("D2", n 2954, Null)]
+        [map (map (at ["amount"]) . rowsAt []) (rowsAt ["totals"] group) | group <- rowsAt ["groups"] answer] `shouldBe` [[[], [n 24482], [n 7948.80]]]
+        refused d "add_table" ["name" =: "Rien"] `shouldReturn` Just "invalid input"
+        void (news d "remove_table" ["table" .= deals])
+        rowsAt ["tables"] <$> ask d "list_tables" ["named" =: "Affaires"] `shouldReturn` []
 
     it "sums up the second deal, of which nothing is sold yet" $ \(d, told) -> do
         answer <- ask d "process_summary" ["process" .= told.d2, "agent" .= told.soleil, "valued_in" .= told.euro]

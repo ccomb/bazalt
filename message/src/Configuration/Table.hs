@@ -1,0 +1,117 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+
+{- | A table shown to a client (ADR 0034): a view of the engine, the rows of
+it that are kept, its columns under the headings of the client, and what
+the rows are gathered by. The views a table can be made from and the
+columns of each are closed: a table names no view and no column that does
+not exist. It shows at least one column.
+-}
+module Configuration.Table where
+
+import Control.Monad ((>=>))
+import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
+import Data.Aeson.Types (Parser)
+import Data.Data (Data)
+import Data.Text (Text)
+import Data.UUID (UUID)
+import GHC.Generics (Generic)
+import Json (taggedOptions)
+
+data Table = Table
+    { uuid :: UUID
+    , name :: Text
+    , rows :: Rows
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+-- | The view a table is made from, with what it keeps and shows of it.
+data Rows
+    = FromSchedule {schedule :: ScheduleRows}
+    | FromProcesses {processes :: ProcessRows}
+    deriving (Generic, Data, Show, Eq, Ord)
+
+-- | What the agent a table is read for does in a row.
+data Side = Provides | Receives
+    deriving (Generic, Data, Show, Eq, Ord, Enum, Bounded)
+
+{- | What falls due between the agent the table is read for and the others.
+The partner of a row is its other party.
+-}
+data ScheduleRows = ScheduleRows
+    { side :: Maybe Side
+    -- ^ Only what the agent provides, or only what it receives.
+    , partnerWithin :: Maybe UUID
+    -- ^ Only the rows whose partner is of this type, or in this group.
+    , resourceTypeWithin :: Maybe UUID
+    -- ^ Only the rows whose resource type is this one, below it, or in this group.
+    , shown :: [ScheduleShown]
+    , gatheredBy :: Maybe ScheduleColumn
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data ScheduleShown = ScheduleShown {column :: ScheduleColumn, heading :: Text}
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data ScheduleColumn
+    = Due
+    | Provider
+    | Receiver
+    | Partner
+    | ResourceType
+    | Amount
+    | Settled
+    | Remaining
+    | Contract
+    deriving (Generic, Data, Show, Eq, Ord, Enum, Bounded)
+
+-- | What each process cost the agent the table is read for and brought it.
+data ProcessRows = ProcessRows
+    { valuedIn :: UUID
+    -- ^ The resource type, a currency, every value is counted in.
+    , under :: Maybe UUID
+    -- ^ Only the processes of this process type, or of a type below it.
+    , shown :: [ProcessShown]
+    , gatheredBy :: Maybe ProcessColumn
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data ProcessShown = ProcessShown {column :: ProcessColumn, heading :: Text}
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data ProcessColumn
+    = Process
+    | Cost
+    | Revenue
+    | SoldItem
+    | Bought
+    | UnitCost
+    | SoldQuantity
+    | CostOfSold
+    | Margin
+    deriving (Generic, Data, Show, Eq, Ord, Enum, Bounded)
+
+-- | A table with no column shows nothing: it is not read.
+someColumn :: [a] -> Parser ()
+someColumn shown
+    | null shown = fail "a table shows at least one column"
+    | otherwise = pure ()
+
+instance FromJSON Table where parseJSON = genericParseJSON taggedOptions
+instance ToJSON Table where toJSON = genericToJSON taggedOptions
+instance FromJSON Rows where parseJSON = genericParseJSON taggedOptions
+instance ToJSON Rows where toJSON = genericToJSON taggedOptions
+instance FromJSON Side where parseJSON = genericParseJSON taggedOptions
+instance ToJSON Side where toJSON = genericToJSON taggedOptions
+instance FromJSON ScheduleRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance ToJSON ScheduleRows where toJSON = genericToJSON taggedOptions
+instance FromJSON ScheduleShown where parseJSON = genericParseJSON taggedOptions
+instance ToJSON ScheduleShown where toJSON = genericToJSON taggedOptions
+instance FromJSON ScheduleColumn where parseJSON = genericParseJSON taggedOptions
+instance ToJSON ScheduleColumn where toJSON = genericToJSON taggedOptions
+instance FromJSON ProcessRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance ToJSON ProcessRows where toJSON = genericToJSON taggedOptions
+instance FromJSON ProcessShown where parseJSON = genericParseJSON taggedOptions
+instance ToJSON ProcessShown where toJSON = genericToJSON taggedOptions
+instance FromJSON ProcessColumn where parseJSON = genericParseJSON taggedOptions
+instance ToJSON ProcessColumn where toJSON = genericToJSON taggedOptions

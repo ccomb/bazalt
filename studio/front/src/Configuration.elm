@@ -74,3 +74,6 @@ compare config =
 
         MenuDisplay display ->
             "MenuDisplay/" ++ HType.compare display.what ++ "/" ++ Uuid.toString display.uuid
+
+        TableDisplay display ->
+            "TableDisplay/" ++ Uuid.toString display.table.uuid

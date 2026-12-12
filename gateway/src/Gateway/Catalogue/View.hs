@@ -1,6 +1,5 @@
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE DuplicateRecordFields #-}
-{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -41,7 +40,7 @@ import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf)
 import Rea.Position (Position (..), positions)
 import Rea.Problem (describe)
-import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summaries, summary)
+import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summaries, summary, whyNoMargin)
 import Rea.Schedule (Row (..), Schedule (..), contractOfRow, gatheredBy, schedule)
 import Rea.Schedule qualified as Schedule (Origin (..))
 import Rea.Scope (kindOf)
@@ -739,24 +738,24 @@ processSummary =
 
 -- | The margin of what a process sold, or why it has none.
 soldAs :: State -> Sold -> (Maybe MarginRow, Maybe Text)
-soldAs s = \case
-    NothingProvided -> (Nothing, Just "Nothing went out through this process yet, or all of it came back.")
-    SeveralProvided _ -> (Nothing, Just "Several different things went out through this process: its cost cannot be spread over one of them.")
-    NeverReceived _ -> (Nothing, Just "What went out through this process never came in through it, or went back whole: there is no cost to set against it.")
-    OtherLotsReceived _ -> (Nothing, Just "Other lots came in through this process than the one that went out: their cost is not a cost of that one. Follow each lot as a process of its own.")
-    Sold m ->
-        ( Just
-            MarginRow
-                { resource = lotOf s m.stocked
-                , resourceType = ref s resourceTypeKind (unitOf m.stocked)
-                , bought = shown m.bought
-                , unitCost = shown m.unitCost
-                , soldQuantity = shown m.quantity
-                , costOfSold = shown m.costOfSold
-                , margin = shown m.margin
-                }
-        , Nothing
-        )
+soldAs s sold = (margin, whyNoMargin sold)
+  where
+    margin = case sold of
+        Sold m ->
+            Just
+                MarginRow
+                    { resource = lotOf s m.stocked
+                    , resourceType = ref s resourceTypeKind (unitOf m.stocked)
+                    , bought = shown m.bought
+                    , unitCost = shown m.unitCost
+                    , soldQuantity = shown m.quantity
+                    , costOfSold = shown m.costOfSold
+                    , margin = shown m.margin
+                    }
+        NothingProvided -> Nothing
+        SeveralProvided _ -> Nothing
+        NeverReceived _ -> Nothing
+        OtherLotsReceived _ -> Nothing
 
 data AskProcesses = AskProcesses
     { agent :: UUID

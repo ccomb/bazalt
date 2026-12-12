@@ -28,6 +28,7 @@ library
         , Commitment.Fulfilment
         , CommitmentType.CommitmentType
         , Configuration
+        , Configuration.Table
         , Configuration.Zone
         , Configuration.Zone.Fragment
         , Contract.Contract

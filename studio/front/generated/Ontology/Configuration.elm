@@ -7,6 +7,7 @@ module Ontology.Configuration exposing
 import Json.Decode
 import Json.Decode.Pipeline
 import Json.Encode
+import Ontology.Configuration.Table
 import Ontology.Configuration.Zone
 import Ontology.Configuration.Zone.Fragment
 import Ontology.Hierarchy.Type
@@ -25,6 +26,7 @@ type Configuration
         , uuid : Prng.Uuid.Uuid
         , isMenu : Bool
         }
+    | TableDisplay { table : Ontology.Configuration.Table.Table }
 
 
 configurationEncoder : Configuration -> Json.Encode.Value
@@ -44,6 +46,12 @@ configurationEncoder a =
                 , ( "what", Ontology.Hierarchy.Type.typeEncoder b.what )
                 , ( "uuid", Prng.Uuid.encode b.uuid )
                 , ( "isMenu", Json.Encode.bool b.isMenu )
+                ]
+
+        TableDisplay b ->
+            Json.Encode.object
+                [ ( "type", Json.Encode.string "TableDisplay" )
+                , ( "table", Ontology.Configuration.Table.tableEncoder b.table )
                 ]
 
 
@@ -79,6 +87,12 @@ configurationDecoder =
                                 |> Json.Decode.Pipeline.required "what" Ontology.Hierarchy.Type.typeDecoder
                                 |> Json.Decode.Pipeline.required "uuid" Prng.Uuid.decoder
                                 |> Json.Decode.Pipeline.required "isMenu" Json.Decode.bool
+                            )
+
+                    "TableDisplay" ->
+                        Json.Decode.map TableDisplay
+                            (Json.Decode.succeed (\b -> { table = b })
+                                |> Json.Decode.Pipeline.required "table" Ontology.Configuration.Table.tableDecoder
                             )
 
                     _ ->

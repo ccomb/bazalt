@@ -35,6 +35,7 @@ library
         , Rea.Scope
         , Rea.State
         , Rea.Statement
+        , Rea.Table
         , Rea.Terms
 
     other-modules:    Rea.State.Types
@@ -70,6 +71,7 @@ test-suite bazalt-rea-test
         , ScheduleSpec
         , ScopeSpec
         , StateSpec
+        , TableSpec
 
     build-tool-depends: hspec-discover:hspec-discover
     build-depends:
