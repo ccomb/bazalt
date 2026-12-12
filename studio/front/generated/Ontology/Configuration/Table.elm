@@ -161,6 +161,7 @@ type alias ScheduleRows =
     , resourceTypeWithin : Maybe Prng.Uuid.Uuid
     , shown : List ScheduleShown
     , gatheredBy : Maybe ScheduleColumn
+    , opens : Maybe Prng.Uuid.Uuid
     }
 
 
@@ -172,6 +173,7 @@ scheduleRowsEncoder a =
         , ( "resourceTypeWithin", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.resourceTypeWithin )
         , ( "shown", Json.Encode.list scheduleShownEncoder a.shown )
         , ( "gatheredBy", Maybe.Extra.unwrap Json.Encode.null scheduleColumnEncoder a.gatheredBy )
+        , ( "opens", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.opens )
         ]
 
 
@@ -183,6 +185,7 @@ scheduleRowsDecoder =
         |> Json.Decode.Pipeline.required "resourceTypeWithin" (Json.Decode.nullable Prng.Uuid.decoder)
         |> Json.Decode.Pipeline.required "shown" (Json.Decode.list scheduleShownDecoder)
         |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable scheduleColumnDecoder)
+        |> Json.Decode.Pipeline.required "opens" (Json.Decode.nullable Prng.Uuid.decoder)
 
 
 type alias ScheduleShown =
@@ -417,6 +420,7 @@ type alias FollowUpRows =
     , side : Maybe Side
     , shown : List FollowUpShown
     , gatheredBy : Maybe Ontology.Configuration.Table.FollowUpColumn.FollowUpColumn
+    , opens : Maybe Prng.Uuid.Uuid
     }
 
 
@@ -427,6 +431,7 @@ followUpRowsEncoder a =
         , ( "side", Maybe.Extra.unwrap Json.Encode.null sideEncoder a.side )
         , ( "shown", Json.Encode.list followUpShownEncoder a.shown )
         , ( "gatheredBy", Maybe.Extra.unwrap Json.Encode.null Ontology.Configuration.Table.FollowUpColumn.followUpColumnEncoder a.gatheredBy )
+        , ( "opens", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.opens )
         ]
 
 
@@ -437,6 +442,7 @@ followUpRowsDecoder =
         |> Json.Decode.Pipeline.required "side" (Json.Decode.nullable sideDecoder)
         |> Json.Decode.Pipeline.required "shown" (Json.Decode.list followUpShownDecoder)
         |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.FollowUpColumn.followUpColumnDecoder)
+        |> Json.Decode.Pipeline.required "opens" (Json.Decode.nullable Prng.Uuid.decoder)
 
 
 type alias FollowUpShown =

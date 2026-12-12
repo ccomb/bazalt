@@ -1,4 +1,4 @@
-module Sheet exposing (Cell(..), Gathered, Listed, Ref, Sheet, Total, errorDecoder, listDecoder, sheetDecoder)
+module Sheet exposing (Cell(..), Gathered, Listed, Opened, Ref, Row, Sheet, Total, errorDecoder, listDecoder, sheetDecoder)
 
 {-| A table as the gateway answers `read_table`, and the list of `list_tables`.
 The page shows what it is given: it adds nothing up.
@@ -29,9 +29,23 @@ type alias Total =
     { amount : Float, unit : Ref }
 
 
+{-| A row: its cells, and the table it opens when it opens one.
+-}
+type alias Row =
+    { cells : List Cell
+    , opens : Maybe Opened
+    }
+
+
+{-| A table to read with a contract.
+-}
+type alias Opened =
+    { table : String, with : String }
+
+
 type alias Gathered =
     { by : Maybe Cell
-    , rows : List (List Cell)
+    , rows : List Row
     , totals : List (List Total)
     }
 
@@ -87,15 +101,22 @@ column, and so have its totals. What gathers it may be absent, not unreadable.
 gatheredDecoder : Int -> Decoder Gathered
 gatheredDecoder columns =
     Decode.map3 Gathered
-        (Decode.oneOf [ Decode.map Just (Decode.field "by" cellDecoder), absent "by" ])
-        (Decode.field "rows" (Decode.list (wide columns cellDecoder)))
+        (optional "by" cellDecoder)
+        (Decode.field "rows"
+            (Decode.list
+                (Decode.map2 Row
+                    (Decode.field "cells" (wide columns cellDecoder))
+                    (optional "opens" (Decode.map2 Opened (Decode.field "table" Decode.string) (Decode.field "with" Decode.string)))
+                )
+            )
+        )
         (Decode.field "totals" (wide columns (Decode.list totalDecoder)))
 
 
-{-| Nothing, when the object has no such field.
+{-| A field that may be absent, not unreadable.
 -}
-absent : String -> Decoder (Maybe a)
-absent field =
+optional : String -> Decoder a -> Decoder (Maybe a)
+optional field decoder =
     Decode.maybe (Decode.field field Decode.value)
         |> Decode.andThen
             (\found ->
@@ -104,7 +125,7 @@ absent field =
                         Decode.succeed Nothing
 
                     Just _ ->
-                        Decode.fail ("the field " ++ field ++ " cannot be read")
+                        Decode.map Just (Decode.field field decoder)
             )
 
 

@@ -12,7 +12,7 @@ import Element.Border as Border
 import Element.Font as Font
 import Http
 import Json.Decode as Decode exposing (Decoder)
-import Sheet exposing (Cell(..), Gathered, Listed, Sheet, Total)
+import Sheet exposing (Cell(..), Gathered, Listed, Row, Sheet, Total)
 import Url exposing (Url)
 
 
@@ -48,13 +48,25 @@ main =
         }
 
 
-{-| The table the address names, after its `#`, is read.
+{-| The table the address names, after its `#`, is read: its identifier,
+then after a `/` the contract it is read with when a row opened it.
 -}
 open : Url -> Model -> ( Model, Cmd Msg )
 open url model =
     case url.fragment of
         Just table ->
-            ( { model | sheet = Just ( table, Loading ) }, get ("/api/tables/" ++ Url.percentEncode table) Sheet.sheetDecoder (Read table) )
+            ( { model | sheet = Just ( table, Loading ) }
+            , get
+                (case String.split "/" table of
+                    [ identifier, with ] ->
+                        "/api/tables/" ++ Url.percentEncode identifier ++ "?with=" ++ Url.percentEncode with
+
+                    _ ->
+                        "/api/tables/" ++ Url.percentEncode table
+                )
+                Sheet.sheetDecoder
+                (Read table)
+            )
 
         Nothing ->
             ( { model | sheet = Nothing }, Cmd.none )
@@ -154,7 +166,7 @@ viewList tables =
         column [ spacing 10 ]
             (List.map
                 (\t ->
-                    -- a table that follows the contract given when it is read is to be opened from a row of another table
+                    -- a table that follows the contract given when it is read is opened from a row of another table
                     if t.needsContract then
                         text t.name
 
@@ -169,7 +181,7 @@ viewList tables =
 -}
 type Line
     = Gathers Cell
-    | Line (List Cell)
+    | Line Row
     | Totals (List (List Total))
 
 
@@ -218,8 +230,17 @@ viewColumn index heading =
                             text " "
                         )
 
-                Line cells ->
-                    el [ paddingXY 10 6 ] (at index cells |> Maybe.map viewCell |> Maybe.withDefault Element.none)
+                Line row ->
+                    let
+                        cell =
+                            at index row.cells |> Maybe.map viewCell |> Maybe.withDefault Element.none
+                    in
+                    case row.opens of
+                        Just opened ->
+                            link [ paddingXY 10 6, Element.mouseOver [ Background.color (rgb255 245 245 220) ] ] { url = "#" ++ opened.table ++ "/" ++ opened.with, label = cell }
+
+                        Nothing ->
+                            el [ paddingXY 10 6 ] cell
 
                 Totals totals ->
                     column [ Font.bold, paddingXY 10 6, Border.widthEach { bottom = 0, top = 1, left = 0, right = 0 } ]

@@ -37,6 +37,8 @@ data Problem
       ReadWithNothing
     | -- | a table that takes no value at reading is read with one
       ReadWithTooMuch
+    | -- | the rows of a table open a table that is gone, or that no longer follows the contract given at reading
+      OpensNothing UUID
     | -- | that term rounds to a step that is not above zero
       NoRoundingStep UUID
     | -- | nothing says what the first resource type is worth in the second on that day
@@ -70,6 +72,7 @@ describe = \case
     KeptByNothing u -> "The table keeps its rows by " <> UUID.toText u <> ", which is not in the journal: no row can be kept."
     ReadWithNothing -> "The table is read with a value given at reading, a contract for example, and none is given."
     ReadWithTooMuch -> "The table takes no value at reading, and one is given."
+    OpensNothing u -> "The rows of the table open the table " <> UUID.toText u <> ", which is not in the journal or does not follow the contract given when it is read: no row opens it."
     NoRoundingStep u -> "The term " <> UUID.toText u <> " rounds to a step that is not above zero."
     NoEquivalence a b day -> "Nothing says what " <> UUID.toText a <> " is worth in " <> UUID.toText b <> " on " <> T.pack (show day) <> "."
     AmbiguousEquivalence a b day -> "Two equivalences said of types above them, and as near to them, give two answers to what " <> UUID.toText a <> " is worth in " <> UUID.toText b <> " on " <> T.pack (show day) <> ": define the equivalence between these two types themselves."

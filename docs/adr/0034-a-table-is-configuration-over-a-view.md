@@ -74,8 +74,10 @@ totals of a view stay those the view computes. The problems the view
 reports come with the table and are shown.
 
 **A row opens another table.** A table says which table its rows open,
-and which column gives what that table is asked with: a line of the
-schedule opens the follow-up of its commitment. What opens is a table like
+and the row gives what that table is read with. A contract is the only
+value a table takes from its reader so far, so a row gives its contract: a
+line of the schedule opens where its contract stands, and a row in no
+contract opens nothing. What opens is a table like
 any other, with its own headings in the words of the client. A view that
 gives one record is a table of one row.
 
@@ -122,8 +124,9 @@ of reach of the tables: nothing refuses it.
 Work this decision asks for, beyond the table itself:
 
 - no view gives the type or the group of what a row names;
-- the follow-up refuses a commitment a term created, so a tax line of the
-  schedule opens nothing;
+- the follow-up refuses a commitment a term created: a tax line of the
+  schedule opens the table of the contract of the sale it is owed on,
+  where the tax itself has no row;
 - no view gives the movements of one lot, changes of keeper included;
 - a line of a statement gathers several commitments and names none.
 

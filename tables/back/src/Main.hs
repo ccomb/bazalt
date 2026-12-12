@@ -18,7 +18,7 @@ import Data.Text.Encoding (encodeUtf8)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Network.HTTP.Client qualified as Client
-import Network.HTTP.Types (Status, hAuthorization, hContentType, status200, status400, status401, status404, status502)
+import Network.HTTP.Types (Status, hAuthorization, hContentType, queryToQueryText, status200, status400, status401, status404, status502)
 import Network.Wai qualified as Wai
 import Network.Wai.Handler.Warp qualified as Warp
 import Options.Applicative
@@ -79,7 +79,7 @@ refuse status code message = json status (encode (object ["error" .= object ["co
 
 app :: Options -> Gateway -> Wai.Application
 app o gateway request respond =
-    respond =<< case asked (Wai.requestMethod request) (Wai.pathInfo request) of
+    respond =<< case asked (Wai.requestMethod request) (Wai.pathInfo request) (queryToQueryText (Wai.queryString request)) of
         Right Page -> pure (Wai.responseFile status200 [(hContentType, "text/html")] (o.dir <> "/index.html") Nothing)
         Right Script -> pure (Wai.responseFile status200 [(hContentType, "text/javascript")] (o.dir <> "/static/app.js") Nothing)
         Right (Reading reading) -> uncurry (call gateway) (operation o.agent reading)

@@ -11,9 +11,12 @@ a view gives, and a total only adds up a column.
 module Rea.Table (
     Cell (..),
     Gathered (..),
+    Line (..),
+    Opened (..),
     Sheet (..),
     sheet,
     readWithContract,
+    tableAt,
     tables,
 ) where
 
@@ -37,12 +40,12 @@ import Rea.Calendar (dayOf)
 import Rea.Exchange (FollowUp (..), known, leftToCall, leftToFulfil)
 import Rea.Exchange qualified as Exchange (followUps)
 import Rea.Hierarchy (groupLineage, groupsOn, isAscendantOf)
-import Rea.Problem (Problem (KeptByNothing, ReadWithNothing, ReadWithTooMuch), describe)
+import Rea.Problem (Problem (KeptByNothing, OpensNothing, ReadWithNothing, ReadWithTooMuch), describe)
 import Rea.Process (Summary (..), summaries)
 import Rea.Process qualified as Process (Margin (..), Sold (..), whyNoMargin)
 import Rea.Schedule (Row (..), Schedule (..), contractOfRow)
 import Rea.Schedule qualified as Schedule (schedule)
-import Rea.State (State (..))
+import Rea.State (ConfigKey (TableKey), State (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -64,8 +67,22 @@ nothing or in a table that totals nothing.
 -}
 data Gathered = Gathered
     { by :: Maybe Cell
-    , rows :: [[Cell]]
+    , rows :: [Line]
     , totals :: [[(UUID, Rational)]]
+    }
+    deriving (Eq, Show)
+
+-- | A row: its cells, and the table it opens when it opens one.
+data Line = Line
+    { cells :: [Cell]
+    , opens :: Maybe Opened
+    }
+    deriving (Eq, Show)
+
+-- | A table to read with a value: what a row opens.
+data Opened = Opened
+    { table :: UUID
+    , with :: UUID
     }
     deriving (Eq, Show)
 
@@ -83,6 +100,14 @@ data Sheet = Sheet
 -- | The tables of the journal, by name.
 tables :: State -> [Table]
 tables s = sortOn (.name) [t | TableDisplay t <- Map.elems s.configs]
+
+-- | The table of that identifier, when the journal holds one.
+tableAt :: State -> UUID -> Maybe Table
+tableAt s u = case Map.lookup (TableKey u) s.configs of
+    Just (TableDisplay t) -> Just t
+    Just ZoneDisplay{} -> Nothing
+    Just MenuDisplay{} -> Nothing
+    Nothing -> Nothing
 
 -- | Whether a table follows the contract its reader gives.
 readWithContract :: Table -> Bool
@@ -112,6 +137,7 @@ sheet s day agent given table = do
                 (Every, Just _) -> Left ReadWithTooMuch
                 (Fixed _, Just _) -> Left ReadWithTooMuch
             (failed, followed) <- Exchange.followUps s (Just agent) contract
+            let (opened, unopened) = opening asked.opens
             let provides c = c.provider == agent
                 -- a volume is followed for an agent that is party to one of its calls only: it has no way for that agent
                 party c = agent `elem` [c.provider, c.receiver]
@@ -140,8 +166,13 @@ sheet s day agent given table = do
                 Sheet
                     { name = table.name
                     , headings = map (.heading) asked.shown
-                    , gathered = gather (isJust asked.side) (\row -> cell row <$> asked.gatheredBy) (\row -> map (cell row . (.column)) asked.shown) (filter kept followed)
-                    , problems = []
+                    , gathered =
+                        gather
+                            (isJust asked.side)
+                            (\row -> cell row <$> asked.gatheredBy)
+                            (\row@(_, clauseOf, _) -> Line (map (cell row . (.column)) asked.shown) (Opened <$> opened <*> fmap (.uuid) clauseOf))
+                            (filter kept followed)
+                    , problems = unopened
                     , unread =
                         [(TType TType.Commitment, c.uuid, describe problem) | (c, problem) <- failed]
                             <> [(TType TType.Commitment, c.uuid, "The agent is party to a call made within this commitment and not to the commitment itself: a table that keeps one way leaves it out.") | c <- aside]
@@ -151,6 +182,7 @@ sheet s day agent given table = do
             traverse_ held asked.partnerWithin
             traverse_ held asked.resourceTypeWithin
             let book = Schedule.schedule s
+                (opened, unopened) = opening asked.opens
                 provides row = row.provider == agent
                 partner row = if provides row then row.receiver else row.provider
                 kept row =
@@ -172,8 +204,13 @@ sheet s day agent given table = do
                 Sheet
                     { name = table.name
                     , headings = map (.heading) asked.shown
-                    , gathered = gather (isJust asked.side) (\row -> cell row <$> asked.gatheredBy) (\row -> map (cell row . (.column)) asked.shown) (filter kept book.rows)
-                    , problems = book.problems
+                    , gathered =
+                        gather
+                            (isJust asked.side)
+                            (\row -> cell row <$> asked.gatheredBy)
+                            (\row -> Line (map (cell row . (.column)) asked.shown) (Opened <$> opened <*> contractOfRow s row))
+                            (filter kept book.rows)
+                    , problems = book.problems <> unopened
                     , unread = []
                     }
         FromProcesses asked -> do
@@ -202,7 +239,7 @@ sheet s day agent given table = do
                 Sheet
                     { name = table.name
                     , headings = map (.heading) asked.shown
-                    , gathered = gather True (\row -> cell row <$> asked.gatheredBy) (\row -> map (cell row . (.column)) asked.shown) summed
+                    , gathered = gather True (\row -> cell row <$> asked.gatheredBy) (\row -> Line (map (cell row . (.column)) asked.shown) Nothing) summed
                     , problems = []
                     , unread =
                         [(TType TType.Process, process, describe problem) | (process, problem) <- failed]
@@ -211,6 +248,12 @@ sheet s day agent given table = do
   where
     -- a table that takes no value from its reader is given none
     unasked = maybe (Right ()) (const (Left ReadWithTooMuch)) given
+    -- the table the rows open, when it can be read with their contract; else why no row opens it
+    opening = \case
+        Nothing -> (Nothing, [])
+        Just target
+            | any readWithContract (tableAt s target) -> (Just target, [])
+            | otherwise -> (Nothing, [OpensNothing target])
     held u = unless (Map.member u s.index) (Left (KeptByNothing u))
     -- the item itself, a type above it, or a group it is in on that day, or a group above that one
     within item above = isAscendantOf s item above || any (elem above . groupLineage s) (groupsOn day s item)
@@ -236,11 +279,11 @@ sheet s day agent given table = do
 totals. The groups come in the order of their first row, and the rows of a
 group in the order the view gives them.
 -}
-gather :: Bool -> (row -> Maybe Cell) -> (row -> [Cell]) -> [row] -> [Gathered]
-gather adds by cells rows =
-    [ Gathered{by = shared, rows = shown, totals = totalled shown}
+gather :: Bool -> (row -> Maybe Cell) -> (row -> Line) -> [row] -> [Gathered]
+gather adds by line rows =
+    [ Gathered{by = shared, rows = shown, totals = totalled (map (.cells) shown)}
     | shared <- nubOrd (map by rows)
-    , let shown = [cells row | row <- rows, by row == shared]
+    , let shown = [line row | row <- rows, by row == shared]
     ]
   where
     totalled shown = map (Map.toList . Map.fromListWith (+) . concatMap counted) (columns shown)

@@ -49,6 +49,8 @@ data ScheduleRows = ScheduleRows
     -- ^ Only the rows whose resource type is this one, below it, or in this group.
     , shown :: [ScheduleShown]
     , gatheredBy :: Maybe ScheduleColumn
+    , opens :: Maybe UUID
+    -- ^ The table a row opens, read with the contract of the row: one that follows the contract given when it is read.
     }
     deriving (Generic, Data, Show, Eq, Ord)
 
@@ -104,6 +106,8 @@ data FollowUpRows = FollowUpRows
     -- ^ Only what the agent provides, or only what it receives.
     , shown :: [FollowUpShown]
     , gatheredBy :: Maybe FollowUpColumn
+    , opens :: Maybe UUID
+    -- ^ The table a row opens, read with the contract of the row: one that follows the contract given when it is read.
     }
     deriving (Generic, Data, Show, Eq, Ord)
 

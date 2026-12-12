@@ -50,9 +50,9 @@ importer first, a members' association second.
     studio ([ADR 0034](adr/0034-a-table-is-configuration-over-a-view.md)).
     Done: the table as a fact, over the schedule, the processes and the
     follow-up of commitments, which can be read for a contract given at
-    reading, and the service that lists the tables and shows one. To do: a
-    row that opens another table, the other views, a table read as of a
-    past day.
+    reading, the service that lists the tables and shows one, and a row
+    that opens the table that follows its contract. To do: the other
+    views, a table read as of a past day.
 
 Then, in no fixed order: the life cycle of an entity (proposed, validated,
 cancelled; [ADR 0020](adr/0020-ai-agents-write-facts.md)), rights of each

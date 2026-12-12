@@ -220,13 +220,13 @@ instance Arbitrary Table.Rows where arbitrary = genericArbitraryU
 instance Arbitrary Table.Side where arbitrary = genericArbitraryU
 
 -- a table shows at least one column
-instance Arbitrary Table.ScheduleRows where arbitrary = (\(Table.ScheduleRows side partner resourceType shown gathered) column -> Table.ScheduleRows side partner resourceType (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.ScheduleRows where arbitrary = (\(Table.ScheduleRows side partner resourceType shown gathered opens) column -> Table.ScheduleRows side partner resourceType (column : shown) gathered opens) <$> genericArbitraryU <*> arbitrary
 instance Arbitrary Table.ScheduleShown where arbitrary = genericArbitraryU
 instance Arbitrary Table.ScheduleColumn where arbitrary = genericArbitraryU
 instance Arbitrary Table.ProcessRows where arbitrary = (\(Table.ProcessRows valuedIn under shown gathered) column -> Table.ProcessRows valuedIn under (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
 instance Arbitrary Table.ProcessShown where arbitrary = genericArbitraryU
 instance Arbitrary Table.ProcessColumn where arbitrary = genericArbitraryU
-instance Arbitrary Table.FollowUpRows where arbitrary = (\(Table.FollowUpRows contract side shown gathered) column -> Table.FollowUpRows contract side (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.FollowUpRows where arbitrary = (\(Table.FollowUpRows contract side shown gathered opens) column -> Table.FollowUpRows contract side (column : shown) gathered opens) <$> genericArbitraryU <*> arbitrary
 instance Arbitrary Table.FollowUpShown where arbitrary = genericArbitraryU
 instance Arbitrary Table.Asked where arbitrary = genericArbitraryU
 instance Arbitrary FollowUpColumn where arbitrary = genericArbitraryU

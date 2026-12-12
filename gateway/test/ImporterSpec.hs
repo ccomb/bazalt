@@ -15,6 +15,7 @@ import Data.Foldable (for_, toList, traverse_)
 import Data.List (sort)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Time.Calendar (fromGregorian)
 import Data.Traversable (for)
 import Data.UUID (UUID)
@@ -351,10 +352,29 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         volumes <- tableNamed d "Volumes"
         at ["tables"] <$> ask d "list_tables" ["named" =: "Volumes"] `shouldReturn` toJSON [object ["id" .= volumes, "name" =: "Volumes", "needs_contract" .= True]]
         stands <- ask d "read_table" ["table" .= volumes, "agent" .= told.soleil, "with" .= sale]
-        [[at ["item", "name"] client, at ["amount"] promised_, at ["amount"] left] | group <- rowsAt ["groups"] stands, [client, promised_, left] <- map (rowsAt []) (rowsAt ["rows"] group)]
+        [[at ["item", "name"] client, at ["amount"] promised_, at ["amount"] left] | group <- rowsAt ["groups"] stands, [client, promised_, left] <- map (rowsAt ["cells"]) (rowsAt ["rows"] group)]
             `shouldBe` [["Givre et Fils", n 9000, n 1800]]
         refused d "read_table" ["table" .= volumes, "agent" .= told.soleil] `shouldReturn` Just "invalid input"
         refused d "read_table" ["table" .= volumes, "agent" .= told.soleil, "with" .= told.soleil] `shouldReturn` Just "not found"
+        -- a line of what the customer owes opens where its contract stands
+        _ <-
+            write
+                d
+                "add_table"
+                ["name" =: "À recevoir", "schedule" .= object ["way" =: "receives", "columns" .= [headed "partner" "Client", headed "remaining" "Reste dû"], "opens" .= volumes]]
+        toReceive <- tableNamed d "À recevoir"
+        owed <- ask d "read_table" ["table" .= toReceive, "agent" .= told.soleil]
+        [at ["opens"] row | group <- rowsAt ["groups"] owed, row <- rowsAt ["rows"] group, [client, _] <- [rowsAt ["cells"] row], at ["item", "name"] client == "Givre et Fils"]
+            `shouldSatisfy` (\opened -> not (null opened) && all (== object ["table" .= volumes, "with" .= sale]) opened)
+        -- a row has only its contract to open a table with: a table read for the agent alone cannot be opened
+        refused d "add_table" ["name" =: "Rien", "schedule" .= object ["columns" .= [headed "due" "Échéance"], "opens" .= toPay]] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "schedule" .= object ["columns" .= [headed "due" "Échéance"], "opens" .= told.soleil]] `shouldReturn` Just "not found"
+        -- the table that was opened is taken back: the rows open nothing, and the table says why
+        _ <- write d "remove_table" ["table" .= volumes]
+        orphaned <- ask d "read_table" ["table" .= toReceive, "agent" .= told.soleil]
+        [at ["opens"] row | group <- rowsAt ["groups"] orphaned, row <- rowsAt ["rows"] group] `shouldSatisfy` all (== Null)
+        [said | String said <- rowsAt ["problems"] orphaned] `shouldSatisfy` any ("open the table" `T.isInfixOf`)
+        _ <- write d "remove_table" ["table" .= toReceive]
         refused d "read_table" ["table" .= toPay, "agent" .= told.soleil, "with" .= sale] `shouldReturn` Just "invalid input"
         refused d "add_table" ["name" =: "Rien", "follow_ups" .= object ["contract" .= sale, "contract_at_reading" .= True, "columns" .= [headed "due" "Échéance"]]] `shouldReturn` Just "invalid input"
         -- a currency where a kind of partner is expected would keep no row at all
@@ -366,7 +386,7 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
             ["name" =: "Affaires", "processes" .= object ["valued_in" .= told.euro, "columns" .= [headed "process" "Affaire", headed "cost" "Coût", headed "margin" "Marge"]]]
         deals <- tableNamed d "Affaires"
         answer <- ask d "read_table" ["table" .= deals, "agent" .= told.soleil]
-        [(at ["item", "name"] deal, at ["amount"] cost, at ["amount"] margin) | group <- rowsAt ["groups"] answer, [deal, cost, margin] <- map (rowsAt []) (rowsAt ["rows"] group)]
+        [(at ["item", "name"] deal, at ["amount"] cost, at ["amount"] margin) | group <- rowsAt ["groups"] answer, [deal, cost, margin] <- map (rowsAt ["cells"]) (rowsAt ["rows"] group)]
             `shouldMatchList` [("D1", n 21528, n 7948.80), ("D2", n 2954, Null)]
         [map (map (at ["amount"]) . rowsAt []) (rowsAt ["totals"] group) | group <- rowsAt ["groups"] answer] `shouldBe` [[[], [n 24482], [n 7948.80]]]
         refused d "add_table" ["name" =: "Rien"] `shouldReturn` Just "invalid input"

@@ -247,7 +247,8 @@ whoever only reads. Its server answers three things: its page with its program, 
 the tables and one table. For the last two it calls `list_tables` and
 `read_table` of the gateway, with the token of `BAZALT_GATEWAY_TOKEN`, which
 never reaches the browser, and for the agent given at start-up with
-`--agent`: the browser names a table and nothing else, so no other operation
+`--agent`: the browser names a table, and the contract to read it with when
+a row opened it, and nothing else, so no other operation
 of the gateway can be reached through it (`Tables.Ask`). It passes on the
 gateway's answer as it is, refusals included, but for a token the gateway
 refuses, which it reports as its own failure, and the page adds nothing up.
@@ -257,7 +258,9 @@ gave: an agent that changes the answer of `read_table` or of `list_tables`
 changes them too. Whoever reaches the service reads every table of its agent, so it
 listens on localhost unless `--host` says otherwise. A table that follows
 the contract given when it is read (`needs_contract` in `list_tables`) is
-listed and cannot be opened yet: a row of another table is to open it.
+listed and is opened from a row of a table that says it opens it
+(`opens`), with the contract of that row: the address of the page then
+names the table and the contract.
 
 **What `rules` checks**: each fact against the state of the facts accepted
 before it, in the order the store received them. `docs/adr/0018` says what
