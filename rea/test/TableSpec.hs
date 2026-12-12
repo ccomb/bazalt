@@ -4,14 +4,18 @@
 module TableSpec (spec) where
 
 import Commitment.Commitment (Commitment (within))
+import Configuration (Configuration (TableDisplay))
 import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
 import Data.Containers.ListUtils (nubOrd)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (isNothing)
 import Data.UUID (UUID)
 import Importer
-import Payload (Payload (AddedCommitment))
-import Rea.Problem (Problem (KeptByNothing, Missing, ReadWithNothing, ReadWithTooMuch))
-import Rea.Table (Cell (..), Gathered (..), Sheet (..), readWithContract, sheet)
+import Payload (Payload (AddedCommitment, Configured))
+import Rea.Problem (Problem (KeptByNothing, Missing, OpensNothing, ReadWithNothing, ReadWithTooMuch))
+import Rea.State qualified as State (State (..))
+import Rea.Table (Cell (..), Gathered (..), Line (..), Opened (..), Sheet (..), readWithContract, sheet)
 import Test.Hspec
 import Type (Type (..))
 import Typed.Type qualified as TType
@@ -20,7 +24,7 @@ import Typed.Type qualified as TType
 inEuros :: Maybe Side -> Maybe UUID -> Table
 inEuros side partnerWithin =
     Table (nth 9100) "À payer" . FromSchedule $
-        ScheduleRows side partnerWithin (Just euro) [ScheduleShown Partner "Fournisseur", ScheduleShown Remaining "Reste dû"] (Just Partner)
+        ScheduleRows side partnerWithin (Just euro) [ScheduleShown Partner "Fournisseur", ScheduleShown Remaining "Reste dû"] (Just Partner) Nothing
 
 -- | The parties a table gathers its rows by, read for the importer.
 parties :: Table -> Either Problem [Maybe Cell]
@@ -33,11 +37,11 @@ party = Just . Names (TType TType.Agent)
 promised :: Asked -> Table
 promised contract =
     Table (nth 9101) "Volumes" . FromFollowUps $
-        FollowUpRows contract (Just Provides) [FollowUpShown Follow.Partner "Client", FollowUpShown Follow.Promised "Promis", FollowUpShown Follow.LeftToCall "Reste à appeler"] Nothing
+        FollowUpRows contract (Just Provides) [FollowUpShown Follow.Partner "Client", FollowUpShown Follow.Promised "Promis", FollowUpShown Follow.LeftToCall "Reste à appeler"] Nothing Nothing
 
 -- | The rows of a table read for the importer, with the value its reader gives.
 rowsOf :: Maybe UUID -> Table -> Either Problem [[Cell]]
-rowsOf given = fmap (concatMap (.rows) . (.gathered)) . sheet importer (day 6 30) soleil given
+rowsOf given = fmap (concatMap (map (.cells) . (.rows)) . (.gathered)) . sheet importer (day 6 30) soleil given
 
 spec :: Spec
 spec = do
@@ -58,11 +62,29 @@ spec = do
             rowsOf (Just euro) (promised AtReading) `shouldBe` Left (Missing (TType TType.Contract) euro)
         it "follows a volume for the party to one of its calls only: with no partner, and left out with its reason when one way is kept" $ do
             let s = importerWith [AddedCommitment (promise (nth 9200) call (soleil, glaces) "100" (of_ alphonso) (instant 5 1, instant 5 30)){within = Just givreVolume}]
-                read_ side = sheet s (day 6 30) glaces Nothing (Table (nth 9102) "Suivi" (FromFollowUps (FollowUpRows Every side [FollowUpShown Follow.Partner "Partie", FollowUpShown Follow.Promised "Promis"] Nothing)))
-                listed = elem [Blank, Counts 9000 alphonso] . concatMap (.rows) . (.gathered)
+                read_ side = sheet s (day 6 30) glaces Nothing (Table (nth 9102) "Suivi" (FromFollowUps (FollowUpRows Every side [FollowUpShown Follow.Partner "Partie", FollowUpShown Follow.Promised "Promis"] Nothing Nothing)))
+                listed = elem [Blank, Counts 9000 alphonso] . concatMap (map (.cells) . (.rows)) . (.gathered)
                 named = map (\(_, u, _) -> u) . (.unread)
             (\computed -> (listed computed, named computed)) <$> read_ Nothing `shouldBe` Right (True, [])
             (\computed -> (listed computed, named computed)) <$> read_ (Just Receives) `shouldBe` Right (False, [givreVolume])
+        it "opens, from a line of what is due, the table that follows its contract" $ do
+            let target = promised AtReading
+                due = Table (nth 9103) "Dû" (FromSchedule (ScheduleRows Nothing Nothing Nothing [ScheduleShown Due "Échéance"] Nothing (Just target.uuid)))
+                opened s = fmap (concatMap (map (.opens) . (.rows)) . (.gathered)) (sheet s (day 6 30) soleil Nothing due)
+                withTarget = importerWith [Configured (TableDisplay target)]
+            opened withTarget `shouldSatisfy` either (const False) (elem (Just (Opened target.uuid saleContract)))
+            opened withTarget `shouldSatisfy` either (const False) (all (maybe True (\o -> o.table == target.uuid && Map.member o.with withTarget.contracts)))
+        it "opens, from where a commitment stands, the table that follows its contract" $ do
+            let target = promised AtReading
+                every = Table (nth 9104) "Tout" (FromFollowUps (FollowUpRows Every Nothing [FollowUpShown Follow.Contract "Contrat"] Nothing (Just target.uuid)))
+                rows = concatMap (.rows) . (.gathered) <$> sheet (importerWith [Configured (TableDisplay target)]) (day 6 30) soleil Nothing every
+            rows `shouldSatisfy` either (const False) (elem (Line [Names (TType TType.Contract) saleContract] (Just (Opened target.uuid saleContract))))
+            rows `shouldSatisfy` either (const False) (all (\row -> (row.cells == [Blank]) == isNothing row.opens))
+        it "opens nothing, and says why, when the table to open is gone or is read without a contract" $ do
+            let due target = Table (nth 9103) "Dû" (FromSchedule (ScheduleRows Nothing Nothing Nothing [ScheduleShown Due "Échéance"] Nothing (Just target)))
+                read_ s target = (\computed -> (all (all (isNothing . (.opens)) . (.rows)) computed.gathered, OpensNothing target `elem` computed.problems)) <$> sheet s (day 6 30) soleil Nothing (due target)
+            read_ importer (nth 9101) `shouldBe` Right (True, True)
+            read_ (importerWith [Configured (TableDisplay (promised Every))]) (nth 9101) `shouldBe` Right (True, True)
         it "tells which tables are read with a contract" $
             map readWithContract [promised AtReading, promised Every, promised (Fixed saleContract), inEuros Nothing Nothing] `shouldBe` [True, False, False, False]
     describe "a table of what the importer has to pay in euros" $ do

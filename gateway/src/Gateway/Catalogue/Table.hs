@@ -17,7 +17,6 @@ import Control.Monad (unless, void, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.Foldable (traverse_)
-import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
@@ -32,8 +31,8 @@ import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSc
 import Hierarchy.Type qualified as HType
 import Payload (Payload (Configured, Unconfigured))
 import Rea.Problem (describe)
-import Rea.State (ConfigKey (TableKey), Entry (..), State (..))
-import Rea.Table (Cell (..), Gathered (..), Sheet (..), readWithContract, sheet)
+import Rea.State (Entry (..), State (..))
+import Rea.Table (Cell (..), Gathered (..), Line (..), Opened (..), Sheet (..), readWithContract, sheet, tableAt)
 import Rea.Table qualified as Sheet (tables)
 import Type (Type (..))
 import Typed.Type qualified as TType
@@ -63,6 +62,7 @@ data ScheduleAsked = ScheduleAsked
     , resourceTypeWithin :: Maybe UUID
     , columns :: [ScheduleHeaded]
     , gatheredBy :: Maybe ScheduleColumn
+    , opens :: Maybe UUID
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed ScheduleAsked
@@ -94,6 +94,7 @@ data FollowUpsAsked = FollowUpsAsked
     , way :: Maybe Way
     , columns :: [FollowUpHeaded]
     , gatheredBy :: Maybe FollowUpColumn
+    , opens :: Maybe UUID
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed FollowUpsAsked
@@ -163,14 +164,21 @@ addTable =
                 \with \"with\" in read_table; with neither, every commitment of the agent is followed. \"way\" keeps what the agent provides or receives, \
                 \and without it nothing is totalled. A volume the agent is party to by one of its calls only is listed without \"way\", with no \"partner\", \
                 \and named among the problems with one. \
+                \\"opens\", in \"schedule\" and in \"follow_ups\", is the table a row opens: one made with \"contract_at_reading\", read with the contract of the row \
+                \(a line of what is due opens where its contract stands). A row in no contract opens nothing. \
                 \The identifier of the table is the \"uuid\" under \"table\" in the fact written. A table computes nothing: a figure no column gives is not a table's to give."
             }
         ( \context s (i :: AddTable) -> do
+            let opened u = do
+                    target <- tableOf s u
+                    unless (readWithContract target) $
+                        Left (InvalidInput "\"opens\" names a table that does not follow the contract given when it is read: a row has only its contract to open a table with.")
             rows <- case (i.schedule, i.processes, i.followUps) of
                 (Just asked, Nothing, Nothing) -> do
                     traverse_ (keptBy s "partner_within" [agentKind, HType HType.AgentType, TType TType.Group]) asked.partnerWithin
                     traverse_ (keptBy s "resource_type_within" [resourceTypeKind, TType TType.Group]) asked.resourceTypeWithin
                     when (null asked.columns) (Left noColumn)
+                    traverse_ opened asked.opens
                     pure . Table.FromSchedule $
                         Table.ScheduleRows
                             { side = side <$> asked.way
@@ -178,6 +186,7 @@ addTable =
                             , resourceTypeWithin = asked.resourceTypeWithin
                             , shown = [Table.ScheduleShown (scheduleColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = scheduleColumn <$> asked.gatheredBy
+                            , opens = asked.opens
                             }
                 (Nothing, Just asked, Nothing) -> do
                     present s resourceTypeKind asked.valuedIn
@@ -197,12 +206,14 @@ addTable =
                         (Nothing, True) -> Right Table.AtReading
                         (Just _, True) -> Left (InvalidInput "A table follows one \"contract\" or the one given at reading, not both.")
                     when (null asked.columns) (Left noColumn)
+                    traverse_ opened asked.opens
                     pure . Table.FromFollowUps $
                         Table.FollowUpRows
                             { contract
                             , side = side <$> asked.way
                             , shown = [Table.FollowUpShown (followUpColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = followUpColumn <$> asked.gatheredBy
+                            , opens = asked.opens
                             }
                 (Nothing, Nothing, Nothing) -> Left oneView
                 (Just _, Just _, _) -> Left oneView
@@ -223,11 +234,7 @@ newtype OneTable = OneTable {table :: UUID}
 
 -- | The table of that identifier, or that the journal holds none.
 tableOf :: State -> UUID -> Either Refusal Table.Table
-tableOf s u = case Map.lookup (TableKey u) s.configs of
-    Just (TableDisplay t) -> Right t
-    Just ZoneDisplay{} -> none
-    Just MenuDisplay{} -> none
-    Nothing -> none
+tableOf s u = maybe none Right (tableAt s u)
   where
     none = Left (NotFound ("No table has the identifier " <> UUID.toText u <> ": list_tables gives them."))
 
@@ -292,9 +299,21 @@ data Total = Total {amount :: Scientific, unit :: Ref}
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Total
 
+-- | The table a row opens, and the contract to read it with.
+data OpenedShown = OpenedShown {table :: UUID, with :: UUID}
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed OpenedShown
+
+data RowShown = RowShown
+    { cells :: [CellShown]
+    , opens :: Maybe OpenedShown
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed RowShown
+
 data GroupShown = GroupShown
     { by :: Maybe CellShown
-    , rows :: [[CellShown]]
+    , rows :: [RowShown]
     , totals :: [[Total]]
     }
     deriving stock (Generic)
@@ -320,7 +339,7 @@ readTable =
                 "The \"table\" of that identifier, read for one \"agent\", named in the answer: the same table gives each agent its own rows. \
                 \\"with\" is the contract a table that list_tables marks \"needs_contract\" is read for, and is given to no other table. \"headings\" are the client's words for the columns. \
                 \\"groups\" holds the rows, gathered by what the table says: \"by\" is the value they share (absent when the table gathers by nothing: its rows are then in one group), \
-                \\"rows\" each row as one cell per column, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days \
+                \\"rows\" each row with its \"cells\", one per column, and under \"opens\", when it opens one, the \"table\" to read \"with\" that contract, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days \
                 \or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
                 \A cell holds a \"day\", an \"item\" with its name, or an \"amount\" with the \"unit\" it is counted in; an empty cell holds nothing. \
                 \\"as_of\" reads the table as of a past day, as the view it is made from does. A row kept by a group is kept when its item is in that group on the day read: \
@@ -355,7 +374,7 @@ readTable =
                     , groups =
                         [ GroupShown
                             { by = cell <$> g.by
-                            , rows = map (map cell) g.rows
+                            , rows = [RowShown{cells = map cell row.cells, opens = (\o -> OpenedShown{table = o.table, with = o.with}) <$> row.opens} | row <- g.rows]
                             , totals = map (map (\(u, quantity) -> Total{amount = shown quantity, unit = ref s resourceTypeKind u})) g.totals
                             }
                         | g <- computed.gathered
