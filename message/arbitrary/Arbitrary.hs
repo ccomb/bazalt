@@ -11,6 +11,7 @@ import Commitment.Fulfilment (Fulfilment)
 import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
 import Configuration.Table qualified as Table
+import Configuration.Table.FollowUpColumn (FollowUpColumn)
 import Configuration.Zone (Zone)
 import Configuration.Zone.Fragment qualified as Zone
 import Contract.Contract (Contract)
@@ -225,5 +226,9 @@ instance Arbitrary Table.ScheduleColumn where arbitrary = genericArbitraryU
 instance Arbitrary Table.ProcessRows where arbitrary = (\(Table.ProcessRows valuedIn under shown gathered) column -> Table.ProcessRows valuedIn under (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
 instance Arbitrary Table.ProcessShown where arbitrary = genericArbitraryU
 instance Arbitrary Table.ProcessColumn where arbitrary = genericArbitraryU
+instance Arbitrary Table.FollowUpRows where arbitrary = (\(Table.FollowUpRows contract side shown gathered) column -> Table.FollowUpRows contract side (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.FollowUpShown where arbitrary = genericArbitraryU
+instance Arbitrary Table.Asked where arbitrary = genericArbitraryU
+instance Arbitrary FollowUpColumn where arbitrary = genericArbitraryU
 instance Arbitrary Zone where arbitrary = genericArbitraryU
 instance Arbitrary Zone.Fragment where arbitrary = genericArbitraryU

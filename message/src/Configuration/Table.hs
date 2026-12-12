@@ -9,6 +9,7 @@ not exist. It shows at least one column.
 -}
 module Configuration.Table where
 
+import Configuration.Table.FollowUpColumn (FollowUpColumn)
 import Control.Monad ((>=>))
 import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Aeson.Types (Parser)
@@ -29,6 +30,7 @@ data Table = Table
 data Rows
     = FromSchedule {schedule :: ScheduleRows}
     | FromProcesses {processes :: ProcessRows}
+    | FromFollowUps {followUps :: FollowUpRows}
     deriving (Generic, Data, Show, Eq, Ord)
 
 -- | What the agent a table is read for does in a row.
@@ -91,6 +93,32 @@ data ProcessColumn
     | Margin
     deriving (Generic, Data, Show, Eq, Ord, Enum, Bounded)
 
+{- | Where each commitment entered on its own stands, among those the agent
+the table is read for provides or receives: what it promises, what was called
+on it and what was fulfilled.
+-}
+data FollowUpRows = FollowUpRows
+    { contract :: Asked
+    -- ^ The contract whose clauses are followed.
+    , side :: Maybe Side
+    -- ^ Only what the agent provides, or only what it receives.
+    , shown :: [FollowUpShown]
+    , gatheredBy :: Maybe FollowUpColumn
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data FollowUpShown = FollowUpShown {column :: FollowUpColumn, heading :: Text}
+    deriving (Generic, Data, Show, Eq, Ord)
+
+{- | Where what a view is asked with comes from: nothing is asked and every
+row is kept, or the table fixes it, or whoever reads the table gives it.
+-}
+data Asked
+    = Every
+    | Fixed {value :: UUID}
+    | AtReading
+    deriving (Generic, Data, Show, Eq, Ord)
+
 -- | A table with no column shows nothing: it is not read.
 someColumn :: [a] -> Parser ()
 someColumn shown
@@ -115,3 +143,9 @@ instance FromJSON ProcessShown where parseJSON = genericParseJSON taggedOptions
 instance ToJSON ProcessShown where toJSON = genericToJSON taggedOptions
 instance FromJSON ProcessColumn where parseJSON = genericParseJSON taggedOptions
 instance ToJSON ProcessColumn where toJSON = genericToJSON taggedOptions
+instance FromJSON FollowUpRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance ToJSON FollowUpRows where toJSON = genericToJSON taggedOptions
+instance FromJSON FollowUpShown where parseJSON = genericParseJSON taggedOptions
+instance ToJSON FollowUpShown where toJSON = genericToJSON taggedOptions
+instance FromJSON Asked where parseJSON = genericParseJSON taggedOptions
+instance ToJSON Asked where toJSON = genericToJSON taggedOptions

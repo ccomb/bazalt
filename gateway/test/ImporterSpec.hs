@@ -336,6 +336,27 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         kept <- ask d "read_table" ["table" .= toPay, "agent" .= told.quai]
         map (at ["by", "item", "name"]) (rowsAt ["groups"] kept) `shouldNotContain` ["Entrepôts du Quai"]
         refused d "read_table" ["table" .= told.euro, "agent" .= told.soleil] `shouldReturn` Just "not found"
+        -- a table that follows the contract its reader gives: the volume of that customer and what is left to call
+        followed <- ask d "follow_ups" ["agent" .= told.soleil]
+        sale <- case [at ["contract", "id"] row | row <- rowsAt ["rows"] followed, at ["commitment"] row == toJSON told.givreVolume] of
+            [contract] -> pure contract
+            contracts -> fail ("expected the volume in one contract, found " <> show (length contracts))
+        _ <-
+            write
+                d
+                "add_table"
+                [ "name" =: "Volumes"
+                , "follow_ups" .= object ["contract_at_reading" .= True, "way" =: "provides", "columns" .= [headed "partner" "Client", headed "promised" "Promis", headed "left_to_call" "Reste à appeler"]]
+                ]
+        volumes <- tableNamed d "Volumes"
+        at ["tables"] <$> ask d "list_tables" ["named" =: "Volumes"] `shouldReturn` toJSON [object ["id" .= volumes, "name" =: "Volumes", "needs_contract" .= True]]
+        stands <- ask d "read_table" ["table" .= volumes, "agent" .= told.soleil, "with" .= sale]
+        [[at ["item", "name"] client, at ["amount"] promised_, at ["amount"] left] | group <- rowsAt ["groups"] stands, [client, promised_, left] <- map (rowsAt []) (rowsAt ["rows"] group)]
+            `shouldBe` [["Givre et Fils", n 9000, n 1800]]
+        refused d "read_table" ["table" .= volumes, "agent" .= told.soleil] `shouldReturn` Just "invalid input"
+        refused d "read_table" ["table" .= volumes, "agent" .= told.soleil, "with" .= told.soleil] `shouldReturn` Just "not found"
+        refused d "read_table" ["table" .= toPay, "agent" .= told.soleil, "with" .= sale] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "follow_ups" .= object ["contract" .= sale, "contract_at_reading" .= True, "columns" .= [headed "due" "Échéance"]]] `shouldReturn` Just "invalid input"
         -- a currency where a kind of partner is expected would keep no row at all
         refused d "add_table" ["name" =: "Rien", "schedule" .= object ["partner_within" .= told.euro, "columns" .= [headed "due" "Échéance"]]] `shouldReturn` Just "invalid input"
 

@@ -1,4 +1,4 @@
-module Sheet exposing (Cell(..), Gathered, Ref, Sheet, Total, errorDecoder, listDecoder, sheetDecoder)
+module Sheet exposing (Cell(..), Gathered, Listed, Ref, Sheet, Total, errorDecoder, listDecoder, sheetDecoder)
 
 {-| A table as the gateway answers `read_table`, and the list of `list_tables`.
 The page shows what it is given: it adds nothing up.
@@ -9,6 +9,13 @@ import Json.Decode as Decode exposing (Decoder)
 
 type alias Ref =
     { id : String, name : String }
+
+
+{-| A table of the list. One that follows the contract given when it is read
+cannot be read from the list.
+-}
+type alias Listed =
+    { id : String, name : String, needsContract : Bool }
 
 
 type Cell
@@ -38,9 +45,9 @@ type alias Sheet =
     }
 
 
-listDecoder : Decoder (List Ref)
+listDecoder : Decoder (List Listed)
 listDecoder =
-    Decode.field "tables" (Decode.list refDecoder)
+    Decode.field "tables" (Decode.list (Decode.map2 (\table needs -> Listed table.id table.name needs) refDecoder (Decode.field "needs_contract" Decode.bool)))
 
 
 refDecoder : Decoder Ref

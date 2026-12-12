@@ -255,7 +255,9 @@ The JSON of a table is the gateway's own, not a type of `message`: the
 decoders of the page are written by hand, and tested on answers a gateway
 gave: an agent that changes the answer of `read_table` or of `list_tables`
 changes them too. Whoever reaches the service reads every table of its agent, so it
-listens on localhost unless `--host` says otherwise.
+listens on localhost unless `--host` says otherwise. A table that follows
+the contract given when it is read (`needs_contract` in `list_tables`) is
+listed and cannot be opened yet: a row of another table is to open it.
 
 **What `rules` checks**: each fact against the state of the facts accepted
 before it, in the order the store received them. `docs/adr/0018` says what

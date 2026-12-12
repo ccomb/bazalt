@@ -1,6 +1,7 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 {- | A table shown to a client (ADR 0034), computed: the rows of its view
 that it keeps, read for an agent, each as the cells of its columns, gathered
@@ -12,11 +13,15 @@ module Rea.Table (
     Gathered (..),
     Sheet (..),
     sheet,
+    readWithContract,
     tables,
 ) where
 
+import Commitment.Commitment qualified as Commitment (Commitment (..))
 import Configuration (Configuration (..))
-import Configuration.Table (ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Table (..))
+import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Table (..))
+import Configuration.Table.FollowUpColumn qualified as Follow
+import Contract.Contract qualified as Contract (Contract (..))
 import Control.Monad (unless)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList, traverse_)
@@ -27,10 +32,12 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
-import Rea.Balance (Stocked (..), unitOf)
-import Rea.Exchange (known)
+import Rea.Balance (Stocked (..), stockedBy, unitOf)
+import Rea.Calendar (dayOf)
+import Rea.Exchange (FollowUp (..), known, leftToCall, leftToFulfil)
+import Rea.Exchange qualified as Exchange (followUps)
 import Rea.Hierarchy (groupLineage, groupsOn, isAscendantOf)
-import Rea.Problem (Problem (KeptByNothing), describe)
+import Rea.Problem (Problem (KeptByNothing, ReadWithNothing, ReadWithTooMuch), describe)
 import Rea.Process (Summary (..), summaries)
 import Rea.Process qualified as Process (Margin (..), Sold (..), whyNoMargin)
 import Rea.Schedule (Row (..), Schedule (..), contractOfRow)
@@ -77,15 +84,70 @@ data Sheet = Sheet
 tables :: State -> [Table]
 tables s = sortOn (.name) [t | TableDisplay t <- Map.elems s.configs]
 
-{- | A table read for an agent on a day: the day says which groups an item is
-in. Nothing is totalled in a table of the schedule that keeps both what the
-agent provides and what it receives: the two do not add up.
+-- | Whether a table follows the contract its reader gives.
+readWithContract :: Table -> Bool
+readWithContract table = case table.rows of
+    FromSchedule _ -> False
+    FromProcesses _ -> False
+    FromFollowUps asked -> case asked.contract of
+        AtReading -> True
+        Every -> False
+        Fixed _ -> False
+
+{- | A table read for an agent on a day, with the value its reader gives when
+it takes one: the day says which groups an item is in. Nothing is totalled in
+a table that keeps both what the agent provides and what it receives: the two
+do not add up.
 -}
-sheet :: State -> Day -> UUID -> Table -> Either Problem Sheet
-sheet s day agent table = do
+sheet :: State -> Day -> UUID -> Maybe UUID -> Table -> Either Problem Sheet
+sheet s day agent given table = do
     known s (TType TType.Agent) agent
     case table.rows of
+        FromFollowUps asked -> do
+            contract <- case (asked.contract, given) of
+                (Every, Nothing) -> Right Nothing
+                (Fixed u, Nothing) -> Right (Just u)
+                (AtReading, Just u) -> Right (Just u)
+                (AtReading, Nothing) -> Left ReadWithNothing
+                (Every, Just _) -> Left ReadWithTooMuch
+                (Fixed _, Just _) -> Left ReadWithTooMuch
+            (failed, followed) <- Exchange.followUps s (Just agent) contract
+            let provides c = c.provider == agent
+                -- a volume is followed for an agent that is party to one of its calls only: it has no way for that agent
+                party c = agent `elem` [c.provider, c.receiver]
+                kept (c, _, _) = all (\case Provides -> provides c; Receives -> c.receiver == agent) asked.side
+                aside = [c | isJust asked.side, (c, _, _) <- followed, not (party c)]
+                unit c = unitOf (stockedBy c.flow)
+                cell (c, clauseOf, follow) = \case
+                    Follow.Due -> OnDay (dayOf c.when)
+                    Follow.Contract -> maybe Blank (Names (TType TType.Contract) . (.uuid)) clauseOf
+                    Follow.Provider -> Names (TType TType.Agent) c.provider
+                    Follow.Receiver -> Names (TType TType.Agent) c.receiver
+                    Follow.Partner
+                        | provides c -> Names (TType TType.Agent) c.receiver
+                        | party c -> Names (TType TType.Agent) c.provider
+                        | otherwise -> Blank
+                    Follow.Resource -> case stockedBy c.flow of
+                        Lot lot _ -> Names (TType TType.Resource) lot
+                        Kind _ -> Blank
+                    Follow.ResourceType -> Names (HType HType.ResourceType) (unit c)
+                    Follow.Promised -> Counts follow.promise (unit c)
+                    Follow.Called -> Counts follow.called (unit c)
+                    Follow.Fulfilled -> Counts follow.fulfilled (unit c)
+                    Follow.LeftToCall -> Counts (leftToCall follow) (unit c)
+                    Follow.LeftToFulfil -> Counts (leftToFulfil follow) (unit c)
+            pure
+                Sheet
+                    { name = table.name
+                    , headings = map (.heading) asked.shown
+                    , gathered = gather (isJust asked.side) (\row -> cell row <$> asked.gatheredBy) (\row -> map (cell row . (.column)) asked.shown) (filter kept followed)
+                    , problems = []
+                    , unread =
+                        [(TType TType.Commitment, c.uuid, describe problem) | (c, problem) <- failed]
+                            <> [(TType TType.Commitment, c.uuid, "The agent is party to a call made within this commitment and not to the commitment itself: a table that keeps one way leaves it out.") | c <- aside]
+                    }
         FromSchedule asked -> do
+            unasked
             traverse_ held asked.partnerWithin
             traverse_ held asked.resourceTypeWithin
             let book = Schedule.schedule s
@@ -115,6 +177,7 @@ sheet s day agent table = do
                     , unread = []
                     }
         FromProcesses asked -> do
+            unasked
             (failed, summed) <- summaries s agent asked.valuedIn asked.under
             let stock = \case
                     Lot lot _ -> Names (TType TType.Resource) lot
@@ -146,6 +209,8 @@ sheet s day agent table = do
                             <> [(TType TType.Process, process, why) | any (margined . (.column)) asked.shown, (process, x) <- summed, unsold x.sold, why <- toList (Process.whyNoMargin x.sold)]
                     }
   where
+    -- a table that takes no value from its reader is given none
+    unasked = maybe (Right ()) (const (Left ReadWithTooMuch)) given
     held u = unless (Map.member u s.index) (Left (KeptByNothing u))
     -- the item itself, a type above it, or a group it is in on that day, or a group above that one
     within item above = isAscendantOf s item above || any (elem above . groupLineage s) (groupsOn day s item)
