@@ -13,7 +13,7 @@ module Gateway.Catalogue.Table (
 
 import Configuration (Configuration (..))
 import Configuration.Table qualified as Table
-import Control.Monad (unless, when)
+import Control.Monad (unless, void, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.Foldable (traverse_)
@@ -27,12 +27,13 @@ import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, found, present, ref, resourceTypeKind, seenOn, shown, today, unprocessable)
+import Gateway.Catalogue.FollowUpColumn (FollowUpColumn, followUpColumn)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid, query)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (Configured, Unconfigured))
 import Rea.Problem (describe)
 import Rea.State (ConfigKey (TableKey), Entry (..), State (..))
-import Rea.Table (Cell (..), Gathered (..), Sheet (..), sheet)
+import Rea.Table (Cell (..), Gathered (..), Sheet (..), readWithContract, sheet)
 import Rea.Table qualified as Sheet (tables)
 import Type (Type (..))
 import Typed.Type qualified as TType
@@ -83,10 +84,25 @@ data ProcessesAsked = ProcessesAsked
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed ProcessesAsked
 
+data FollowUpHeaded = FollowUpHeaded {column :: FollowUpColumn, heading :: Text}
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed FollowUpHeaded
+
+data FollowUpsAsked = FollowUpsAsked
+    { contract :: Maybe UUID
+    , contractAtReading :: Maybe Bool
+    , way :: Maybe Way
+    , columns :: [FollowUpHeaded]
+    , gatheredBy :: Maybe FollowUpColumn
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed FollowUpsAsked
+
 data AddTable = AddTable
     { name :: Text
     , schedule :: Maybe ScheduleAsked
     , processes :: Maybe ProcessesAsked
+    , followUps :: Maybe FollowUpsAsked
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddTable
@@ -133,7 +149,7 @@ addTable =
             , title = "Add a table shown to a client"
             , description =
                 "Add a table: a view of the engine under the client's own words, read later with read_table for any agent. Give its \"name\" and exactly one of \
-                \\"schedule\" or \"processes\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
+                \\"schedule\", \"processes\" or \"follow_ups\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
                 \and \"gathered_by\", the column whose value gathers the rows (the supplier, or the due date, day by day), with a total per group. \
                 \\"schedule\" is what falls due between the agent the table is read for and the others: \"way\" keeps what it \"provides\" (what it has to pay or deliver) \
                 \or what it \"receives\"; \"partner_within\" keeps the rows whose other party is of that agent type or in that group (the suppliers); \
@@ -142,23 +158,28 @@ addTable =
                 \what is owed and what is due do not add up. \
                 \\"processes\" is one row per process (a deal, a project) the agent took part in, as process_summaries gives them, valued in the resource type \"valued_in\" \
                 \(a currency); \"type\" keeps the processes of one process type. Its columns after \"revenue\" are empty for a process that has no margin. \
+                \\"follow_ups\" is one row per commitment entered on its own that the agent provides or receives, as follow_ups gives them: what is promised, called and fulfilled, and what is left. \
+                \\"contract\" keeps the clauses of that one contract; \"contract_at_reading\": true makes a table that follows the contract given when it is read, \
+                \with \"with\" in read_table; with neither, every commitment of the agent is followed. \"way\" keeps what the agent provides or receives, \
+                \and without it nothing is totalled. A volume the agent is party to by one of its calls only is listed without \"way\", with no \"partner\", \
+                \and named among the problems with one. \
                 \The identifier of the table is the \"uuid\" under \"table\" in the fact written. A table computes nothing: a figure no column gives is not a table's to give."
             }
         ( \context s (i :: AddTable) -> do
-            rows <- case (i.schedule, i.processes) of
-                (Just asked, Nothing) -> do
+            rows <- case (i.schedule, i.processes, i.followUps) of
+                (Just asked, Nothing, Nothing) -> do
                     traverse_ (keptBy s "partner_within" [agentKind, HType HType.AgentType, TType TType.Group]) asked.partnerWithin
                     traverse_ (keptBy s "resource_type_within" [resourceTypeKind, TType TType.Group]) asked.resourceTypeWithin
                     when (null asked.columns) (Left noColumn)
                     pure . Table.FromSchedule $
                         Table.ScheduleRows
-                            { side = (\case Provides -> Table.Provides; Receives -> Table.Receives) <$> asked.way
+                            { side = side <$> asked.way
                             , partnerWithin = asked.partnerWithin
                             , resourceTypeWithin = asked.resourceTypeWithin
                             , shown = [Table.ScheduleShown (scheduleColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = scheduleColumn <$> asked.gatheredBy
                             }
-                (Nothing, Just asked) -> do
+                (Nothing, Just asked, Nothing) -> do
                     present s resourceTypeKind asked.valuedIn
                     traverse_ (present s (HType HType.ProcessType)) asked.type_
                     when (null asked.columns) (Left noColumn)
@@ -169,12 +190,31 @@ addTable =
                             , shown = [Table.ProcessShown (processColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = processColumn <$> asked.gatheredBy
                             }
-                (Just _, Just _) -> Left oneView
-                (Nothing, Nothing) -> Left oneView
+                (Nothing, Nothing, Just asked) -> do
+                    contract <- case (asked.contract, fromMaybe False asked.contractAtReading) of
+                        (Nothing, False) -> Right Table.Every
+                        (Just u, False) -> Table.Fixed u <$ found "contract" s.contracts u
+                        (Nothing, True) -> Right Table.AtReading
+                        (Just _, True) -> Left (InvalidInput "A table follows one \"contract\" or the one given at reading, not both.")
+                    when (null asked.columns) (Left noColumn)
+                    pure . Table.FromFollowUps $
+                        Table.FollowUpRows
+                            { contract
+                            , side = side <$> asked.way
+                            , shown = [Table.FollowUpShown (followUpColumn c.column) c.heading | c <- asked.columns]
+                            , gatheredBy = followUpColumn <$> asked.gatheredBy
+                            }
+                (Nothing, Nothing, Nothing) -> Left oneView
+                (Just _, Just _, _) -> Left oneView
+                (Just _, _, Just _) -> Left oneView
+                (_, Just _, Just _) -> Left oneView
             pure [Configured (TableDisplay Table.Table{uuid = derivedUuid context "table", name = i.name, rows})]
         )
   where
-    oneView = InvalidInput "A table is made from one view: give \"schedule\" or \"processes\", and not both."
+    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\" or \"follow_ups\", and one only."
+    side = \case
+        Provides -> Table.Provides
+        Receives -> Table.Receives
     noColumn = InvalidInput "A table shows at least one column."
 
 newtype OneTable = OneTable {table :: UUID}
@@ -209,7 +249,7 @@ newtype ListTables = ListTables {named :: Maybe Text}
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed ListTables
 
-data Listed = Listed {id :: UUID, name :: Text}
+data Listed = Listed {id :: UUID, name :: Text, needsContract :: Bool}
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed Listed
 
@@ -223,13 +263,16 @@ listTables =
         About
             { name = "list_tables"
             , title = "List the tables shown to a client"
-            , description = "The tables of the journal, by name, each with its identifier: read one with read_table. \"named\" keeps the tables of that exact name."
+            , description =
+                "The tables of the journal, by name, each with its identifier: read one with read_table. \"needs_contract\" says a table follows the contract given when it is read: \
+                \read_table wants it in \"with\". \"named\" keeps the tables of that exact name."
             }
-        (\_ s (i :: ListTables) -> Right ListedTables{tables = [Listed{id = t.uuid, name = t.name} | t <- Sheet.tables s, all (== t.name) i.named]})
+        (\_ s (i :: ListTables) -> Right ListedTables{tables = [Listed{id = t.uuid, name = t.name, needsContract = readWithContract t} | t <- Sheet.tables s, all (== t.name) i.named]})
 
 data ReadTable = ReadTable
     { table :: UUID
     , agent :: UUID
+    , with :: Maybe UUID
     , asOf :: Maybe Day
     }
     deriving stock (Generic)
@@ -274,7 +317,8 @@ readTable =
             { name = "read_table"
             , title = "Read a table for an agent"
             , description =
-                "The \"table\" of that identifier, read for one \"agent\", named in the answer: the same table gives each agent its own rows. \"headings\" are the client's words for the columns. \
+                "The \"table\" of that identifier, read for one \"agent\", named in the answer: the same table gives each agent its own rows. \
+                \\"with\" is the contract a table that list_tables marks \"needs_contract\" is read for, and is given to no other table. \"headings\" are the client's words for the columns. \
                 \\"groups\" holds the rows, gathered by what the table says: \"by\" is the value they share (absent when the table gathers by nothing: its rows are then in one group), \
                 \\"rows\" each row as one cell per column, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days \
                 \or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
@@ -289,7 +333,13 @@ readTable =
                 read_ = fromMaybe (today context) i.asOf
             _ <- found "agent" s.agents i.agent
             asked <- tableOf s i.table
-            computed <- first unprocessable (sheet s read_ i.agent asked)
+            -- said here as an input that is wrong, where the table itself would say it cannot be computed
+            case (readWithContract asked, i.with) of
+                (True, Nothing) -> Left (InvalidInput "This table follows the contract given when it is read: give it in \"with\".")
+                (False, Just _) -> Left (InvalidInput "This table takes no \"with\": it is read for the agent alone.")
+                (True, Just contract) -> void (found "contract" s.contracts contract)
+                (False, Nothing) -> Right ()
+            computed <- first unprocessable (sheet s read_ i.agent i.with asked)
             let cell = \case
                     Blank -> CellShown Nothing Nothing Nothing Nothing
                     OnDay d -> CellShown (Just d) Nothing Nothing Nothing

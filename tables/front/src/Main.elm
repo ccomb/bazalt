@@ -12,7 +12,7 @@ import Element.Border as Border
 import Element.Font as Font
 import Http
 import Json.Decode as Decode exposing (Decoder)
-import Sheet exposing (Cell(..), Gathered, Ref, Sheet, Total)
+import Sheet exposing (Cell(..), Gathered, Listed, Sheet, Total)
 import Url exposing (Url)
 
 
@@ -24,13 +24,13 @@ type Remote a
 
 type alias Model =
     { key : Nav.Key
-    , tables : Remote (List Ref)
+    , tables : Remote (List Listed)
     , sheet : Maybe ( String, Remote Sheet )
     }
 
 
 type Msg
-    = Listed (Result String (List Ref))
+    = Listed (Result String (List Listed))
     | Read String (Result String Sheet)
     | Clicked Browser.UrlRequest
     | Moved Url
@@ -145,13 +145,24 @@ remotely shown state =
             shown a
 
 
-viewList : List Ref -> Element Msg
+viewList : List Listed -> Element Msg
 viewList tables =
     if List.isEmpty tables then
         text "The journal holds no table."
 
     else
-        column [ spacing 10 ] (List.map (\t -> link [ Font.underline ] { url = "#" ++ t.id, label = text t.name }) tables)
+        column [ spacing 10 ]
+            (List.map
+                (\t ->
+                    -- a table that follows the contract given when it is read is to be opened from a row of another table
+                    if t.needsContract then
+                        text t.name
+
+                    else
+                        link [ Font.underline ] { url = "#" ++ t.id, label = text t.name }
+                )
+                tables
+            )
 
 
 {-| One line of the table shown: what gathers a group, a row, or the totals of a group.

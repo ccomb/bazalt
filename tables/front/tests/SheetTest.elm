@@ -66,8 +66,8 @@ suite =
                     |> Expect.equal Nothing
         , test "the tables are listed" <|
             \_ ->
-                Decode.decodeString Sheet.listDecoder """{"tables":[{"id":"0ed58ae9-3cc5-5389-b118-832470853919","name":"Affaires"}]}"""
-                    |> Expect.equal (Ok [ { id = "0ed58ae9-3cc5-5389-b118-832470853919", name = "Affaires" } ])
+                Decode.decodeString Sheet.listDecoder """{"tables":[{"id":"0ed58ae9-3cc5-5389-b118-832470853919","name":"Affaires","needs_contract":false}]}"""
+                    |> Expect.equal (Ok [ { id = "0ed58ae9-3cc5-5389-b118-832470853919", name = "Affaires", needsContract = False } ])
         , test "a refusal gives its sentence" <|
             \_ ->
                 Decode.decodeString Sheet.errorDecoder """{"error":{"code":"gateway_unreachable","message":"The gateway cannot be reached."}}"""

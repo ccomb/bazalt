@@ -366,8 +366,8 @@ followed follow =
         { promised = shown follow.promise
         , called = shown follow.called
         , fulfilled = shown follow.fulfilled
-        , leftToCall = shown (follow.promise - follow.called)
-        , leftToFulfil = shown (follow.promise - follow.fulfilled)
+        , leftToCall = shown (Exchange.leftToCall follow)
+        , leftToFulfil = shown (Exchange.leftToFulfil follow)
         , calledShare = shown (follow.called / follow.promise) <$ guard (follow.promise /= 0)
         }
 

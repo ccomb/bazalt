@@ -29,6 +29,7 @@ library
         , CommitmentType.CommitmentType
         , Configuration
         , Configuration.Table
+        , Configuration.Table.FollowUpColumn
         , Configuration.Zone
         , Configuration.Zone.Fragment
         , Contract.Contract

@@ -21,6 +21,8 @@ module Rea.Exchange (
     contractOf,
     partOf,
     FollowUp (..),
+    leftToCall,
+    leftToFulfil,
     followUp,
     followUps,
     fulfilledOf,
@@ -180,6 +182,11 @@ data FollowUp = FollowUp
     -- ^ What fulfils it, and what fulfils the commitments made within it.
     }
     deriving (Eq, Show)
+
+-- | What of a promise no call was made on yet, and what of it is not fulfilled yet.
+leftToCall, leftToFulfil :: FollowUp -> Rational
+leftToCall follow = follow.promise - follow.called
+leftToFulfil follow = follow.promise - follow.fulfilled
 
 followUp :: State -> Links -> Commitment -> Either Problem FollowUp
 followUp s l = go Set.empty

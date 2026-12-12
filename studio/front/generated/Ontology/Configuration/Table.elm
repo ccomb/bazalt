@@ -1,5 +1,8 @@
 module Ontology.Configuration.Table exposing
-    ( ProcessColumn(..)
+    ( Asked(..)
+    , FollowUpRows
+    , FollowUpShown
+    , ProcessColumn(..)
     , ProcessRows
     , ProcessShown
     , Rows(..)
@@ -8,6 +11,12 @@ module Ontology.Configuration.Table exposing
     , ScheduleShown
     , Side(..)
     , Table
+    , askedDecoder
+    , askedEncoder
+    , followUpRowsDecoder
+    , followUpRowsEncoder
+    , followUpShownDecoder
+    , followUpShownEncoder
     , processColumnDecoder
     , processColumnEncoder
     , processRowsDecoder
@@ -32,6 +41,7 @@ import Json.Decode
 import Json.Decode.Pipeline
 import Json.Encode
 import Maybe.Extra
+import Ontology.Configuration.Table.FollowUpColumn
 import Prng.Uuid
 
 
@@ -59,6 +69,7 @@ tableDecoder =
 type Rows
     = FromSchedule { schedule : ScheduleRows }
     | FromProcesses { processes : ProcessRows }
+    | FromFollowUps { followUps : FollowUpRows }
 
 
 rowsEncoder : Rows -> Json.Encode.Value
@@ -74,6 +85,12 @@ rowsEncoder a =
             Json.Encode.object
                 [ ( "type", Json.Encode.string "FromProcesses" )
                 , ( "processes", processRowsEncoder b.processes )
+                ]
+
+        FromFollowUps b ->
+            Json.Encode.object
+                [ ( "type", Json.Encode.string "FromFollowUps" )
+                , ( "followUps", followUpRowsEncoder b.followUps )
                 ]
 
 
@@ -93,6 +110,12 @@ rowsDecoder =
                         Json.Decode.map FromProcesses
                             (Json.Decode.succeed (\b -> { processes = b })
                                 |> Json.Decode.Pipeline.required "processes" processRowsDecoder
+                            )
+
+                    "FromFollowUps" ->
+                        Json.Decode.map FromFollowUps
+                            (Json.Decode.succeed (\b -> { followUps = b })
+                                |> Json.Decode.Pipeline.required "followUps" followUpRowsDecoder
                             )
 
                     _ ->
@@ -383,6 +406,99 @@ processColumnDecoder =
 
                     "Margin" ->
                         Json.Decode.succeed Margin
+
+                    _ ->
+                        Json.Decode.fail "No matching constructor"
+            )
+
+
+type alias FollowUpRows =
+    { contract : Asked
+    , side : Maybe Side
+    , shown : List FollowUpShown
+    , gatheredBy : Maybe Ontology.Configuration.Table.FollowUpColumn.FollowUpColumn
+    }
+
+
+followUpRowsEncoder : FollowUpRows -> Json.Encode.Value
+followUpRowsEncoder a =
+    Json.Encode.object
+        [ ( "contract", askedEncoder a.contract )
+        , ( "side", Maybe.Extra.unwrap Json.Encode.null sideEncoder a.side )
+        , ( "shown", Json.Encode.list followUpShownEncoder a.shown )
+        , ( "gatheredBy", Maybe.Extra.unwrap Json.Encode.null Ontology.Configuration.Table.FollowUpColumn.followUpColumnEncoder a.gatheredBy )
+        ]
+
+
+followUpRowsDecoder : Json.Decode.Decoder FollowUpRows
+followUpRowsDecoder =
+    Json.Decode.succeed FollowUpRows
+        |> Json.Decode.Pipeline.required "contract" askedDecoder
+        |> Json.Decode.Pipeline.required "side" (Json.Decode.nullable sideDecoder)
+        |> Json.Decode.Pipeline.required "shown" (Json.Decode.list followUpShownDecoder)
+        |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.FollowUpColumn.followUpColumnDecoder)
+
+
+type alias FollowUpShown =
+    { column : Ontology.Configuration.Table.FollowUpColumn.FollowUpColumn
+    , heading : String
+    }
+
+
+followUpShownEncoder : FollowUpShown -> Json.Encode.Value
+followUpShownEncoder a =
+    Json.Encode.object
+        [ ( "column", Ontology.Configuration.Table.FollowUpColumn.followUpColumnEncoder a.column )
+        , ( "heading", Json.Encode.string a.heading )
+        ]
+
+
+followUpShownDecoder : Json.Decode.Decoder FollowUpShown
+followUpShownDecoder =
+    Json.Decode.succeed FollowUpShown
+        |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.FollowUpColumn.followUpColumnDecoder
+        |> Json.Decode.Pipeline.required "heading" Json.Decode.string
+
+
+type Asked
+    = Every
+    | Fixed { value : Prng.Uuid.Uuid }
+    | AtReading
+
+
+askedEncoder : Asked -> Json.Encode.Value
+askedEncoder a =
+    case a of
+        Every ->
+            Json.Encode.object [ ( "type", Json.Encode.string "Every" ) ]
+
+        Fixed b ->
+            Json.Encode.object
+                [ ( "type", Json.Encode.string "Fixed" )
+                , ( "value", Prng.Uuid.encode b.value )
+                ]
+
+        AtReading ->
+            Json.Encode.object [ ( "type", Json.Encode.string "AtReading" ) ]
+
+
+askedDecoder : Json.Decode.Decoder Asked
+askedDecoder =
+    Json.Decode.field "type" Json.Decode.string
+        |> Json.Decode.andThen
+            (\a ->
+                case a of
+                    "Every" ->
+                        Json.Decode.succeed Every
+
+                    "Fixed" ->
+                        Json.Decode.map Fixed
+                            (Json.Decode.succeed (\b -> { value = b })
+                                |> Json.Decode.Pipeline.required "value" Prng.Uuid.decoder
+                            )
+
+                    "AtReading" ->
+                        Json.Decode.succeed AtReading
 
                     _ ->
                         Json.Decode.fail "No matching constructor"
