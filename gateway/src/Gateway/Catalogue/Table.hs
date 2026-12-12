@@ -259,6 +259,7 @@ data GroupShown = GroupShown
 
 data TableShown = TableShown
     { name :: Text
+    , agent :: Ref
     , headings :: [Text]
     , groups :: [GroupShown]
     , problems :: [Text]
@@ -273,7 +274,7 @@ readTable =
             { name = "read_table"
             , title = "Read a table for an agent"
             , description =
-                "The \"table\" of that identifier, read for one \"agent\": the same table gives each agent its own rows. \"headings\" are the client's words for the columns. \
+                "The \"table\" of that identifier, read for one \"agent\", named in the answer: the same table gives each agent its own rows. \"headings\" are the client's words for the columns. \
                 \\"groups\" holds the rows, gathered by what the table says: \"by\" is the value they share (absent when the table gathers by nothing: its rows are then in one group), \
                 \\"rows\" each row as one cell per column, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days \
                 \or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
@@ -299,6 +300,7 @@ readTable =
             pure
                 TableShown
                     { name = computed.name
+                    , agent = ref s agentKind i.agent
                     , headings = computed.headings
                     , groups =
                         [ GroupShown
