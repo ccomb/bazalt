@@ -22,6 +22,7 @@ module Rea.Exchange (
     partOf,
     FollowUp (..),
     followUp,
+    followUps,
     fulfilledOf,
     assignedOf,
     valueOf,
@@ -29,12 +30,14 @@ module Rea.Exchange (
 
 import Commitment.Commitment (Commitment (..))
 import Commitment.Fulfilment (Fulfilment (..))
-import Contract.Contract (Contract)
+import Contract.Contract (Contract (..))
 import Control.Monad (unless)
 import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrdOn)
+import Data.Either (partitionEithers)
+import Data.Foldable (traverse_)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe, maybeToList)
+import Data.Maybe (isNothing, mapMaybe, maybeToList)
 import Data.Set qualified as Set
 import Data.UUID (UUID)
 import Event.Event (Event (..))
@@ -188,6 +191,33 @@ followUp s l = go Set.empty
             own <- fulfilledOf s l c.uuid
             calls <- traverse (go (Set.insert c.uuid seen)) (l.madeWithin c.uuid)
             pure FollowUp{promise, called = sum (map (.promise) calls), fulfilled = own + sum (map (.fulfilled) calls)}
+
+{- | Where every commitment entered on its own stands, each with the contract
+it is a clause of, and apart those that cannot be followed, each with what
+is missing. A commitment made within another is not listed: it is a call,
+counted in the one it is made within. One made within a commitment the
+journal does not hold stands on its own, and one made within itself is
+named. With an agent, only the commitments that it provides or receives, or
+that hold a call it does; with a contract, only those that are a clause of
+it or hold a call that is.
+-}
+followUps :: State -> Maybe UUID -> Maybe UUID -> Either Problem ([(Commitment, Problem)], [(Commitment, Maybe Contract, FollowUp)])
+followUps s agent contract = do
+    traverse_ (known s (TType TType.Agent)) agent
+    traverse_ (known s (TType TType.Contract)) contract
+    pure (partitionEithers [first (c,) (follow c) | c <- Map.elems s.commitments, looped c || alone c, any concerned (c : if looped c then [] else below c)])
+  where
+    l = links s
+    broader c = c.within >>= (`Map.lookup` s.commitments)
+    alone = isNothing . broader
+    looped = go Set.empty
+      where
+        go seen c = c.uuid `Set.member` seen || maybe False (go (Set.insert c.uuid seen)) (broader c)
+    below c = concatMap (\call -> call : below call) (l.madeWithin c.uuid)
+    concerned c = all (`elem` [c.provider, c.receiver]) agent && all (\u -> (fmap (.uuid) <$> contractOf s c) == Right (Just u)) contract
+    follow c
+        | looped c = Left (WithinItself c.uuid)
+        | otherwise = (c,,) <$> contractOf s c <*> followUp s l c
 
 -- | What was fulfilled of a commitment, each fulfilment by an event of the journal.
 fulfilledOf :: State -> Links -> UUID -> Either Problem Rational
