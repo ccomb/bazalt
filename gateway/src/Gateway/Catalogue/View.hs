@@ -1,5 +1,6 @@
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -26,7 +27,7 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Ref, agentKind, found, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
+import Gateway.Catalogue.Common (Ref (..), agentKind, found, processKind, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
 import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, movedBetween, unitOf)
@@ -36,7 +37,8 @@ import Rea.Exchange (FollowUp (..), assignedOf, followUp, links)
 import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf)
 import Rea.Position (Position (..), positions)
-import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summary)
+import Rea.Problem (describe)
+import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summaries, summary)
 import Rea.Schedule (Row (..), Schedule (..), contractOfRow, gatheredBy, schedule)
 import Rea.Schedule qualified as Schedule (Origin (..))
 import Rea.Scope (kindOf)
@@ -48,7 +50,7 @@ import Type (Type (TType))
 import Typed.Type qualified as TType
 
 viewing :: [Operation State]
-viewing = [scheduleView, agentSchedule, statementView, followUpView, eventFollowUp, stock, movements, positionView, processSummary]
+viewing = [scheduleView, agentSchedule, statementView, followUpView, eventFollowUp, stock, movements, positionView, processSummary, processSummaries]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group corrected since then counts as corrected. "
@@ -659,25 +661,80 @@ processSummary =
         ( \_ now (i :: AskProcess) -> do
             let s = seenOn i.asOf now
             total <- first unprocessable (summary s i.agent i.valuedIn i.process)
-            let (margin, noMargin) = case total.sold of
-                    NothingProvided -> (Nothing, Just "Nothing went out through this process yet, or all of it came back.")
-                    SeveralProvided _ -> (Nothing, Just "Several different things went out through this process: its cost cannot be spread over one of them.")
-                    NeverReceived _ -> (Nothing, Just "What went out through this process never came in through it, or went back whole: there is no cost to set against it.")
-                    OtherLotsReceived _ -> (Nothing, Just "Other lots came in through this process than the one that went out: their cost is not a cost of that one. Follow each lot as a process of its own.")
-                    Sold m ->
-                        ( Just
-                            MarginRow
-                                { resource = lotOf s m.stocked
-                                , resourceType = ref s resourceTypeKind (unitOf m.stocked)
-                                , bought = shown m.bought
-                                , unitCost = shown m.unitCost
-                                , soldQuantity = shown m.quantity
-                                , costOfSold = shown m.costOfSold
-                                , margin = shown m.margin
-                                }
-                        , Nothing
-                        )
+            let (margin, noMargin) = soldAs s total.sold
             pure ProcessSummary{received = map (piece s) total.received, givenBack = map (piece s) total.givenBack, provided = map (piece s) total.provided, takenBack = map (piece s) total.takenBack, cost = shown total.cost, revenue = shown total.revenue, margin, noMargin}
+        )
+
+-- | The margin of what a process sold, or why it has none.
+soldAs :: State -> Sold -> (Maybe MarginRow, Maybe Text)
+soldAs s = \case
+    NothingProvided -> (Nothing, Just "Nothing went out through this process yet, or all of it came back.")
+    SeveralProvided _ -> (Nothing, Just "Several different things went out through this process: its cost cannot be spread over one of them.")
+    NeverReceived _ -> (Nothing, Just "What went out through this process never came in through it, or went back whole: there is no cost to set against it.")
+    OtherLotsReceived _ -> (Nothing, Just "Other lots came in through this process than the one that went out: their cost is not a cost of that one. Follow each lot as a process of its own.")
+    Sold m ->
+        ( Just
+            MarginRow
+                { resource = lotOf s m.stocked
+                , resourceType = ref s resourceTypeKind (unitOf m.stocked)
+                , bought = shown m.bought
+                , unitCost = shown m.unitCost
+                , soldQuantity = shown m.quantity
+                , costOfSold = shown m.costOfSold
+                , margin = shown m.margin
+                }
+        , Nothing
+        )
+
+data AskProcesses = AskProcesses
+    { agent :: UUID
+    , valuedIn :: UUID
+    , type_ :: Maybe UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskProcesses
+
+data ProcessRow = ProcessRow
+    { process :: Ref
+    , cost :: Scientific
+    , revenue :: Scientific
+    , margin :: Maybe MarginRow
+    , noMargin :: Maybe Text
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed ProcessRow
+
+data ProcessRows = ProcessRows
+    { rows :: [ProcessRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed ProcessRows
+
+processSummaries :: Operation State
+processSummaries =
+    query
+        About
+            { name = "process_summaries"
+            , title = "Sum up every process an agent took part in"
+            , description =
+                "One row per process (a deal, a project) through which the \"agent\" received or provided something: its \"cost\", its \"revenue\", \
+                \and its \"margin\" or \"no_margin\", as process_summary gives them for one process, valued in the resource type \"valued_in\" (a currency). \
+                \\"type\" keeps the processes of one process type and of the types below it. "
+                    <> asOfHelp
+                    <> "A process that cannot be summed up (an event that fulfils nothing, a missing rate) has no row: \"problems\" names it and says what is missing. \
+                       \Ask process_summary for the events behind one row."
+            }
+        ( \_ now (i :: AskProcesses) -> do
+            let s = seenOn i.asOf now
+                named = ref s processKind
+            (failed, summed) <- first unprocessable (summaries s i.agent i.valuedIn i.type_)
+            pure
+                ProcessRows
+                    { rows = [ProcessRow{process = named p, cost = shown x.cost, revenue = shown x.revenue, margin, noMargin} | (p, x) <- summed, let (margin, noMargin) = soldAs s x.sold]
+                    , problems = [(named p).name <> ": " <> describe problem | (p, problem) <- failed]
+                    }
         )
 
 piece :: State -> Piece -> PieceRow

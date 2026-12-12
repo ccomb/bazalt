@@ -3,17 +3,19 @@
 
 module ProcessSpec (spec) where
 
+import Data.Bifunctor (bimap)
 import Data.Ratio ((%))
 import Data.Text qualified as T
 import Data.UUID (UUID)
 import Data.Word (Word32)
 import EventType.EventType (Transfer (RightsBack))
+import Hierarchy.Type qualified as HType
 import Importer hiding (quantity)
 import Payload (Payload (Reconciled, RemovedEquivalence))
 import Process.Reconcile (Reconciliation (Reconciliation))
 import Rea.Balance (Stocked (..))
 import Rea.Problem (Problem (..))
-import Rea.Process (At (..), Key (..), Margin (..), Piece (event), Sold (..), Summary (..), split, summary)
+import Rea.Process (At (..), Key (..), Margin (..), Piece (event), Sold (..), Summary (..), split, summaries, summary)
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.State (State, apply)
 import ResourceType.Equivalence (Equivalence (Equivalence))
@@ -97,6 +99,15 @@ spec = do
                             , margin = 7948.80
                             }
                     )
+        it "is listed with the other deal the importer took part in, under their type or under none" $ do
+            let listed type_ = fmap (map (fmap (.cost))) <$> (allSplit >>= \s -> summaries s soleil euro type_)
+            listed Nothing `shouldBe` Right ([], [(d1, 21528), (d2, 2954)])
+            listed (Just deal) `shouldBe` listed Nothing
+            listed (Just d1) `shouldBe` Left (Missing (HType HType.ProcessType) d1)
+        it "is listed apart, with what is missing, when it cannot be summed up" $ do
+            let more = nth 9002
+                partly = [happened more goodsHandOver (soleil, givre) "100" (lot lotA) (instant 6 20), Reconciled (Reconciliation 100 more d1)]
+            bimap (map fst) (map fst) <$> summaries (importerWith partly) soleil euro Nothing `shouldBe` Right ([d1], [d2])
         it "names a deal or an agent the journal does not hold instead of answering zero" $ do
             (.cost) <$> summary importer soleil euro (nth 999) `shouldBe` Left (Missing (TType TType.Process) (nth 999))
             (.cost) <$> summary importer d1 euro soleil `shouldBe` Left (Missing agents d1)
