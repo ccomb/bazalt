@@ -13,6 +13,8 @@ module Gateway.Catalogue.View (
     viewing,
 ) where
 
+import Commitment.Commitment qualified as Commitment (Commitment (..))
+import Contract.Contract qualified as Contract (Contract (..))
 import Control.Monad (guard, unless, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
@@ -27,13 +29,14 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Ref (..), agentKind, found, processKind, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
+import Gateway.Catalogue.Common (Ref (..), agentKind, commitmentKind, found, processKind, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
-import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, movedBetween, unitOf)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, movedBetween, stockedBy, unitOf)
+import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
 import Rea.Equivalence (convert)
-import Rea.Exchange (FollowUp (..), assignedOf, followUp, links)
+import Rea.Exchange (FollowUp (..), assignedOf, followUps, links)
 import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf)
 import Rea.Position (Position (..), positions)
@@ -50,7 +53,7 @@ import Type (Type (TType))
 import Typed.Type qualified as TType
 
 viewing :: [Operation State]
-viewing = [scheduleView, agentSchedule, statementView, followUpView, eventFollowUp, stock, movements, positionView, processSummary, processSummaries]
+viewing = [scheduleView, agentSchedule, statementView, followUpView, followUpsView, eventFollowUp, stock, movements, positionView, processSummary, processSummaries]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group corrected since then counts as corrected. "
@@ -355,15 +358,84 @@ followUpView =
             let s = seenOn i.asOf now
             when (any ((== i.commitment) . (.uuid)) (snd (outcomes s (links s))).created) (Left createdByTerm)
             known <- found "commitment" s.commitments i.commitment
-            follow <- first unprocessable (followUp s (links s) known)
+            followed <$> first unprocessable (Exchange.followUp s (links s) known)
+        )
+
+followed :: FollowUp -> Followed
+followed follow =
+    Followed
+        { promised = shown follow.promise
+        , called = shown follow.called
+        , fulfilled = shown follow.fulfilled
+        , leftToCall = shown (follow.promise - follow.called)
+        , leftToFulfil = shown (follow.promise - follow.fulfilled)
+        , calledShare = shown (follow.called / follow.promise) <$ guard (follow.promise /= 0)
+        }
+
+data AskFollowUps = AskFollowUps
+    { agent :: Maybe UUID
+    , contract :: Maybe UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskFollowUps
+
+data FollowedRow = FollowedRow
+    { commitment :: UUID
+    , contract :: Maybe Ref
+    , due :: Day
+    , provider :: Ref
+    , receiver :: Ref
+    , resource :: Maybe Ref
+    , resourceType :: Ref
+    , followUp :: Followed
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed FollowedRow
+
+data FollowedRows = FollowedRows
+    { rows :: [FollowedRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed FollowedRows
+
+followUpsView :: Operation State
+followUpsView =
+    query
+        About
+            { name = "follow_ups"
+            , title = "Follow every commitment of a contract or of an agent"
+            , description =
+                "One row per commitment entered on its own: who provides, who receives, what, the day it is \"due\", the \"contract\" it is a clause of, \
+                \and under \"follow_up\" what follow_up gives for it: how much is promised, called, fulfilled and left. \
+                \A call made within a volume has no row: it is counted in the row of its volume. A commitment a term created (a tax) has none either: \
+                \the schedule follows it. \"agent\" keeps what that agent provides or receives, \"contract\" the clauses of that contract; \
+                \a volume is kept as well when one of its calls is. "
+                    <> asOfHelp
+                    <> "A commitment that cannot be followed has no row: \"problems\" names it and says what is missing."
+            }
+        ( \_ now (i :: AskFollowUps) -> do
+            let s = seenOn i.asOf now
+            traverse_ (found "agent" s.agents) i.agent
+            traverse_ (found "contract" s.contracts) i.contract
+            (failed, rows) <- first unprocessable (followUps s i.agent i.contract)
             pure
-                Followed
-                    { promised = shown follow.promise
-                    , called = shown follow.called
-                    , fulfilled = shown follow.fulfilled
-                    , leftToCall = shown (follow.promise - follow.called)
-                    , leftToFulfil = shown (follow.promise - follow.fulfilled)
-                    , calledShare = shown (follow.called / follow.promise) <$ guard (follow.promise /= 0)
+                FollowedRows
+                    { rows =
+                        [ FollowedRow
+                            { commitment = c.uuid
+                            , contract = ref s (TType TType.Contract) . (.uuid) <$> contract
+                            , due = dayOf c.when
+                            , provider = ref s agentKind c.provider
+                            , receiver = ref s agentKind c.receiver
+                            , resource = lotOf s (stockedBy c.flow)
+                            , resourceType = ref s resourceTypeKind (unitOf (stockedBy c.flow))
+                            , followUp = followed follow
+                            }
+                        | (c, contract, follow) <- rows
+                        ]
+                    , problems = [(ref s commitmentKind c.uuid).name <> ": " <> describe problem | (c, problem) <- failed]
                     }
         )
 

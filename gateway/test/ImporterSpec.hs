@@ -261,6 +261,13 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         answer <- ask d "follow_up" ["commitment" .= told.givreVolume]
         (at ["promised"] answer, at ["called"] answer, at ["fulfilled"] answer, at ["left_to_call"] answer, at ["called_share"] answer) `shouldBe` (n 9000, n 7200, n 7200, n 1800, n 0.8)
 
+    it "follows every promise of the importer at once: the volume of that customer is there, the calls made within it are not" $ \(d, told) -> do
+        answer <- ask d "follow_ups" ["agent" .= told.soleil]
+        let goods = [row | row <- rowsAt ["rows"] answer, at ["receiver", "name"] row == "Givre et Fils", at ["resource_type", "name"] row == "Alphonso mango purée"]
+        [(at ["commitment"] row, at ["follow_up", "promised"] row, at ["follow_up", "left_to_call"] row) | row <- goods] `shouldBe` [(toJSON told.givreVolume, n 9000, n 1800)]
+        rowsAt ["problems"] answer `shouldBe` []
+        refused d "follow_ups" ["contract" .= told.soleil] `shouldReturn` Just "not found"
+
     it "tells what the importer owns on 31 May, and that it holds none of it" $ \(d, told) -> do
         answer <- ask d "stock" ["agent" .= told.soleil, "as_of" =: "2026-05-31"]
         [(at ["resource", "name"] row, at ["owns"] row, at ["holds"] row) | row <- rowsAt ["rows"] answer, at ["resource"] row /= Null]

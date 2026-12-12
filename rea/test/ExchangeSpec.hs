@@ -1,3 +1,6 @@
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
 module ExchangeSpec (spec) where
 
 import Commitment.Commitment (Commitment (..))
@@ -6,7 +9,7 @@ import Data.Time.Calendar (Day)
 import Importer
 import Payload (Payload (AddedCommitment))
 import Rea.Calendar (monthOf)
-import Rea.Exchange (FollowUp (..), followUp, links, lookupCommitment)
+import Rea.Exchange (FollowUp (..), followUp, followUps, links, lookupCommitment)
 import Rea.Past (asOf)
 import Rea.Position (Position (..), positions)
 import Rea.Problem (Problem (..))
@@ -28,6 +31,18 @@ spec = do
             volumeOn (day 5 6) `shouldBe` Right (FollowUp 9000 4500 4500)
         it "is called and delivered for 7,200 kg after 20 May: 80 %, with 1,800 kg left" $
             volumeOn (day 5 20) `shouldBe` Right (FollowUp 9000 7200 7200)
+
+    describe "every promise between the importer and that customer" $ do
+        let stands = fmap (map (\(c, _, follow) -> (c.uuid, follow))) <$> followUps importer (Just givre) Nothing
+        it "lists the volume and what is owed for it, and not the calls made within the volume" $
+            fmap (map fst) <$> stands `shouldBe` Right ([], [givreVolume, givreOwes])
+        it "gives the volume as followed on its own" $
+            lookup givreVolume . snd <$> stands `shouldBe` Right (Just (FollowUp 9000 7200 7200))
+        it "names the calls instead of dropping them when their volume was agreed after the day asked" $ do
+            let early = AddedCommitment (Importer.promise givreVolume volume (soleil, givre) "9000" (of_ alphonso) (instant 5 1, instant 9 30))
+            fmap (map ((.uuid) . fst) . fst) (followUps (asOf (day 4 30) (importerWith [early])) (Just givre) Nothing) `shouldBe` Right [call1]
+        it "names an agent the journal does not hold instead of listing nothing" $
+            fmap (length . snd) (followUps importer (Just givreVolume) Nothing) `shouldBe` Left (Missing agents givreVolume)
 
     describe "a pair of commitments" $
         it "is one pair when each side names the other" $

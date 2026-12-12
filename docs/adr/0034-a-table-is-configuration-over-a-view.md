@@ -120,9 +120,6 @@ of reach of the tables: nothing refuses it.
 
 Work this decision asks for, beyond the table itself:
 
-- the follow-up is asked one commitment at a time: a table of every
-  promise of a contract with what is left to deliver needs a view that
-  gives them all;
 - no view gives the type or the group of what a row names;
 - the follow-up refuses a commitment a term created, so a tax line of the
   schedule opens nothing;
