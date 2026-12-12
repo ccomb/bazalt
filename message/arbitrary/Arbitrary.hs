@@ -10,6 +10,7 @@ import Commitment.Commitment (Commitment)
 import Commitment.Fulfilment (Fulfilment)
 import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
+import Configuration.Table qualified as Table
 import Configuration.Zone (Zone)
 import Configuration.Zone.Fragment qualified as Zone
 import Contract.Contract (Contract)
@@ -213,5 +214,16 @@ instance Arbitrary U.Operator where arbitrary = oneof [pure U.Neg, pure U.Inv, U
 instance Arbitrary Value where arbitrary = genericArbitraryU
 instance Arbitrary ValueSelection where arbitrary = genericArbitraryU
 instance Arbitrary ValueType where arbitrary = genericArbitraryU
+instance Arbitrary Table.Table where arbitrary = genericArbitraryU
+instance Arbitrary Table.Rows where arbitrary = genericArbitraryU
+instance Arbitrary Table.Side where arbitrary = genericArbitraryU
+
+-- a table shows at least one column
+instance Arbitrary Table.ScheduleRows where arbitrary = (\(Table.ScheduleRows side partner resourceType shown gathered) column -> Table.ScheduleRows side partner resourceType (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.ScheduleShown where arbitrary = genericArbitraryU
+instance Arbitrary Table.ScheduleColumn where arbitrary = genericArbitraryU
+instance Arbitrary Table.ProcessRows where arbitrary = (\(Table.ProcessRows valuedIn under shown gathered) column -> Table.ProcessRows valuedIn under (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.ProcessShown where arbitrary = genericArbitraryU
+instance Arbitrary Table.ProcessColumn where arbitrary = genericArbitraryU
 instance Arbitrary Zone where arbitrary = genericArbitraryU
 instance Arbitrary Zone.Fragment where arbitrary = genericArbitraryU

@@ -31,6 +31,8 @@ data Problem
       PromisesNothing UUID
     | -- | that commitment is made within itself, directly or not
       WithinItself UUID
+    | -- | a table keeps its rows by an item, a type or a group the journal does not hold
+      KeptByNothing UUID
     | -- | that term rounds to a step that is not above zero
       NoRoundingStep UUID
     | -- | nothing says what the first resource type is worth in the second on that day
@@ -61,6 +63,7 @@ describe = \case
     SeveralReturns u -> "Several commitments are given in return for the commitment " <> UUID.toText u <> "."
     PromisesNothing u -> "The commitment " <> UUID.toText u <> " promises a quantity of zero, so a part of it has no value."
     WithinItself u -> "The commitment " <> UUID.toText u <> " is made within itself."
+    KeptByNothing u -> "The table keeps its rows by " <> UUID.toText u <> ", which is not in the journal: no row can be kept."
     NoRoundingStep u -> "The term " <> UUID.toText u <> " rounds to a step that is not above zero."
     NoEquivalence a b day -> "Nothing says what " <> UUID.toText a <> " is worth in " <> UUID.toText b <> " on " <> T.pack (show day) <> "."
     AmbiguousEquivalence a b day -> "Two equivalences said of types above them, and as near to them, give two answers to what " <> UUID.toText a <> " is worth in " <> UUID.toText b <> " on " <> T.pack (show day) <> ": define the equivalence between these two types themselves."

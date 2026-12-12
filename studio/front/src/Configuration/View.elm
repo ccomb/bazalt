@@ -33,6 +33,9 @@ view c =
                         "not visible"
                    )
 
+        TableDisplay display ->
+            "Table: " ++ display.table.name
+
 
 description : Shared.Model -> Configuration -> String
 description s c =
@@ -49,3 +52,6 @@ description s c =
                     else
                         "not visible"
                    )
+
+        TableDisplay display ->
+            "Table: " ++ display.table.name

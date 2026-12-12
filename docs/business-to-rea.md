@@ -50,6 +50,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | status, grade, step, category | Group, with Classification | association |
 | member who changes category on a day | Group link that holds from that day | the fees agreed before keep their price ([ADR 0029](adr/0029-an-item-is-in-a-group-from-a-day.md)) |
 | section head | Responsibility | association |
+| report, dashboard, sheet of a workbook (what I have to pay, my deals and their margin) | Table over a view | the headings are the client's words; a figure no view gives is a view to add, not a formula ([ADR 0034](adr/0034-a-table-is-configuration-over-a-view.md)) |
 
 ## Words not yet mapped
 

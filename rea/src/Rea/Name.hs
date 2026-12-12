@@ -136,6 +136,7 @@ configured s zone t u = asum (map fragmentsFor scopes)
         ZoneDisplay _ fragments scope' | scope' == scope -> Just fragments
         ZoneDisplay{} -> Nothing
         MenuDisplay{} -> Nothing
+        TableDisplay{} -> Nothing
 
 {- | The identifiers of that name borne by the items, shown one after the
 other, in the order the state keeps them. Each is looked up by its key: a view

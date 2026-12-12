@@ -21,6 +21,7 @@ import Commitment.Commitment qualified
 import Commitment.Fulfilment qualified
 import CommitmentType.CommitmentType qualified
 import Configuration qualified
+import Configuration.Table qualified
 import Configuration.Zone qualified
 import Configuration.Zone.Fragment qualified
 import Contract.Contract qualified
@@ -90,6 +91,15 @@ definitions =
             , jsonDefinitions @Commitment.Commitment.Commitment
             , jsonDefinitions @CommitmentType.CommitmentType.CommitmentType
             , jsonDefinitions @Configuration.Configuration
+            , jsonDefinitions @Configuration.Table.Table
+            , jsonDefinitions @Configuration.Table.Rows
+            , jsonDefinitions @Configuration.Table.Side
+            , jsonDefinitions @Configuration.Table.ScheduleRows
+            , jsonDefinitions @Configuration.Table.ScheduleShown
+            , jsonDefinitions @Configuration.Table.ScheduleColumn
+            , jsonDefinitions @Configuration.Table.ProcessRows
+            , jsonDefinitions @Configuration.Table.ProcessShown
+            , jsonDefinitions @Configuration.Table.ProcessColumn
             , jsonDefinitions @Configuration.Zone.Zone
             , jsonDefinitions @Configuration.Zone.Fragment.Fragment
             , jsonDefinitions @Contract.Contract.Contract
@@ -256,6 +266,24 @@ deriving anyclass instance SOP.Generic CommitmentType.CommitmentType.CommitmentT
 deriving anyclass instance SOP.HasDatatypeInfo CommitmentType.CommitmentType.CommitmentType
 deriving anyclass instance SOP.Generic Configuration.Configuration
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Configuration
+deriving anyclass instance SOP.Generic Configuration.Table.Table
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.Table
+deriving anyclass instance SOP.Generic Configuration.Table.Rows
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.Rows
+deriving anyclass instance SOP.Generic Configuration.Table.Side
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.Side
+deriving anyclass instance SOP.Generic Configuration.Table.ScheduleRows
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.ScheduleRows
+deriving anyclass instance SOP.Generic Configuration.Table.ScheduleShown
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.ScheduleShown
+deriving anyclass instance SOP.Generic Configuration.Table.ScheduleColumn
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.ScheduleColumn
+deriving anyclass instance SOP.Generic Configuration.Table.ProcessRows
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.ProcessRows
+deriving anyclass instance SOP.Generic Configuration.Table.ProcessShown
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.ProcessShown
+deriving anyclass instance SOP.Generic Configuration.Table.ProcessColumn
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.ProcessColumn
 deriving anyclass instance SOP.Generic Configuration.Zone.Zone
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Zone.Zone
 deriving anyclass instance SOP.Generic Configuration.Zone.Fragment.Fragment
@@ -414,6 +442,33 @@ deriving via Tagged CommitmentType.CommitmentType.CommitmentType instance HasElm
 deriving via Tagged Configuration.Configuration instance HasElmType Configuration.Configuration
 deriving via Tagged Configuration.Configuration instance HasElmDecoder Aeson.Value Configuration.Configuration
 deriving via Tagged Configuration.Configuration instance HasElmEncoder Aeson.Value Configuration.Configuration
+deriving via Tagged Configuration.Table.Table instance HasElmType Configuration.Table.Table
+deriving via Tagged Configuration.Table.Table instance HasElmDecoder Aeson.Value Configuration.Table.Table
+deriving via Tagged Configuration.Table.Table instance HasElmEncoder Aeson.Value Configuration.Table.Table
+deriving via Tagged Configuration.Table.Rows instance HasElmType Configuration.Table.Rows
+deriving via Tagged Configuration.Table.Rows instance HasElmDecoder Aeson.Value Configuration.Table.Rows
+deriving via Tagged Configuration.Table.Rows instance HasElmEncoder Aeson.Value Configuration.Table.Rows
+deriving via Tagged Configuration.Table.Side instance HasElmType Configuration.Table.Side
+deriving via Tagged Configuration.Table.Side instance HasElmDecoder Aeson.Value Configuration.Table.Side
+deriving via Tagged Configuration.Table.Side instance HasElmEncoder Aeson.Value Configuration.Table.Side
+deriving via Tagged Configuration.Table.ScheduleRows instance HasElmType Configuration.Table.ScheduleRows
+deriving via Tagged Configuration.Table.ScheduleRows instance HasElmDecoder Aeson.Value Configuration.Table.ScheduleRows
+deriving via Tagged Configuration.Table.ScheduleRows instance HasElmEncoder Aeson.Value Configuration.Table.ScheduleRows
+deriving via Tagged Configuration.Table.ScheduleShown instance HasElmType Configuration.Table.ScheduleShown
+deriving via Tagged Configuration.Table.ScheduleShown instance HasElmDecoder Aeson.Value Configuration.Table.ScheduleShown
+deriving via Tagged Configuration.Table.ScheduleShown instance HasElmEncoder Aeson.Value Configuration.Table.ScheduleShown
+deriving via Tagged Configuration.Table.ScheduleColumn instance HasElmType Configuration.Table.ScheduleColumn
+deriving via Tagged Configuration.Table.ScheduleColumn instance HasElmDecoder Aeson.Value Configuration.Table.ScheduleColumn
+deriving via Tagged Configuration.Table.ScheduleColumn instance HasElmEncoder Aeson.Value Configuration.Table.ScheduleColumn
+deriving via Tagged Configuration.Table.ProcessRows instance HasElmType Configuration.Table.ProcessRows
+deriving via Tagged Configuration.Table.ProcessRows instance HasElmDecoder Aeson.Value Configuration.Table.ProcessRows
+deriving via Tagged Configuration.Table.ProcessRows instance HasElmEncoder Aeson.Value Configuration.Table.ProcessRows
+deriving via Tagged Configuration.Table.ProcessShown instance HasElmType Configuration.Table.ProcessShown
+deriving via Tagged Configuration.Table.ProcessShown instance HasElmDecoder Aeson.Value Configuration.Table.ProcessShown
+deriving via Tagged Configuration.Table.ProcessShown instance HasElmEncoder Aeson.Value Configuration.Table.ProcessShown
+deriving via Tagged Configuration.Table.ProcessColumn instance HasElmType Configuration.Table.ProcessColumn
+deriving via Tagged Configuration.Table.ProcessColumn instance HasElmDecoder Aeson.Value Configuration.Table.ProcessColumn
+deriving via Tagged Configuration.Table.ProcessColumn instance HasElmEncoder Aeson.Value Configuration.Table.ProcessColumn
 deriving via Tagged Configuration.Zone.Zone instance HasElmType Configuration.Zone.Zone
 deriving via Tagged Configuration.Zone.Zone instance HasElmDecoder Aeson.Value Configuration.Zone.Zone
 deriving via Tagged Configuration.Zone.Zone instance HasElmEncoder Aeson.Value Configuration.Zone.Zone
