@@ -10,6 +10,7 @@ packages:
     rules
     gen-elm
     gateway
+    tables/back
 
 tests: True
 

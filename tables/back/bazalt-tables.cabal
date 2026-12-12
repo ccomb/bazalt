@@ -1,0 +1,57 @@
+cabal-version:      3.4
+name:               bazalt-tables
+version:            0.1.0.0
+synopsis: Shows the tables of a Bazalt journal, read for one agent
+license:            Apache-2.0
+author:              Christophe Combelles
+maintainer:          ccomb@free.fr
+
+source-repository head
+    type: git
+    location: https://github.com/ccomb/bazalt
+
+common warnings
+    -- No optimization level here: a flag in this file would win over the
+    -- project file, and the level follows what the build is for (see
+    -- gen-cabal-config.sh).
+    ghc-options: -Wall -Wredundant-constraints -Wunused-packages -Wincomplete-record-selectors
+
+common rtsdefaults
+    ghc-options: -threaded -rtsopts -with-rtsopts=-N
+
+executable tables
+    import:           warnings, rtsdefaults
+    main-is:          Main.hs
+    other-modules:
+        Tables.Ask
+    hs-source-dirs:   src
+    build-depends:
+        base >= 4.17
+        , aeson >= 2.1
+        , bytestring
+        , http-client
+        , http-types
+        , optparse-applicative
+        , text
+        , uuid
+        , wai
+        , warp
+    default-language:    GHC2021
+
+test-suite bazalt-tables-test
+    import:           warnings
+    type:             exitcode-stdio-1.0
+    main-is:          Spec.hs
+    other-modules:
+        Tables.Ask
+        , AskSpec
+    hs-source-dirs:   test, src
+    build-tool-depends: hspec-discover:hspec-discover
+    build-depends:
+        base >= 4.17
+        , aeson
+        , hspec
+        , http-types
+        , text
+        , uuid
+    default-language: GHC2021

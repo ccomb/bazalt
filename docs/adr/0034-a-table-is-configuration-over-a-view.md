@@ -54,7 +54,8 @@ direction of every flow depends on the agent one looks from
 agent it is read for", never one agent. A user is an agent of its own
 ([ADR 0012](0012-users-as-agents.md)), and it reads the tables of the
 company it works for: the agent a table is read for is given with each
-reading, apart from the author of a request.
+reading, apart from the author of a request. The reading service is
+started for one agent and reads every table for it.
 
 **Rows are kept by their direction and by what they name.** A table keeps
 the rows where the agent it is read for provides, or receives, or both. It
@@ -106,7 +107,7 @@ The reading service holds the token of the gateway, with which anyone can
 write as any agent. It must reach the gateway on the same machine.
 
 Nothing says yet which agents a user may read a table for: whoever reaches
-the reading service reads the tables for any agent. The rights of each
+a reading service reads every table for the agent it was started for. The rights of each
 user ([ADR 0012](0012-users-as-agents.md)) and what a partner may see
 ([ADR 0015](0015-flow-direction-depends-on-viewer.md)) are still to be
 decided, and a reading service must not be opened to a partner before.

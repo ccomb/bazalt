@@ -49,6 +49,20 @@ services:
     ports:
       - "127.0.0.1:8082:8082"
 
+  # Needs BAZALT_GATEWAY_TOKEN and, in BAZALT_TABLES_AGENT, the identifier of
+  # the agent the tables are read for: without them it says so and stops.
+  # Whoever reaches it reads every table of that agent: it stays on localhost.
+  tables:
+    image: bazalt
+    command: sh -c 'exec /srv/tables/tables -d tables --host 0.0.0.0 --gateway_host gateway --agent "$$BAZALT_TABLES_AGENT"'
+    environment:
+      - BAZALT_GATEWAY_TOKEN
+      - BAZALT_TABLES_AGENT
+    depends_on:
+      - gateway
+    ports:
+      - "127.0.0.1:8083:8083"
+
 volumes:
   store:
   studio:

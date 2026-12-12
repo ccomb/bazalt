@@ -48,7 +48,7 @@ its reason, `docs/glossary.md` defines the REA notions,
   client's final UI. Where a client enters facts, its UI is built for it,
   on top of the capabilities. What it only reads is tables: configuration
   over the views, in its own words, that one reading service is to show
-  for every client (`docs/adr/0034`).
+  for every client (`docs/adr/0034`): `tables`.
 - **One journal** holds configuration facts and business facts in arrival
   order. Facts are validated in two stages: by the `message` types (always,
   offline included), then by a capability at sync time against the rest of
@@ -70,12 +70,13 @@ its reason, `docs/glossary.md` defines the REA notions,
 
 - `message/` — shared Haskell library: message and REA domain types. All services depend on it.
 - `rea/` — pure Haskell library: folds the journal into the REA state and answers what the studio computes from it (who is in a scope, what an expression is worth, how an item is named). For these it is a port of `studio/front/src/State.elm` and of the modules around it: a change of behaviour on one side goes with the same change on the other. The views over exchanges (what falls due, what each agent owns and holds, what a deal cost and earned) exist only here, for the gateway to serve (`docs/adr/0017`): they are not to be ported to the studio. Neither is `Rea.Rules`, which says whether a fact may enter the journal (`docs/adr/0018`).
-- `store/` — central event store and message router. WS server on **8081**. The only service others connect to.
+- `store/` — central event store and message router. WS server on **8081**. The only service the others connect to, but for the reading service, which asks the gateway.
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
 - `dumb/` — default processor: marks as `Processed` every fact that is not about identifiers, so that each `Requested` message gets its answer. Pure WS client of store.
 - `rules/` — the processor that checks: it folds the journal into the REA state and answers each request `Processed`, or `Error` with the sentence of `Rea.Rules` that says what to correct (`docs/adr/0018`). It takes the place of `dumb`: a solution runs one or the other, never both. Pure WS client of store.
 - `gateway/` — the API of the engine: one registry of operations, each served as an MCP tool and as an HTTP route, on **8082**, and called from its command line. An interface of the store, with no journal of its own.
+- `tables/` — the reading service (`docs/adr/0034`): `back/` (Haskell, HTTP on **8083**) and `front/` (Elm page). It lists the tables of the journal and shows one, read for the agent it was started for. A client of the gateway, with no journal: it writes nothing.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
 - `skills/` — what an AI agent follows to do a whole job with the engine, one folder per skill with its `SKILL.md`.
@@ -89,14 +90,16 @@ cabal build store             # any single package, from the root
 cabal test all                # every test suite; the store's one runs its server on a free port
 ./lint.sh                     # hlint, then the ban on partial functions
 fourmolu --mode check $(git ls-files '*.hs')   # Haskell format check; -i formats in place
-elm-format --validate studio/front/src         # Elm format check; --yes formats in place
+elm-format --validate studio/front/src tables/front/src tables/front/tests   # Elm format check; --yes formats in place
 <svc>/rundev.sh               # run one service against ./data/messagestore.txt
 studio/rundev.sh              # build front + back, then run studio on :8080
 gateway/rundev.sh             # run the gateway on :8082; needs BAZALT_GATEWAY_TOKEN
+tables/rundev.sh --agent <id> # build the page, then show the tables of that agent on :8083; same token
 cabal run -v0 gateway -- list # the operations; describe <operation>, then call <operation> '<json>'
 studio/front/rundev.sh        # Elm live-reload via elm-go on :8080
 studio/front/review.sh        # elm-review --fix-all
 studio/front/test.sh          # the studio's tests (elm-test)
+tables/front/test.sh          # the tests of the page of the tables (elm-test)
 gen-elm/check.sh              # generated Elm matches the Haskell types, studio compiles
 gen-elm/roundtrip.sh          # random messages survive Haskell → Elm → Haskell
 ./build.docker.sh             # docker image (two-stage, COPY of local sources)
@@ -133,6 +136,8 @@ studio/back  ── ws :8081 ──►  store  ◄── ident
 (HTTP :8080 serves SPA)        ▲  ▲───── dumb, or rules
                                │
 MCP client, HTTP client ──► gateway (HTTP :8082)
+                               ▲
+browser ── HTTP :8083 ──►  tables/back
 ```
 
 Everything is JSON over WebSockets. Three levels of event sourcing: IndexedDB
@@ -236,6 +241,21 @@ identifiers: it writes the facts itself, and its description is all a
 language model knows of it. The modules under `Gateway/Catalogue/` gather
 them by what they do; the two invented cases are entered through them in
 `gateway/test/`. `write_facts` stays for what no operation says yet.
+
+**Reading service** (`tables/`): it shows the tables (`docs/adr/0034`) to
+whoever only reads. Its server answers three things: its page with its program, the list of
+the tables and one table. For the last two it calls `list_tables` and
+`read_table` of the gateway, with the token of `BAZALT_GATEWAY_TOKEN`, which
+never reaches the browser, and for the agent given at start-up with
+`--agent`: the browser names a table and nothing else, so no other operation
+of the gateway can be reached through it (`Tables.Ask`). It passes on the
+gateway's answer as it is, refusals included, but for a token the gateway
+refuses, which it reports as its own failure, and the page adds nothing up.
+The JSON of a table is the gateway's own, not a type of `message`: the
+decoders of the page are written by hand, and tested on answers a gateway
+gave: an agent that changes the answer of `read_table` or of `list_tables`
+changes them too. Whoever reaches the service reads every table of its agent, so it
+listens on localhost unless `--host` says otherwise.
 
 **What `rules` checks**: each fact against the state of the facts accepted
 before it, in the order the store received them. `docs/adr/0018` says what

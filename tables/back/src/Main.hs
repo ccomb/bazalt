@@ -1,0 +1,106 @@
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | The reading service: it shows the tables of a journal, read for one
+agent (@docs\/adr\/0034@). It keeps no journal and writes no fact: it asks
+the gateway, with the gateway's token, which never leaves this program.
+-}
+module Main (main) where
+
+import Control.Exception (try)
+import Data.Aeson (Value, encode, object, (.=))
+import Data.ByteString.Char8 qualified as BC
+import Data.ByteString.Lazy qualified as BL
+import Data.String (fromString)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding (encodeUtf8)
+import Data.UUID (UUID)
+import Data.UUID qualified as UUID
+import Network.HTTP.Client qualified as Client
+import Network.HTTP.Types (Status, hAuthorization, hContentType, status200, status400, status401, status404, status502)
+import Network.Wai qualified as Wai
+import Network.Wai.Handler.Warp qualified as Warp
+import Options.Applicative
+import System.Environment (lookupEnv)
+import System.Exit (die)
+import Tables.Ask (Asked (..), Refused (..), asked, operation, sentence)
+
+data Options = Options
+    { dir :: FilePath
+    , host :: String
+    , port :: Int
+    , agent :: UUID
+    , gatewayHost :: String
+    , gatewayPort :: Int
+    }
+
+options :: Parser Options
+options =
+    Options
+        <$> strOption (short 'd' <> long "dir" <> value "." <> help "Directory containing the index file and the static directory")
+        <*> strOption (long "host" <> value "localhost" <> help "IP or hostname to listen to. Whoever reaches it reads every table of the agent. [default: localhost]")
+        <*> option auto (long "port" <> short 'p' <> metavar "PORT" <> value 8083 <> help "Port number to listen to. [default: 8083]")
+        <*> option (maybeReader UUID.fromString) (long "agent" <> metavar "UUID" <> help "Identifier of the agent the tables are read for")
+        <*> strOption (long "gateway_host" <> value "localhost" <> help "Hostname of the gateway. [default: localhost]")
+        <*> option auto (long "gateway_port" <> metavar "GATEWAY_PORT" <> value 8082 <> help "Port of the gateway. [default: 8082]")
+
+-- | How to reach the gateway: where it is, and the token every request carries.
+data Gateway = Gateway Client.Manager Client.Request
+
+{- | Ask the gateway for one operation, and give its status and its body as
+they are. A token the gateway refuses is the service's own fault, not the
+reader's: the gateway's sentence about it is not passed on.
+-}
+call :: Gateway -> Text -> Value -> IO Wai.Response
+call (Gateway manager base) named input =
+    either unreachable passedOn <$> try (Client.httpLbs request manager)
+  where
+    request =
+        base
+            { Client.method = "POST"
+            , Client.path = "/api/v1/" <> encodeUtf8 named
+            , Client.requestBody = Client.RequestBodyLBS (encode input)
+            }
+    passedOn response
+        | Client.responseStatus response == status401 =
+            refuse status502 "gateway_refused" "The gateway refuses the token of the reading service: the tables cannot be read until it is started with the right one."
+        | otherwise = json (Client.responseStatus response) (Client.responseBody response)
+    -- the exception is not shown: it holds the request
+    unreachable :: Client.HttpException -> Wai.Response
+    unreachable _ = refuse status502 "gateway_unreachable" "The gateway cannot be reached: the tables cannot be read until it runs."
+
+json :: Status -> BL.ByteString -> Wai.Response
+json status = Wai.responseLBS status [(hContentType, "application/json")]
+
+-- | A refusal in the shape the gateway gives its own.
+refuse :: Status -> Text -> Text -> Wai.Response
+refuse status code message = json status (encode (object ["error" .= object ["code" .= code, "message" .= message]]))
+
+app :: Options -> Gateway -> Wai.Application
+app o gateway request respond =
+    respond =<< case asked (Wai.requestMethod request) (Wai.pathInfo request) of
+        Right Page -> pure (Wai.responseFile status200 [(hContentType, "text/html")] (o.dir <> "/index.html") Nothing)
+        Right Script -> pure (Wai.responseFile status200 [(hContentType, "text/javascript")] (o.dir <> "/static/app.js") Nothing)
+        Right (Reading reading) -> uncurry (call gateway) (operation o.agent reading)
+        Left refused -> pure $ case refused of
+            NoSuchAddress -> refuse status404 "not_found" (sentence refused)
+            NotAnIdentifier _ -> refuse status400 "invalid_input" (sentence refused)
+
+nonBlank :: Text -> Maybe Text
+nonBlank text = if T.null text then Nothing else Just text
+
+main :: IO ()
+main = do
+    o <- execParser (info (options <**> helper) (fullDesc <> progDesc "Shows the tables of a journal, read for one agent" <> header "Bazalt tables"))
+    -- read as the gateway reads it: the blank around it dropped, and a blank one refused
+    secret <- maybe (die "BAZALT_GATEWAY_TOKEN must hold the token of the gateway.") (pure . encodeUtf8) . (nonBlank . T.strip . T.pack =<<) =<< lookupEnv "BAZALT_GATEWAY_TOKEN"
+    manager <- Client.newManager Client.defaultManagerSettings
+    let base =
+            Client.defaultRequest
+                { Client.host = BC.pack o.gatewayHost
+                , Client.port = o.gatewayPort
+                , Client.requestHeaders = [(hAuthorization, "Bearer " <> secret), (hContentType, "application/json")]
+                }
+    putStrLn ("Bazalt tables, read for the agent " <> UUID.toString o.agent <> ", serving on http://" <> o.host <> ":" <> show o.port <> "/")
+    Warp.runSettings (Warp.setHost (fromString o.host) (Warp.setPort o.port Warp.defaultSettings)) (app o (Gateway manager base))

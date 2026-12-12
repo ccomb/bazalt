@@ -30,13 +30,15 @@ COPY rules /srv/rules
 COPY studio /srv/studio
 COPY gen-elm /srv/gen-elm
 COPY gateway /srv/gateway
+COPY tables /srv/tables
 
 # The image ships: its binaries are built at the highest level.
 RUN BAZALT_OPT_LEVEL=2 ./gen-cabal-config.sh
 RUN cabal build all
-RUN cabal install studio store ident dumb rules gateway --installdir=build --install-method=copy
+RUN cabal install studio store ident dumb rules gateway tables --installdir=build --install-method=copy
 
 RUN cd studio/front && ./build.sh -o
+RUN tables/front/build.sh -o
 
 
 FROM debian:bookworm-slim
@@ -60,6 +62,8 @@ COPY --from=build /srv/build/ident /srv/ident/
 COPY --from=build /srv/build/dumb /srv/dumb/
 COPY --from=build /srv/build/rules /srv/rules/
 COPY --from=build /srv/build/gateway /srv/gateway/
+COPY --from=build /srv/tables/build /srv/tables
+COPY --from=build /srv/build/tables /srv/tables/
 COPY entrypoint.sh /srv/
 WORKDIR /srv/
 VOLUME /srv/store/data
