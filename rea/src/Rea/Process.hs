@@ -12,6 +12,7 @@ module Rea.Process (
     Sold (..),
     Margin (..),
     summary,
+    summaries,
     Key (..),
     At (..),
     split,
@@ -19,7 +20,10 @@ module Rea.Process (
 
 import Commitment.Fulfilment (Fulfilment (..))
 import Control.Monad (unless)
+import Data.Bifunctor (bimap)
 import Data.Containers.ListUtils (nubOrd)
+import Data.Either (partitionEithers)
+import Data.Foldable (traverse_)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Time.Calendar (Day)
@@ -32,6 +36,7 @@ import Rea.Balance (Balance (..), Stocked (..), balances, stockedBy, unitOf)
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
 import Rea.Exchange (Links (..), known, links, lookupEvent, lookupEventType, moved, valueOf)
+import Rea.Hierarchy (isAscendantOf)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
@@ -105,7 +110,15 @@ summary s agent currency process = do
     known s (TType TType.Agent) agent
     known s (HType HType.ResourceType) currency
     known s (TType TType.Process) process
-    taken <- traverse (\r -> (r,) <$> lookupEvent s r.event) [r | r <- Map.elems s.reconciliations, r.process == process]
+    summing s agent currency [r | r <- Map.elems s.reconciliations, r.process == process]
+
+{- | The summary of what a process takes, for an agent and in a currency.
+Given the journal, the agent and the currency only, it reads the terms of
+the journal once for every process summed up after.
+-}
+summing :: State -> UUID -> UUID -> [Reconciliation] -> Either Problem Summary
+summing s agent currency = \takes -> do
+    taken <- traverse (\r -> (r,) <$> lookupEvent s r.event) takes
     pieces <- traverse piece [(r, e) | (r, e) <- taken, agent `elem` [e.provider, e.receiver]]
     let side back end = [p | (e, kind, p) <- pieces, handsBack kind.transfers == back, end e == agent]
         (received, givenBack) = (side False (.receiver), side True (.provider))
@@ -133,6 +146,21 @@ handsBack = \case
     Rights -> False
     Control -> False
     RightsBack -> True
+
+{- | Every process the agent took part in, each with its summary, and apart
+those that cannot be summed up, each with what is missing. With a process
+type, only the processes of that type or of a type below it.
+-}
+summaries :: State -> UUID -> UUID -> Maybe UUID -> Either Problem ([(UUID, Problem)], [(UUID, Summary)])
+summaries s agent currency type_ = do
+    known s (TType TType.Agent) agent
+    known s (HType HType.ResourceType) currency
+    traverse_ (known s (HType HType.ProcessType)) type_
+    pure (filter (tookPart . snd) <$> partitionEithers [bimap (p,) (p,) (sumUp (Map.findWithDefault [] p taken)) | p <- Map.keys s.processes, all (isAscendantOf s p) type_])
+  where
+    sumUp = summing s agent currency
+    taken = Map.fromListWith (flip (<>)) [(r.process, [r]) | r <- Map.elems s.reconciliations]
+    tookPart x = not (null x.received && null x.givenBack && null x.provided && null x.takenBack)
 
 {- | How much of each thing moved and stayed moved: what went one way, less
 what came back. A thing that came back in full, or that only came back, did

@@ -287,6 +287,13 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         (at ["cost"] answer, at ["revenue"] answer) `shouldBe` (n 21528, n 16560)
         map (\field -> at ["margin", field] answer) ["bought", "unit_cost", "sold_quantity", "cost_of_sold", "margin"] `shouldBe` [n 18000, n 1.196, n 7200, n 8611.20, n 7948.80]
 
+    it "lists every deal with its cost and its margin for the importer, and with what its storage brought in for the keeper" $ \(d, told) -> do
+        answer <- ask d "process_summaries" ["agent" .= told.soleil, "valued_in" .= told.euro]
+        [(at ["cost"] row, at ["margin", "margin"] row, at ["no_margin"] row == Null) | row <- rowsAt ["rows"] answer] `shouldMatchList` [(n 21528, n 7948.80, True), (n 2954, Null, False)]
+        rowsAt ["problems"] answer `shouldBe` []
+        kept <- ask d "process_summaries" ["agent" .= told.quai, "valued_in" .= told.euro]
+        [(at ["process", "name"] row, at ["cost"] row, at ["revenue"] row) | row <- rowsAt ["rows"] kept] `shouldMatchList` [("D1", n 0, n 288), ("D2", n 0, n 54)]
+
     it "sums up the second deal, of which nothing is sold yet" $ \(d, told) -> do
         answer <- ask d "process_summary" ["process" .= told.d2, "agent" .= told.soleil, "valued_in" .= told.euro]
         (at ["cost"] answer, at ["margin"] answer, at ["no_margin"] answer /= Null) `shouldBe` (n 2954, Null, True)
