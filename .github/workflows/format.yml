@@ -36,5 +36,5 @@ jobs:
       - uses: actions/checkout@v7
       - name: Read the pinned versions
         run: grep -E '^[A-Z_]+=' versions.env >> "$GITHUB_ENV"
-      - name: Check the studio sources
-        run: npx --yes "elm-format@$ELM_FORMAT_VERSION" --validate studio/front/src
+      - name: Check the sources of the studio and of the page of the tables
+        run: npx --yes "elm-format@$ELM_FORMAT_VERSION" --validate studio/front/src tables/front/src tables/front/tests

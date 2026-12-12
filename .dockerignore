@@ -7,3 +7,4 @@ studio/build
 **/data
 **/node_modules
 **/elm-stuff
+tables/build

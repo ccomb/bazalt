@@ -100,3 +100,8 @@ jobs:
 
       - name: Test the studio
         run: studio/front/test.sh
+
+      - name: Build and test the page of the tables
+        run: |
+          tables/front/build.sh
+          tables/front/test.sh

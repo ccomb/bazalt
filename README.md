@@ -23,6 +23,7 @@ The ontology, in `message/`, guarantees that neither a user nor an AI agent can 
 - `store/` — central event store and orchestrator (WebSocket server on port 8081).
 - `studio/` — the configuration tool, enough to try a solution: `back/` (Haskell, serves the SPA and relays browser ↔ store on port 8080) and `front/` (Elm SPA doing event sourcing in the browser via IndexedDB).
 - `gateway/` — the API of the engine, for AI agents and programs: each operation is an MCP tool, an HTTP route (port 8082) and a subcommand of its command line.
+- `tables/` — the reading service: it shows a client its tables, in its own words, read for one agent (port 8083). It asks the gateway and writes nothing.
 - `ident/` — identifier capability (invoice, contract or quote numbers). `dumb/` — default capability, answering every fact that is not about identifiers.
 - `rules/` — the capability that checks each fact against the journal and refuses it with a reason: a payment for a commitment that does not exist, a delivery of more than was called. It takes the place of `dumb`: a solution runs one or the other, never both.
 
@@ -41,6 +42,7 @@ ident/rundev.sh         # run the identifier service
 dumb/rundev.sh          # run the placeholder processor
 rules/rundev.sh         # or, in its place, the processor that checks each fact
 gateway/rundev.sh       # run the API and MCP server on :8082 (set BAZALT_GATEWAY_TOKEN first)
+tables/rundev.sh --agent <identifier>   # show the tables of that agent on http://localhost:8083 (same token)
 ./build.docker.sh       # build the Docker image
 ./run.compose.sh        # run the full stack with docker compose
 ```
