@@ -324,6 +324,7 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         toPay <- tableNamed d "À payer"
         answer <- ask d "read_table" ["table" .= toPay, "agent" .= told.soleil]
         at ["headings"] answer `shouldBe` toJSON ["Échéance" :: Text, "Fournisseur", "Reste dû"]
+        at ["agent", "name"] answer `shouldBe` "Soleil Import"
         let groups = rowsAt ["groups"] answer
             total group = sum [amount | [_, _, euros] <- [rowsAt ["totals"] group], Number amount <- map (at ["amount"]) (rowsAt [] euros)]
         -- every party the importer owes euros to, itself never, each once and with the euros left to pay it
