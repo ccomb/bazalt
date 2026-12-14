@@ -204,14 +204,6 @@ story d = do
             void $ event purchaseCredited (soleil, ratna) reduction 1 "2026-06-22" [(back, 1)] (Just d1)
     pure Told{lowered, soleil, quai, france, switzerland, euro, pallet, givreVolume, calls, storageInvoice, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
 
--- | The identifier of the one table of that name.
-tableNamed :: Desk -> Text -> IO Value
-tableNamed d name = do
-    listed <- ask d "list_tables" ["named" =: name]
-    case rowsAt ["tables"] listed of
-        [table] -> pure (at ["id"] table)
-        tables -> fail ("expected one table named " <> show name <> ", found " <> show (length tables))
-
 {- | A line of a schedule as the case writes it: the day, the currency, the
 way and the amount. The lines of one day come in the order of the identifiers
 of their currencies, which the desk draws at random: they are sorted here.
@@ -311,7 +303,6 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         [(at ["process", "name"] row, at ["cost"] row, at ["revenue"] row) | row <- rowsAt ["rows"] kept] `shouldMatchList` [("D1", n 0, n 288), ("D2", n 0, n 54)]
 
     it "reads a table of what the importer has to pay in euros, under the client's headings, gathered by the party to pay" $ \(d, told) -> do
-        let headed column heading = object ["column" =: column, "heading" =: heading]
         void . news d "add_table" $
             [ "name" =: "À payer"
             , "schedule"
@@ -381,7 +372,6 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         refused d "add_table" ["name" =: "Rien", "schedule" .= object ["partner_within" .= told.euro, "columns" .= [headed "due" "Échéance"]]] `shouldReturn` Just "invalid input"
 
     it "reads a table of the deals with their cost and their margin, totalled, and takes it back" $ \(d, told) -> do
-        let headed column heading = object ["column" =: column, "heading" =: heading]
         void . news d "add_table" $
             ["name" =: "Affaires", "processes" .= object ["valued_in" .= told.euro, "columns" .= [headed "process" "Affaire", headed "cost" "Coût", headed "margin" "Marge"]]]
         deals <- tableNamed d "Affaires"

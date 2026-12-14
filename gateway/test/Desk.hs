@@ -13,6 +13,8 @@ module Desk (
     refused,
     at,
     rowsAt,
+    tableNamed,
+    headed,
     (=:),
     n,
     fires,
@@ -113,6 +115,18 @@ at path value = foldl (\inner key -> fromMaybe Null (parseMaybe parseJSON inner 
 -- | The items of a list a value holds under a path.
 rowsAt :: [Key] -> Value -> [Value]
 rowsAt path = fromMaybe [] . parseMaybe parseJSON . at path
+
+-- | The identifier of the one table of that name.
+tableNamed :: Desk -> Text -> IO Value
+tableNamed d name = do
+    listed <- ask d "list_tables" ["named" =: name]
+    case rowsAt ["tables"] listed of
+        [table] -> pure (at ["id"] table)
+        tables -> fail ("expected one table named " <> show name <> ", found " <> show (length tables))
+
+-- | A column of a table under the heading a client reads.
+headed :: Text -> Text -> Value
+headed column heading = object ["column" =: column, "heading" =: heading]
 
 (=:) :: Key -> Text -> Pair
 key =: text = key .= text
