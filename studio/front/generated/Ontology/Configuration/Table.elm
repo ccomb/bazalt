@@ -10,6 +10,8 @@ module Ontology.Configuration.Table exposing
     , ScheduleRows
     , ScheduleShown
     , Side(..)
+    , StatementRows
+    , StatementShown
     , Table
     , askedDecoder
     , askedEncoder
@@ -33,6 +35,10 @@ module Ontology.Configuration.Table exposing
     , scheduleShownEncoder
     , sideDecoder
     , sideEncoder
+    , statementRowsDecoder
+    , statementRowsEncoder
+    , statementShownDecoder
+    , statementShownEncoder
     , tableDecoder
     , tableEncoder
     )
@@ -42,6 +48,7 @@ import Json.Decode.Pipeline
 import Json.Encode
 import Maybe.Extra
 import Ontology.Configuration.Table.FollowUpColumn
+import Ontology.Configuration.Table.StatementColumn
 import Prng.Uuid
 
 
@@ -70,6 +77,7 @@ type Rows
     = FromSchedule { schedule : ScheduleRows }
     | FromProcesses { processes : ProcessRows }
     | FromFollowUps { followUps : FollowUpRows }
+    | FromStatement { statement : StatementRows }
 
 
 rowsEncoder : Rows -> Json.Encode.Value
@@ -91,6 +99,12 @@ rowsEncoder a =
             Json.Encode.object
                 [ ( "type", Json.Encode.string "FromFollowUps" )
                 , ( "followUps", followUpRowsEncoder b.followUps )
+                ]
+
+        FromStatement b ->
+            Json.Encode.object
+                [ ( "type", Json.Encode.string "FromStatement" )
+                , ( "statement", statementRowsEncoder b.statement )
                 ]
 
 
@@ -116,6 +130,12 @@ rowsDecoder =
                         Json.Decode.map FromFollowUps
                             (Json.Decode.succeed (\b -> { followUps = b })
                                 |> Json.Decode.Pipeline.required "followUps" followUpRowsDecoder
+                            )
+
+                    "FromStatement" ->
+                        Json.Decode.map FromStatement
+                            (Json.Decode.succeed (\b -> { statement = b })
+                                |> Json.Decode.Pipeline.required "statement" statementRowsDecoder
                             )
 
                     _ ->
@@ -445,6 +465,39 @@ followUpRowsDecoder =
         |> Json.Decode.Pipeline.required "opens" (Json.Decode.nullable Prng.Uuid.decoder)
 
 
+type alias StatementRows =
+    { side : Maybe Side
+    , partnerWithin : Maybe Prng.Uuid.Uuid
+    , resourceTypeWithin : Maybe Prng.Uuid.Uuid
+    , openOnly : Bool
+    , shown : List StatementShown
+    , gatheredBy : Maybe Ontology.Configuration.Table.StatementColumn.StatementColumn
+    }
+
+
+statementRowsEncoder : StatementRows -> Json.Encode.Value
+statementRowsEncoder a =
+    Json.Encode.object
+        [ ( "side", Maybe.Extra.unwrap Json.Encode.null sideEncoder a.side )
+        , ( "partnerWithin", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.partnerWithin )
+        , ( "resourceTypeWithin", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.resourceTypeWithin )
+        , ( "openOnly", Json.Encode.bool a.openOnly )
+        , ( "shown", Json.Encode.list statementShownEncoder a.shown )
+        , ( "gatheredBy", Maybe.Extra.unwrap Json.Encode.null Ontology.Configuration.Table.StatementColumn.statementColumnEncoder a.gatheredBy )
+        ]
+
+
+statementRowsDecoder : Json.Decode.Decoder StatementRows
+statementRowsDecoder =
+    Json.Decode.succeed StatementRows
+        |> Json.Decode.Pipeline.required "side" (Json.Decode.nullable sideDecoder)
+        |> Json.Decode.Pipeline.required "partnerWithin" (Json.Decode.nullable Prng.Uuid.decoder)
+        |> Json.Decode.Pipeline.required "resourceTypeWithin" (Json.Decode.nullable Prng.Uuid.decoder)
+        |> Json.Decode.Pipeline.required "openOnly" Json.Decode.bool
+        |> Json.Decode.Pipeline.required "shown" (Json.Decode.list statementShownDecoder)
+        |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.StatementColumn.statementColumnDecoder)
+
+
 type alias FollowUpShown =
     { column : Ontology.Configuration.Table.FollowUpColumn.FollowUpColumn
     , heading : String
@@ -463,6 +516,27 @@ followUpShownDecoder : Json.Decode.Decoder FollowUpShown
 followUpShownDecoder =
     Json.Decode.succeed FollowUpShown
         |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.FollowUpColumn.followUpColumnDecoder
+        |> Json.Decode.Pipeline.required "heading" Json.Decode.string
+
+
+type alias StatementShown =
+    { column : Ontology.Configuration.Table.StatementColumn.StatementColumn
+    , heading : String
+    }
+
+
+statementShownEncoder : StatementShown -> Json.Encode.Value
+statementShownEncoder a =
+    Json.Encode.object
+        [ ( "column", Ontology.Configuration.Table.StatementColumn.statementColumnEncoder a.column )
+        , ( "heading", Json.Encode.string a.heading )
+        ]
+
+
+statementShownDecoder : Json.Decode.Decoder StatementShown
+statementShownDecoder =
+    Json.Decode.succeed StatementShown
+        |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.StatementColumn.statementColumnDecoder
         |> Json.Decode.Pipeline.required "heading" Json.Decode.string
 
 

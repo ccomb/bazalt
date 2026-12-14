@@ -24,6 +24,7 @@ library
         , Gateway.Catalogue.Number
         , Gateway.Catalogue.Record
         , Gateway.Catalogue.FollowUpColumn
+        , Gateway.Catalogue.StatementColumn
         , Gateway.Catalogue.Table
         , Gateway.Catalogue.View
         , Gateway.Cli

@@ -10,6 +10,7 @@ not exist. It shows at least one column.
 module Configuration.Table where
 
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
+import Configuration.Table.StatementColumn (StatementColumn)
 import Control.Monad ((>=>))
 import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Aeson.Types (Parser)
@@ -31,6 +32,7 @@ data Rows
     = FromSchedule {schedule :: ScheduleRows}
     | FromProcesses {processes :: ProcessRows}
     | FromFollowUps {followUps :: FollowUpRows}
+    | FromStatement {statement :: StatementRows}
     deriving (Generic, Data, Show, Eq, Ord)
 
 -- | What the agent a table is read for does in a row.
@@ -114,6 +116,27 @@ data FollowUpRows = FollowUpRows
 data FollowUpShown = FollowUpShown {column :: FollowUpColumn, heading :: Text}
     deriving (Generic, Data, Show, Eq, Ord)
 
+{- | What the agent the table is read for and each other agent owe each
+other, one row per partner, resource type and way: the schedule added up,
+with what was handed over beyond any promise.
+-}
+data StatementRows = StatementRows
+    { side :: Maybe Side
+    -- ^ Only what the agent provides, or only what it receives.
+    , partnerWithin :: Maybe UUID
+    -- ^ Only the rows whose other agent is this one, is of this agent type or is in this group.
+    , resourceTypeWithin :: Maybe UUID
+    -- ^ Only the rows counted in this resource type, in one below it or in one of this group.
+    , openOnly :: Bool
+    -- ^ Only the rows with something left or handed over beyond any promise.
+    , shown :: [StatementShown]
+    , gatheredBy :: Maybe StatementColumn
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data StatementShown = StatementShown {column :: StatementColumn, heading :: Text}
+    deriving (Generic, Data, Show, Eq, Ord)
+
 {- | Where what a view is asked with comes from: nothing is asked and every
 row is kept, or the table fixes it, or whoever reads the table gives it.
 -}
@@ -148,8 +171,12 @@ instance ToJSON ProcessShown where toJSON = genericToJSON taggedOptions
 instance FromJSON ProcessColumn where parseJSON = genericParseJSON taggedOptions
 instance ToJSON ProcessColumn where toJSON = genericToJSON taggedOptions
 instance FromJSON FollowUpRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance FromJSON StatementRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
 instance ToJSON FollowUpRows where toJSON = genericToJSON taggedOptions
+instance ToJSON StatementRows where toJSON = genericToJSON taggedOptions
 instance FromJSON FollowUpShown where parseJSON = genericParseJSON taggedOptions
+instance FromJSON StatementShown where parseJSON = genericParseJSON taggedOptions
 instance ToJSON FollowUpShown where toJSON = genericToJSON taggedOptions
+instance ToJSON StatementShown where toJSON = genericToJSON taggedOptions
 instance FromJSON Asked where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Asked where toJSON = genericToJSON taggedOptions

@@ -46,7 +46,7 @@ import Rea.Schedule qualified as Schedule (Origin (..))
 import Rea.Scope (kindOf)
 import Rea.State (State (..))
 import Rea.Statement (statement)
-import Rea.Statement qualified as Statement (Account (..))
+import Rea.Statement qualified as Statement (Account (..), open, remaining)
 import Rea.Terms (Created (..), Outcome (..), outcomes)
 import Type (Type (TType))
 import Typed.Type qualified as TType
@@ -308,11 +308,11 @@ statementView =
                         , way = wayOf a.way
                         , promised = shown a.promised
                         , settled = shown a.settled
-                        , left = shown (a.promised - a.settled)
+                        , left = shown (Statement.remaining a)
                         , unpromised = shown a.unpromised
                         }
             _ <- found "agent" s.agents i.agent
-            pure Accounts{accounts = map line (filter (\a -> i.openOnly /= Just True || a.promised /= a.settled || a.unpromised /= 0) accounts), problems = told problems}
+            pure Accounts{accounts = map line (filter (\a -> i.openOnly /= Just True || Statement.open a) accounts), problems = told problems}
         )
 
 -- ---------------------------------------------------------------------------

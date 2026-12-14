@@ -7,6 +7,8 @@ up per partner, with what was handed over beyond any promise.
 -}
 module Rea.Statement (
     Account (..),
+    remaining,
+    open,
     statement,
 ) where
 
@@ -40,6 +42,14 @@ data Account = Account
     -}
     }
     deriving (Eq, Show)
+
+-- | What of the promises of an account is not settled yet.
+remaining :: Account -> Rational
+remaining account = account.promised - account.settled
+
+-- | Whether an account still has something to settle, or something handed over beyond any promise.
+open :: Account -> Bool
+open account = remaining account /= 0 || account.unpromised /= 0
 
 {- | The accounts of an agent with each agent it promised to, was promised by,
 or exchanged with. The problems are those of the whole schedule.

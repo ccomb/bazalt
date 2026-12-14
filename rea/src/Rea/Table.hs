@@ -22,8 +22,9 @@ module Rea.Table (
 
 import Commitment.Commitment qualified as Commitment (Commitment (..))
 import Configuration (Configuration (..))
-import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Table (..))
+import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
+import Configuration.Table.StatementColumn qualified as Stated
 import Contract.Contract qualified as Contract (Contract (..))
 import Control.Monad (unless)
 import Data.Containers.ListUtils (nubOrd)
@@ -37,6 +38,7 @@ import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
 import Rea.Balance (Stocked (..), stockedBy, unitOf)
 import Rea.Calendar (dayOf)
+import Rea.Due qualified as Due (Way (..))
 import Rea.Exchange (FollowUp (..), known, leftToCall, leftToFulfil)
 import Rea.Exchange qualified as Exchange (followUps)
 import Rea.Hierarchy (groupLineage, groupsOn, isAscendantOf)
@@ -46,6 +48,7 @@ import Rea.Process qualified as Process (Margin (..), Sold (..), whyNoMargin)
 import Rea.Schedule (Row (..), Schedule (..), contractOfRow)
 import Rea.Schedule qualified as Schedule (schedule)
 import Rea.State (ConfigKey (TableKey), State (..))
+import Rea.Statement qualified as Statement (Account (..), open, remaining, statement)
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -114,6 +117,7 @@ readWithContract :: Table -> Bool
 readWithContract table = case table.rows of
     FromSchedule _ -> False
     FromProcesses _ -> False
+    FromStatement _ -> False
     FromFollowUps asked -> case asked.contract of
         AtReading -> True
         Every -> False
@@ -176,6 +180,36 @@ sheet s day agent given table = do
                     , unread =
                         [(TType TType.Commitment, c.uuid, describe problem) | (c, problem) <- failed]
                             <> [(TType TType.Commitment, c.uuid, "The agent is party to a call made within this commitment and not to the commitment itself: a table that keeps one way leaves it out.") | c <- aside]
+                    }
+        FromStatement asked -> do
+            unasked
+            traverse_ held asked.partnerWithin
+            traverse_ held asked.resourceTypeWithin
+            let (problems, accounts) = Statement.statement s agent
+                provides account = case account.way of
+                    Due.Provides -> True
+                    Due.Receives -> False
+                kept account =
+                    all (\case Provides -> provides account; Receives -> not (provides account)) asked.side
+                        && all (within account.partner) asked.partnerWithin
+                        && all (within account.resourceType) asked.resourceTypeWithin
+                        && (not asked.openOnly || Statement.open account)
+                cell account = \case
+                    Stated.Provider -> Names (TType TType.Agent) (if provides account then agent else account.partner)
+                    Stated.Receiver -> Names (TType TType.Agent) (if provides account then account.partner else agent)
+                    Stated.Partner -> Names (TType TType.Agent) account.partner
+                    Stated.ResourceType -> Names (HType HType.ResourceType) account.resourceType
+                    Stated.Promised -> Counts account.promised account.resourceType
+                    Stated.Settled -> Counts account.settled account.resourceType
+                    Stated.Remaining -> Counts (Statement.remaining account) account.resourceType
+                    Stated.Unpromised -> Counts account.unpromised account.resourceType
+            pure
+                Sheet
+                    { name = table.name
+                    , headings = map (.heading) asked.shown
+                    , gathered = gather (isJust asked.side) (\account -> cell account <$> asked.gatheredBy) (\account -> Line (map (cell account . (.column)) asked.shown) Nothing) (filter kept accounts)
+                    , problems
+                    , unread = []
                     }
         FromSchedule asked -> do
             unasked

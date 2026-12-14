@@ -9,7 +9,7 @@ views then give the figures of the case.
 module MembersSpec (spec) where
 
 import Control.Monad (void)
-import Data.Aeson (Value (String), object, toJSON, (.=))
+import Data.Aeson (Value (Null, String), object, toJSON, (.=))
 import Data.Aeson.Types (Pair)
 import Data.Foldable (for_)
 import Data.Scientific (Scientific)
@@ -180,6 +180,25 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         answer <- ask d "statement" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31", "open_only" .= True]
         [(at ["partner", "name"] row, at ["way"] row, at ["left"] row, at ["unpromised"] row) | row <- rowsAt ["accounts"] answer]
             `shouldMatchList` [(String "Blaise", String "receives", n 0, n 20), (String "Chloé", String "receives", n 120, n 0)]
+
+    it "shows the association who still owes and who paid too much, in its own words" $ \(d, told) -> do
+        void . write d "add_table" $
+            [ "name" =: "Soldes des membres"
+            , "statement"
+                .= object
+                    [ "way" =: "receives"
+                    , "open_only" .= True
+                    , "columns" .= [headed "partner" "Membre", headed "promised" "Cotisation", headed "settled" "Payé", headed "remaining" "Reste dû", headed "unpromised" "Payé en trop"]
+                    ]
+            ]
+        balances <- tableNamed d "Soldes des membres"
+        answer <- ask d "read_table" ["table" .= balances, "agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
+        [(at ["item", "name"] who, map (at ["amount"]) amounts) | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group, who : amounts <- [rowsAt ["cells"] row]]
+            `shouldMatchList` [("Blaise", [n 180, n 180, n 0, n 20]), ("Chloé", [n 120, n 0, n 120, n 0])]
+        [map (at ["amount"]) (rowsAt [] totals) | group <- rowsAt ["groups"] answer, totals <- rowsAt ["totals"] group] `shouldBe` [[], [n 300], [n 180], [n 120], [n 20]]
+        [at ["opens"] row | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group] `shouldSatisfy` all (== Null)
+        refused d "read_table" ["table" .= balances, "agent" .= told.jardiniers, "with" .= told.blaise] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "statement" .= object ["columns" .= [headed "partner" "Membre"]], "schedule" .= object ["columns" .= [headed "due" "Échéance"]]] `shouldReturn` Just "invalid input"
 
     it "tells the 20 € Blaise paid in excess" $ \(d, told) -> do
         answer <- ask d "event_follow_up" ["event" .= told.blaisePaid]

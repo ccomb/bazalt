@@ -30,6 +30,7 @@ library
         , Configuration
         , Configuration.Table
         , Configuration.Table.FollowUpColumn
+        , Configuration.Table.StatementColumn
         , Configuration.Zone
         , Configuration.Zone.Fragment
         , Contract.Contract
