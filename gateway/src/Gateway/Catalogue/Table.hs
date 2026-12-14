@@ -17,7 +17,7 @@ import Control.Monad (unless, void, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.Foldable (traverse_)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (catMaybes, fromMaybe)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -27,6 +27,7 @@ import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, found, present, ref, resourceTypeKind, seenOn, shown, today, unprocessable)
 import Gateway.Catalogue.FollowUpColumn (FollowUpColumn, followUpColumn)
+import Gateway.Catalogue.StatementColumn (StatementColumn, statementColumn)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid, query)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (Configured, Unconfigured))
@@ -99,11 +100,27 @@ data FollowUpsAsked = FollowUpsAsked
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed FollowUpsAsked
 
+data StatementHeaded = StatementHeaded {column :: StatementColumn, heading :: Text}
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed StatementHeaded
+
+data StatementAsked = StatementAsked
+    { way :: Maybe Way
+    , partnerWithin :: Maybe UUID
+    , resourceTypeWithin :: Maybe UUID
+    , openOnly :: Maybe Bool
+    , columns :: [StatementHeaded]
+    , gatheredBy :: Maybe StatementColumn
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed StatementAsked
+
 data AddTable = AddTable
     { name :: Text
     , schedule :: Maybe ScheduleAsked
     , processes :: Maybe ProcessesAsked
     , followUps :: Maybe FollowUpsAsked
+    , statement :: Maybe StatementAsked
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddTable
@@ -150,7 +167,7 @@ addTable =
             , title = "Add a table shown to a client"
             , description =
                 "Add a table: a view of the engine under the client's own words, read later with read_table for any agent. Give its \"name\" and exactly one of \
-                \\"schedule\", \"processes\" or \"follow_ups\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
+                \\"schedule\", \"processes\", \"follow_ups\" or \"statement\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
                 \and \"gathered_by\", the column whose value gathers the rows (the supplier, or the due date, day by day), with a total per group. \
                 \\"schedule\" is what falls due between the agent the table is read for and the others: \"way\" keeps what it \"provides\" (what it has to pay or deliver) \
                 \or what it \"receives\"; \"partner_within\" keeps the rows whose other party is of that agent type or in that group (the suppliers); \
@@ -166,6 +183,10 @@ addTable =
                 \and named among the problems with one. \
                 \\"opens\", in \"schedule\" and in \"follow_ups\", is the table a row opens: one made with \"contract_at_reading\", read with the contract of the row \
                 \(a line of what is due opens where its contract stands). A row in no contract opens nothing. \
+                \\"statement\" is one row per other agent (\"partner\"), resource type and way, as statement gives them: what is \"promised\" between the two, \
+                \\"settled\", \"remaining\", and \"unpromised\", which is what was handed over beyond any promise (a payment in excess). \
+                \It keeps rows by \"way\", \"partner_within\" and \"resource_type_within\" as \"schedule\" does, and with \"open_only\": true \
+                \only those with something remaining or unpromised. Its rows open no table: a line gathers several contracts. \
                 \The identifier of the table is the \"uuid\" under \"table\" in the fact written. A table computes nothing: a figure no column gives is not a table's to give."
             }
         ( \context s (i :: AddTable) -> do
@@ -173,8 +194,7 @@ addTable =
                     target <- tableOf s u
                     unless (readWithContract target) $
                         Left (InvalidInput "\"opens\" names a table that does not follow the contract given when it is read: a row has only its contract to open a table with.")
-            rows <- case (i.schedule, i.processes, i.followUps) of
-                (Just asked, Nothing, Nothing) -> do
+                scheduled asked = do
                     traverse_ (keptBy s "partner_within" [agentKind, HType HType.AgentType, TType TType.Group]) asked.partnerWithin
                     traverse_ (keptBy s "resource_type_within" [resourceTypeKind, TType TType.Group]) asked.resourceTypeWithin
                     when (null asked.columns) (Left noColumn)
@@ -188,7 +208,7 @@ addTable =
                             , gatheredBy = scheduleColumn <$> asked.gatheredBy
                             , opens = asked.opens
                             }
-                (Nothing, Just asked, Nothing) -> do
+                processed asked = do
                     present s resourceTypeKind asked.valuedIn
                     traverse_ (present s (HType HType.ProcessType)) asked.type_
                     when (null asked.columns) (Left noColumn)
@@ -199,7 +219,7 @@ addTable =
                             , shown = [Table.ProcessShown (processColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = processColumn <$> asked.gatheredBy
                             }
-                (Nothing, Nothing, Just asked) -> do
+                followed asked = do
                     contract <- case (asked.contract, fromMaybe False asked.contractAtReading) of
                         (Nothing, False) -> Right Table.Every
                         (Just u, False) -> Table.Fixed u <$ found "contract" s.contracts u
@@ -215,14 +235,27 @@ addTable =
                             , gatheredBy = followUpColumn <$> asked.gatheredBy
                             , opens = asked.opens
                             }
-                (Nothing, Nothing, Nothing) -> Left oneView
-                (Just _, Just _, _) -> Left oneView
-                (Just _, _, Just _) -> Left oneView
-                (_, Just _, Just _) -> Left oneView
+                stated asked = do
+                    traverse_ (keptBy s "partner_within" [agentKind, HType HType.AgentType, TType TType.Group]) asked.partnerWithin
+                    traverse_ (keptBy s "resource_type_within" [resourceTypeKind, TType TType.Group]) asked.resourceTypeWithin
+                    when (null asked.columns) (Left noColumn)
+                    pure . Table.FromStatement $
+                        Table.StatementRows
+                            { side = side <$> asked.way
+                            , partnerWithin = asked.partnerWithin
+                            , resourceTypeWithin = asked.resourceTypeWithin
+                            , openOnly = fromMaybe False asked.openOnly
+                            , shown = [Table.StatementShown (statementColumn c.column) c.heading | c <- asked.columns]
+                            , gatheredBy = statementColumn <$> asked.gatheredBy
+                            }
+            -- a table is made from one view
+            rows <- case catMaybes [scheduled <$> i.schedule, processed <$> i.processes, followed <$> i.followUps, stated <$> i.statement] of
+                [one] -> one
+                _ -> Left oneView
             pure [Configured (TableDisplay Table.Table{uuid = derivedUuid context "table", name = i.name, rows})]
         )
   where
-    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\" or \"follow_ups\", and one only."
+    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\", \"follow_ups\" or \"statement\", and one only."
     side = \case
         Provides -> Table.Provides
         Receives -> Table.Receives

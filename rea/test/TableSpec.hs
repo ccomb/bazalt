@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -5,16 +6,19 @@ module TableSpec (spec) where
 
 import Commitment.Commitment (Commitment (within))
 import Configuration (Configuration (TableDisplay))
-import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Table (..))
+import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
+import Configuration.Table.StatementColumn qualified as Stated
 import Data.Containers.ListUtils (nubOrd)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isNothing)
 import Data.UUID (UUID)
 import Importer
 import Payload (Payload (AddedCommitment, Configured))
+import Rea.Due qualified as Due (Way (..))
 import Rea.Problem (Problem (KeptByNothing, Missing, OpensNothing, ReadWithNothing, ReadWithTooMuch))
 import Rea.State qualified as State (State (..))
+import Rea.Statement qualified as Statement (Account (..), open, remaining, statement)
 import Rea.Table (Cell (..), Gathered (..), Line (..), Opened (..), Sheet (..), readWithContract, sheet)
 import Test.Hspec
 import Type (Type (..))
@@ -85,6 +89,14 @@ spec = do
                 read_ s target = (\computed -> (all (all (isNothing . (.opens)) . (.rows)) computed.gathered, OpensNothing target `elem` computed.problems)) <$> sheet s (day 6 30) soleil Nothing (due target)
             read_ importer (nth 9101) `shouldBe` Right (True, True)
             read_ (importerWith [Configured (TableDisplay (promised Every))]) (nth 9101) `shouldBe` Right (True, True)
+        it "shows the statement of an agent: one row per partner and resource type, kept by way and by what is open" $ do
+            let stated openOnly = Table (nth 9105) "Soldes" (FromStatement (StatementRows (Just Provides) Nothing (Just euro) openOnly [StatementShown Stated.Partner "Fournisseur", StatementShown Stated.Remaining "Reste dû"] Nothing))
+                expected keep = [[Names (TType TType.Agent) a.partner, Counts (Statement.remaining a) euro] | a <- snd (Statement.statement importer soleil), a.resourceType == euro, isProvided a.way, keep a]
+                isProvided = \case Due.Provides -> True; Due.Receives -> False
+            rowsOf Nothing (stated False) `shouldBe` Right (expected (const True))
+            rowsOf Nothing (stated True) `shouldBe` Right (expected Statement.open)
+            expected Statement.open `shouldSatisfy` \open -> not (null open) && length open < length (expected (const True))
+            rowsOf (Just saleContract) (stated False) `shouldBe` Left ReadWithTooMuch
         it "tells which tables are read with a contract" $
             map readWithContract [promised AtReading, promised Every, promised (Fixed saleContract), inEuros Nothing Nothing] `shouldBe` [True, False, False, False]
     describe "a table of what the importer has to pay in euros" $ do

@@ -12,6 +12,7 @@ import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
 import Configuration.Table qualified as Table
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
+import Configuration.Table.StatementColumn (StatementColumn)
 import Configuration.Zone (Zone)
 import Configuration.Zone.Fragment qualified as Zone
 import Contract.Contract (Contract)
@@ -230,5 +231,8 @@ instance Arbitrary Table.FollowUpRows where arbitrary = (\(Table.FollowUpRows co
 instance Arbitrary Table.FollowUpShown where arbitrary = genericArbitraryU
 instance Arbitrary Table.Asked where arbitrary = genericArbitraryU
 instance Arbitrary FollowUpColumn where arbitrary = genericArbitraryU
+instance Arbitrary Table.StatementRows where arbitrary = (\(Table.StatementRows side partner resourceType openOnly shown gathered) column -> Table.StatementRows side partner resourceType openOnly (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.StatementShown where arbitrary = genericArbitraryU
+instance Arbitrary StatementColumn where arbitrary = genericArbitraryU
 instance Arbitrary Zone where arbitrary = genericArbitraryU
 instance Arbitrary Zone.Fragment where arbitrary = genericArbitraryU
