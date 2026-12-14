@@ -139,6 +139,34 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
     it "knows on 31 March what each paid towards the fee and what is left to pay" $ \(d, told) ->
         followed d told ["as_of" =: "2026-03-31"] `shouldReturn` [(n 240, n 240, n 0), (n 180, n 180, n 0), (n 120, n 0, n 120)]
 
+    it "shows the association its fees in its own words, and each line opens the membership it comes from" $ \(d, told) -> do
+        void . write d "add_table" $
+            ["name" =: "Adhésion", "follow_ups" .= object ["contract_at_reading" .= True, "columns" .= [headed "resource_type" "Quoi", headed "promised" "Promis", headed "left_to_fulfil" "Reste"]]]
+        membership <- tableNamed d "Adhésion"
+        void . write d "add_table" $
+            [ "name" =: "Cotisations"
+            , "schedule"
+                .= object
+                    [ "way" =: "receives"
+                    , "columns" .= [headed "partner" "Membre", headed "amount" "Cotisation", headed "settled" "Payé", headed "remaining" "Reste dû"]
+                    , "opens" .= membership
+                    ]
+            ]
+        fees <- tableNamed d "Cotisations"
+        let figures answer = [(at ["item", "name"] who, map (at ["amount"]) amounts) | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group, who : amounts <- [rowsAt ["cells"] row]]
+        answer <- ask d "read_table" ["table" .= fees, "agent" .= told.jardiniers]
+        figures answer `shouldMatchList` [("Ada", [n 240, n 240, n 0]), ("Blaise", [n 180, n 180, n 0]), ("Chloé", [n 120, n 0, n 120])]
+        [map (at ["amount"]) (rowsAt [] totals) | group <- rowsAt ["groups"] answer, totals <- rowsAt ["totals"] group] `shouldBe` [[], [n 540], [n 420], [n 120]]
+        -- the line of Chloé opens her membership: the membership she was granted, and the fee she has yet to pay
+        opened <- case [at ["opens"] row | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group, who : _ <- [rowsAt ["cells"] row], at ["item", "name"] who == "Chloé"] of
+            [link] -> ask d "read_table" ["table" .= at ["table"] link, "agent" .= told.jardiniers, "with" .= at ["with"] link]
+            links -> fail ("expected one line for Chloé, found " <> show (length links))
+        [(at ["item", "name"] what, at ["amount"] promised, at ["amount"] left) | group <- rowsAt ["groups"] opened, row <- rowsAt ["rows"] group, [what, promised, left] <- [rowsAt ["cells"] row]]
+            `shouldMatchList` [("Membership 2026", n 1, n 0), ("Euro", n 120, n 120)]
+        -- the same table read for Chloé is hers: what she receives is the membership the association granted her
+        hers <- ask d "read_table" ["table" .= fees, "agent" .= told.chloe]
+        figures hers `shouldBe` [("Les Jardiniers du Canal", [n 1, n 1, n 0])]
+
     it "gives in one statement, per member: the fee, what is paid towards it, what is left and what is paid in excess" $ \(d, told) -> do
         answer <- ask d "statement" ["agent" .= told.jardiniers, "as_of" =: "2026-03-31"]
         [ (at ["partner", "name"] row, at ["promised"] row, at ["settled"] row, at ["left"] row, at ["unpromised"] row)
