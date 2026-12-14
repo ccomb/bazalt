@@ -12,7 +12,8 @@ know their trade and not the engine, and turns it into that configuration.
 A worked example sits beside this file: the
 [requirements of a shared woodworking workshop](example/requirements.md),
 and [the report](example/report.md) a language model wrote after following
-the steps below on them.
+the steps below on them, before the step of the tables was written: it lays
+none down.
 
 ## What you need
 
@@ -116,16 +117,38 @@ with the document.
   changes on 1 January) is ended with `end_term`. An equivalence has no operation that takes it back: if one
   is wrong, say so in your report instead of writing facts by hand.
 
-## 5. Report
+## 5. Lay down the tables they read
+
+What they want to know (step 1) becomes tables, in their own words: a
+table is configuration like the rest, and it is what the reading service
+shows them.
+
+- One table for each thing they want to know, with `add_table`: its name
+  and the heading of each column are words of the document.
+- A table is read for the agent who looks at it: "what we have to pay" and
+  "what we are owed" are two tables, each keeping one way.
+- A table whose lines belong to contracts says which table they open: one
+  made with `contract_at_reading`, added first.
+- Read each table with `read_table`, for an agent of the document, and
+  compare it with an example of the document, as in step 4.
+- A table computes nothing. A figure they want that no column gives is
+  never put in a table made to look like it. When a view gives it (ask the
+  views, as in step 4), the word is mapped and only its table is missing:
+  say so in your report, with the view that gives it. When no view gives
+  it, it goes with the words not mapped.
+
+## 6. Report
 
 - The table of words, notions and operations.
 - Each example: the figure of the document, the figure of the views.
+- The tables laid down, each with what the document asked that it answers,
+  and the tables missing, each with the view that gives its figure.
 - The words not mapped, each with its lead.
-- The rows for the glossary (step 6), when you cannot edit its file.
+- The rows for the glossary (step 7), when you cannot edit its file.
 - The questions for the authors of the document: a date not said, a
   rounding not said, two readings of one sentence.
 
-## 6. Enrich the glossary
+## 7. Enrich the glossary
 
 Add to `docs/business-to-rea.md` each new word that found its notion, and
 each word that did not, in its last section. The next document starts from
