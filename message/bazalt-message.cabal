@@ -31,6 +31,7 @@ library
         , Configuration.Table
         , Configuration.Table.FollowUpColumn
         , Configuration.Table.StatementColumn
+        , Configuration.Table.StockColumn
         , Configuration.Zone
         , Configuration.Zone.Fragment
         , Contract.Contract

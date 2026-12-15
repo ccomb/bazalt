@@ -37,6 +37,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | VAT charged and VAT recovered | Contract Type applied to every exchange: what it adds to a price, and two Commitments it creates, one from the seller to the State and one from the State to the buyer | the terms fire on an Event Type and on the types under it: what bears no tax is of a type that is not under it |
 | matching of payments | Fulfilment: the payment Event is assigned to the Commitments it settles, when it is recorded or later | what settles nothing shows as paid in excess; the book's Reconciliation, which matches two events, is absent |
 | cash schedule | view over Commitment and Due Date, per currency | computed by the gateway ([ADR 0017](adr/0017-views-in-the-gateway.md)) |
+| cash in hand | what an agent owns of a currency: the money it received minus the money it paid | the view `stock`, kept to the currencies: the same view as for goods. It is below zero while the journal holds no money the agent had before |
 | balance of a customer, of a supplier, what a member still owes | the same view added up per partner, with what was paid in excess | computed by the gateway |
 | incoterm | the moments when rights and control pass | [ADR 0021](adr/0021-rights-and-control.md), to be confirmed |
 | processing by a subcontractor | Conversion | |

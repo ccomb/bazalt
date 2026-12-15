@@ -10,6 +10,7 @@ module Rea.Balance (
     Stocked (..),
     Balance (..),
     balances,
+    inStock,
     Moved (..),
     movedBetween,
     stockedBy,
@@ -59,6 +60,10 @@ data Balance = Balance
 
 instance Semigroup Balance where
     a <> b = Balance (a.rights + b.rights) (a.control + b.control)
+
+-- | Whether an agent owns or holds something of what is counted.
+inStock :: Balance -> Bool
+inStock balance = balance.rights /= 0 || balance.control /= 0
 
 -- | The balances of every agent, per thing counted.
 balances :: State -> ([Problem], Map (UUID, Stocked) Balance)

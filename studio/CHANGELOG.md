@@ -7,6 +7,7 @@
 * The configuration lists the tables shown to a client, each by its name, those that follow commitments included
 * A table can say which table its rows open: the studio keeps it and does not show it
 * A table can be made from the statement of an agent: the studio lists it by its name like the others
+* A table can be made from what an agent owns and holds, goods or money: the studio lists it by its name like the others
 * A form that corrects an item says so in its title, where it said "Adding"
 * The page of a Resource Type shows its equivalences (a price, an exchange rate, a pallet in kilos) and defines one
 * An Event can be part of no process, like the payment of a tax: its form can be filled in with no Process Type, and a corrected Event leaves the processes that are no longer chosen

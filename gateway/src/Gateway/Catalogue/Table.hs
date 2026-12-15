@@ -28,6 +28,7 @@ import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, found, present, ref, resourceTypeKind, seenOn, shown, today, unprocessable)
 import Gateway.Catalogue.FollowUpColumn (FollowUpColumn, followUpColumn)
 import Gateway.Catalogue.StatementColumn (StatementColumn, statementColumn)
+import Gateway.Catalogue.StockColumn (StockColumn, stockColumn)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid, query)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (Configured, Unconfigured))
@@ -115,12 +116,25 @@ data StatementAsked = StatementAsked
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed StatementAsked
 
+data StockHeaded = StockHeaded {column :: StockColumn, heading :: Text}
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed StockHeaded
+
+data StockAsked = StockAsked
+    { resourceTypeWithin :: Maybe UUID
+    , columns :: [StockHeaded]
+    , gatheredBy :: Maybe StockColumn
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed StockAsked
+
 data AddTable = AddTable
     { name :: Text
     , schedule :: Maybe ScheduleAsked
     , processes :: Maybe ProcessesAsked
     , followUps :: Maybe FollowUpsAsked
     , statement :: Maybe StatementAsked
+    , stock :: Maybe StockAsked
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddTable
@@ -167,7 +181,7 @@ addTable =
             , title = "Add a table shown to a client"
             , description =
                 "Add a table: a view of the engine under the client's own words, read later with read_table for any agent. Give its \"name\" and exactly one of \
-                \\"schedule\", \"processes\", \"follow_ups\" or \"statement\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
+                \\"schedule\", \"processes\", \"follow_ups\", \"statement\" or \"stock\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
                 \and \"gathered_by\", the column whose value gathers the rows (the supplier, or the due date, day by day), with a total per group. \
                 \\"schedule\" is what falls due between the agent the table is read for and the others: \"way\" keeps what it \"provides\" (what it has to pay or deliver) \
                 \or what it \"receives\"; \"partner_within\" keeps the rows whose other party is of that agent type or in that group (the suppliers); \
@@ -187,6 +201,12 @@ addTable =
                 \\"settled\", \"remaining\", and \"unpromised\", which is what was handed over beyond any promise (a payment in excess). \
                 \It keeps rows by \"way\", \"partner_within\" and \"resource_type_within\" as \"schedule\" does, and with \"open_only\": true \
                 \only those with something remaining or unpromised. Its rows open no table: a line gathers several contracts. \
+                \\"stock\" is one row per thing the agent the table is read for owns or holds, as stock gives them: the \"resource\" when it is followed on its own (a lot), \
+                \its \"resource_type\", what the agent \"owns\" and what it \"holds\". \"resource_type_within\" keeps the rows counted in that resource type, in one below it \
+                \or in one of that group, and the lots put in that group themselves: the goods for a table of the stock, the lots of one cold room, the currencies for a table of the money the agent has. \
+                \A figure is what came in minus what went out since the first fact of the journal: money shows below zero when the journal holds none the agent had before its first payment. \
+                \Each row is counted in its own resource type: a table does not count kilos in pallets as stock does with \"counted_in\", \
+                \and a total adds up the lots of one resource type. Its rows open no table. \
                 \The identifier of the table is the \"uuid\" under \"table\" in the fact written. A table computes nothing: a figure no column gives is not a table's to give."
             }
         ( \context s (i :: AddTable) -> do
@@ -248,14 +268,23 @@ addTable =
                             , shown = [Table.StatementShown (statementColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = statementColumn <$> asked.gatheredBy
                             }
+                stocked asked = do
+                    traverse_ (keptBy s "resource_type_within" [resourceTypeKind, TType TType.Group]) asked.resourceTypeWithin
+                    when (null asked.columns) (Left noColumn)
+                    pure . Table.FromStock $
+                        Table.StockRows
+                            { resourceTypeWithin = asked.resourceTypeWithin
+                            , shown = [Table.StockShown (stockColumn c.column) c.heading | c <- asked.columns]
+                            , gatheredBy = stockColumn <$> asked.gatheredBy
+                            }
             -- a table is made from one view
-            rows <- case catMaybes [scheduled <$> i.schedule, processed <$> i.processes, followed <$> i.followUps, stated <$> i.statement] of
+            rows <- case catMaybes [scheduled <$> i.schedule, processed <$> i.processes, followed <$> i.followUps, stated <$> i.statement, stocked <$> i.stock] of
                 [one] -> one
                 _ -> Left oneView
             pure [Configured (TableDisplay Table.Table{uuid = derivedUuid context "table", name = i.name, rows})]
         )
   where
-    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\", \"follow_ups\" or \"statement\", and one only."
+    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\", \"follow_ups\", \"statement\" or \"stock\", and one only."
     side = \case
         Provides -> Table.Provides
         Receives -> Table.Receives
