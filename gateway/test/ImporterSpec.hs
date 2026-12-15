@@ -31,6 +31,13 @@ data Told = Told
     , switzerland :: UUID
     , euro :: UUID
     , pallet :: UUID
+    , currencies :: UUID
+    -- ^ The group of the three currencies.
+    , purées :: UUID
+    , coldRoom :: UUID
+    {- ^ The group of lots that holds the lot A-01 alone.
+    ^ The group of the three purées.
+    -}
     , givreVolume :: UUID
     , calls :: [UUID]
     -- ^ The calls of Givre et Fils on its volume, oldest first.
@@ -76,7 +83,14 @@ story d = do
     [euro, dollar, franc, alphonso, kesar, apricot, pallet, seaFreight, roadFreight, storage, insurance, kilo] <-
         for ["Euro", "US dollar", "Swiss franc", "Alphonso mango purée", "Kesar mango purée", "Apricot purée", "Pallet", "Sea freight", "Road freight", "Storage", "Insurance", "Kilo"] $ \name ->
             new d "add_type" ["kind" =: "resource_type", "name" =: name]
+    family <- new d "add_group_type" ["name" =: "Family", "one_per_item" .= False]
+    [currencies, purées] <-
+        for [("Currencies", [euro, dollar, franc]), ("Purées", [alphonso, kesar, apricot])] $ \(name, members) -> do
+            group <- new d "add_group" ["name" =: name, "type" .= family, "holds" =: "resource_type"]
+            group <$ for_ members (\member -> write d "put_in_group" ["item" .= member, "group" .= group])
     lotA <- new d "add_resource" ["name" =: "A-01", "type" .= alphonso, "quantity" .= n 18000]
+    coldRoom <- new d "add_group" ["name" =: "Cold room 1", "type" .= family, "holds" =: "resource"]
+    void $ write d "put_in_group" ["item" .= lotA, "group" .= coldRoom]
     lotK <- new d "add_resource" ["name" =: "K-01", "type" .= kesar, "quantity" .= n 2000]
     for_ [(dollar, euro, 0.92, "2026-03-02"), (dollar, euro, 0.90, "2026-03-20"), (dollar, euro, 0.91, "2026-05-04"), (euro, franc, 0.95, "2026-06-01"), (pallet, alphonso, 900, "2026-01-01"), (pallet, kesar, 900, "2026-01-01"), (alphonso, kilo, 1, "2026-01-01"), (kesar, kilo, 1, "2026-01-01")] $ \(from, to, factor, since) ->
         write d "define_equivalence" ["from" .= from, "to" .= to, "factor" .= n factor, "since" =: since]
@@ -202,7 +216,7 @@ story d = do
             loweredContract <- new d "add_item" ["kind" =: "contract", "name" =: "Price lowered on the lot A-01", "type" .= plainTerms]
             (back, _) <- exchange loweredContract "2026-06-22" (promise goodsOrder (soleil, ratna) reduction 1 "2026-06-22") (promise moneyOwed (ratna, soleil) euro 540 "2026-07-22")
             void $ event purchaseCredited (soleil, ratna) reduction 1 "2026-06-22" [(back, 1)] (Just d1)
-    pure Told{lowered, soleil, quai, france, switzerland, euro, pallet, givreVolume, calls, storageInvoice, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
+    pure Told{lowered, soleil, quai, france, switzerland, euro, pallet, currencies, purées, coldRoom, givreVolume, calls, storageInvoice, d1, d2, terms = purchaseTerms, ordered = goodsOrder, payment, beyondCall, otherPurée, credited}
 
 {- | A line of a schedule as the case writes it: the day, the currency, the
 way and the amount. The lines of one day come in the order of the identifiers
@@ -278,6 +292,31 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         answer <- ask d "stock" ["agent" .= told.quai, "as_of" =: "2026-05-31", "counted_in" .= told.pallet, "round_up" .= True]
         [(at ["resource", "name"] row, at ["holds"] row) | row <- rowsAt ["rows"] answer, at ["resource"] row /= Null]
             `shouldMatchList` [("A-01", n 12), ("K-01", n 3)]
+
+    it "shows the importer its stock and its money in its own words: two tables of the same view" $ \(d, told) -> do
+        let stockOf name within = ["name" =: (name :: Text), "stock" .= object ["resource_type_within" .= (within :: UUID), "columns" .= [headed "resource" "Lot", headed "resource_type" "Produit", headed "owns" "À nous", headed "holds" "Chez nous"]]]
+            lines_ answer = [(at ["item", "name"] lot, at ["item", "name"] kind, at ["amount"] owns, at ["amount"] holds) | group <- rowsAt ["groups"] answer, [lot, kind, owns, holds] <- map (rowsAt ["cells"]) (rowsAt ["rows"] group)]
+        void (news d "add_table" (stockOf "Stock" told.purées))
+        void (news d "add_table" (stockOf "Trésorerie" told.currencies))
+        goods <- tableNamed d "Stock"
+        money <- tableNamed d "Trésorerie"
+        stocked <- ask d "read_table" ["table" .= goods, "agent" .= told.soleil, "as_of" =: "2026-05-31"]
+        lines_ stocked `shouldMatchList` [("A-01", "Alphonso mango purée", n 10800, n 0), ("K-01", "Kesar mango purée", n 2000, n 0)]
+        [map (sort . map (at ["amount"]) . rowsAt []) (rowsAt ["totals"] group) | group <- rowsAt ["groups"] stocked] `shouldBe` [[[], [], [n 2000, n 10800], [n 0, n 0]]]
+        [at ["opens"] row | group <- rowsAt ["groups"] stocked, row <- rowsAt ["rows"] group] `shouldSatisfy` all (== Null)
+        kept <- ask d "read_table" ["table" .= goods, "agent" .= told.quai, "as_of" =: "2026-05-31"]
+        lines_ kept `shouldMatchList` [("A-01", "Alphonso mango purée", n 0, n 10800), ("K-01", "Kesar mango purée", n 0, n 2000)]
+        void (news d "add_table" (stockOf "Chambre 1" told.coldRoom))
+        room <- tableNamed d "Chambre 1"
+        chilled <- ask d "read_table" ["table" .= room, "agent" .= told.soleil, "as_of" =: "2026-05-31"]
+        lines_ chilled `shouldBe` [("A-01", "Alphonso mango purée", n 10800, n 0)]
+        paid <- ask d "read_table" ["table" .= money, "agent" .= told.soleil, "as_of" =: "2026-05-31"]
+        -- the journal holds no money the importer had before its first payment: what it paid shows below zero
+        lines_ paid `shouldMatchList` [(Null, "Euro", n (-2000), n 0), (Null, "US dollar", n (-24600), n 0)]
+        refused d "read_table" ["table" .= goods, "agent" .= told.soleil, "with" .= told.euro] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "stock" .= object ["resource_type_within" .= told.soleil, "columns" .= [headed "owns" "À nous"]]] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "stock" .= object ["columns" .= ([] :: [Value])]] `shouldReturn` Just "invalid input"
+        traverse_ (\table -> news d "remove_table" ["table" .= table]) [goods, money, room]
 
     it "gives the position towards the French State, month by month" $ \(d, told) -> do
         answer <- ask d "position" ["agent" .= told.soleil, "towards" .= told.france]

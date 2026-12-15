@@ -13,6 +13,7 @@ import Configuration (Configuration)
 import Configuration.Table qualified as Table
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
 import Configuration.Table.StatementColumn (StatementColumn)
+import Configuration.Table.StockColumn (StockColumn)
 import Configuration.Zone (Zone)
 import Configuration.Zone.Fragment qualified as Zone
 import Contract.Contract (Contract)
@@ -234,5 +235,8 @@ instance Arbitrary FollowUpColumn where arbitrary = genericArbitraryU
 instance Arbitrary Table.StatementRows where arbitrary = (\(Table.StatementRows side partner resourceType openOnly shown gathered) column -> Table.StatementRows side partner resourceType openOnly (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
 instance Arbitrary Table.StatementShown where arbitrary = genericArbitraryU
 instance Arbitrary StatementColumn where arbitrary = genericArbitraryU
+instance Arbitrary Table.StockRows where arbitrary = (\(Table.StockRows resourceType shown gathered) column -> Table.StockRows resourceType (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.StockShown where arbitrary = genericArbitraryU
+instance Arbitrary StockColumn where arbitrary = genericArbitraryU
 instance Arbitrary Zone where arbitrary = genericArbitraryU
 instance Arbitrary Zone.Fragment where arbitrary = genericArbitraryU

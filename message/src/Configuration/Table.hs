@@ -11,6 +11,7 @@ module Configuration.Table where
 
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
 import Configuration.Table.StatementColumn (StatementColumn)
+import Configuration.Table.StockColumn (StockColumn)
 import Control.Monad ((>=>))
 import Data.Aeson (FromJSON (..), ToJSON (..), genericParseJSON, genericToJSON)
 import Data.Aeson.Types (Parser)
@@ -33,6 +34,7 @@ data Rows
     | FromProcesses {processes :: ProcessRows}
     | FromFollowUps {followUps :: FollowUpRows}
     | FromStatement {statement :: StatementRows}
+    | FromStock {stock :: StockRows}
     deriving (Generic, Data, Show, Eq, Ord)
 
 -- | What the agent a table is read for does in a row.
@@ -137,6 +139,21 @@ data StatementRows = StatementRows
 data StatementShown = StatementShown {column :: StatementColumn, heading :: Text}
     deriving (Generic, Data, Show, Eq, Ord)
 
+{- | What the agent the table is read for owns and what it holds, one row per
+thing counted: a resource followed on its own, or a resource type. Money is
+counted like the rest: what the agent received minus what it paid.
+-}
+data StockRows = StockRows
+    { resourceTypeWithin :: Maybe UUID
+    -- ^ Only the rows counted in this resource type, in one below it or in one of this group, and the lots of this group.
+    , shown :: [StockShown]
+    , gatheredBy :: Maybe StockColumn
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data StockShown = StockShown {column :: StockColumn, heading :: Text}
+    deriving (Generic, Data, Show, Eq, Ord)
+
 {- | Where what a view is asked with comes from: nothing is asked and every
 row is kept, or the table fixes it, or whoever reads the table gives it.
 -}
@@ -178,5 +195,9 @@ instance FromJSON FollowUpShown where parseJSON = genericParseJSON taggedOptions
 instance FromJSON StatementShown where parseJSON = genericParseJSON taggedOptions
 instance ToJSON FollowUpShown where toJSON = genericToJSON taggedOptions
 instance ToJSON StatementShown where toJSON = genericToJSON taggedOptions
+instance FromJSON StockRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance ToJSON StockRows where toJSON = genericToJSON taggedOptions
+instance FromJSON StockShown where parseJSON = genericParseJSON taggedOptions
+instance ToJSON StockShown where toJSON = genericToJSON taggedOptions
 instance FromJSON Asked where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Asked where toJSON = genericToJSON taggedOptions

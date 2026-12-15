@@ -31,7 +31,7 @@ import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, commitmentKind, found, processKind, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
-import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, movedBetween, stockedBy, unitOf)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedBetween, stockedBy, unitOf)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
 import Rea.Equivalence (convert)
@@ -524,7 +524,7 @@ stock =
             let s = seenOn i.asOf now
                 day = fromMaybe (today context) i.asOf
                 (uncounted, held) = balances s
-                wanted ((who, _), balance) = maybe True (== who) i.agent && (balance.rights /= 0 || balance.control /= 0)
+                wanted ((who, _), balance) = maybe True (== who) i.agent && inStock balance
                 rounded x = if i.roundUp == Just True then fromInteger (ceiling x) else x
                 counted what x = maybe (Right x) (\unit -> rounded <$> convert s day (unitOf what) unit x) i.countedIn
                 row ((who, what), balance) = do

@@ -6,15 +6,18 @@ module TableSpec (spec) where
 
 import Commitment.Commitment (Commitment (within))
 import Configuration (Configuration (TableDisplay))
-import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), Table (..))
+import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
 import Configuration.Table.StatementColumn qualified as Stated
+import Configuration.Table.StockColumn qualified as Stock
 import Data.Containers.ListUtils (nubOrd)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isNothing)
 import Data.UUID (UUID)
+import Hierarchy.Type qualified as HType
 import Importer
 import Payload (Payload (AddedCommitment, Configured))
+import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
 import Rea.Due qualified as Due (Way (..))
 import Rea.Problem (Problem (KeptByNothing, Missing, OpensNothing, ReadWithNothing, ReadWithTooMuch))
 import Rea.State qualified as State (State (..))
@@ -97,6 +100,15 @@ spec = do
             rowsOf Nothing (stated True) `shouldBe` Right (expected Statement.open)
             expected Statement.open `shouldSatisfy` \open -> not (null open) && length open < length (expected (const True))
             rowsOf (Just saleContract) (stated False) `shouldBe` Left ReadWithTooMuch
+        it "shows what an agent owns and holds: one row per lot or resource type, kept by what it is counted in" $ do
+            let stock within = Table (nth 9106) "Stock" (FromStock (StockRows within [StockShown Stock.Resource "Lot", StockShown Stock.ResourceType "Produit", StockShown Stock.Owns "À nous", StockShown Stock.Holds "Chez nous"] Nothing))
+                followed = \case Lot resource _ -> Names (TType TType.Resource) resource; Kind _ -> Blank
+                expected keep = [[followed what, Names (HType HType.ResourceType) (unitOf what), Counts b.rights (unitOf what), Counts b.control (unitOf what)] | ((who, what), b) <- Map.toList (snd (balances importer)), who == soleil, b.rights /= 0 || b.control /= 0, keep (unitOf what)]
+            rowsOf Nothing (stock Nothing) `shouldBe` Right (expected (const True))
+            rowsOf Nothing (stock (Just euro)) `shouldBe` Right (expected (== euro))
+            expected (== euro) `shouldSatisfy` \money -> not (null money) && length money < length (expected (const True))
+            rowsOf Nothing (stock (Just (nth 9199))) `shouldBe` Left (KeptByNothing (nth 9199))
+            rowsOf (Just saleContract) (stock Nothing) `shouldBe` Left ReadWithTooMuch
         it "tells which tables are read with a contract" $
             map readWithContract [promised AtReading, promised Every, promised (Fixed saleContract), inEuros Nothing Nothing] `shouldBe` [True, False, False, False]
     describe "a table of what the importer has to pay in euros" $ do

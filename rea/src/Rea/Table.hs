@@ -22,9 +22,10 @@ module Rea.Table (
 
 import Commitment.Commitment qualified as Commitment (Commitment (..))
 import Configuration (Configuration (..))
-import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), Table (..))
+import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
 import Configuration.Table.StatementColumn qualified as Stated
+import Configuration.Table.StockColumn qualified as Stock
 import Contract.Contract qualified as Contract (Contract (..))
 import Control.Monad (unless)
 import Data.Containers.ListUtils (nubOrd)
@@ -36,7 +37,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
-import Rea.Balance (Stocked (..), stockedBy, unitOf)
+import Rea.Balance (Balance (..), Stocked (..), balances, inStock, stockedBy, unitOf)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due (Way (..))
 import Rea.Exchange (FollowUp (..), known, leftToCall, leftToFulfil)
@@ -118,6 +119,7 @@ readWithContract table = case table.rows of
     FromSchedule _ -> False
     FromProcesses _ -> False
     FromStatement _ -> False
+    FromStock _ -> False
     FromFollowUps asked -> case asked.contract of
         AtReading -> True
         Every -> False
@@ -208,6 +210,34 @@ sheet s day agent given table = do
                     { name = table.name
                     , headings = map (.heading) asked.shown
                     , gathered = gather (isJust asked.side) (\account -> cell account <$> asked.gatheredBy) (\account -> Line (map (cell account . (.column)) asked.shown) Nothing) (filter kept accounts)
+                    , problems
+                    , unread = []
+                    }
+        FromStock asked -> do
+            unasked
+            traverse_ held asked.resourceTypeWithin
+            let (problems, counted) = balances s
+                cell (what, balance) = \case
+                    Stock.Resource -> case what of
+                        Lot lot _ -> Names (TType TType.Resource) lot
+                        Kind _ -> Blank
+                    Stock.ResourceType -> Names (HType HType.ResourceType) (unitOf what)
+                    Stock.Owns -> Counts balance.rights (unitOf what)
+                    Stock.Holds -> Counts balance.control (unitOf what)
+                -- a lot is kept for what it is in as for what its resource type is in
+                named = \case
+                    Lot lot kind -> [lot, kind]
+                    Kind kind -> [kind]
+            pure
+                Sheet
+                    { name = table.name
+                    , headings = map (.heading) asked.shown
+                    , gathered =
+                        gather
+                            True
+                            (\row -> cell row <$> asked.gatheredBy)
+                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
+                            [(what, balance) | ((who, what), balance) <- Map.toList counted, who == agent, inStock balance, all (\above -> any (`within` above) (named what)) asked.resourceTypeWithin]
                     , problems
                     , unread = []
                     }
