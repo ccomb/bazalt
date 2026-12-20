@@ -146,8 +146,21 @@ counted like the rest: what the agent received minus what it paid.
 data StockRows = StockRows
     { resourceTypeWithin :: Maybe UUID
     -- ^ Only the rows counted in this resource type, in one below it or in one of this group, and the lots of this group.
+    , countedIn :: Maybe Counted
+    -- ^ What every figure is converted into; without it each row is counted in its own resource type.
     , shown :: [StockShown]
     , gatheredBy :: Maybe StockColumn
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+{- | What figures are converted into, through the equivalences of the day
+they are read: kilos into pallets.
+-}
+data Counted = Counted
+    { unit :: UUID
+    -- ^ The resource type every figure is counted in.
+    , roundUp :: Bool
+    -- ^ Whether a started unit counts as a whole one, row by row.
     }
     deriving (Generic, Data, Show, Eq, Ord)
 
@@ -197,6 +210,8 @@ instance ToJSON FollowUpShown where toJSON = genericToJSON taggedOptions
 instance ToJSON StatementShown where toJSON = genericToJSON taggedOptions
 instance FromJSON StockRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
 instance ToJSON StockRows where toJSON = genericToJSON taggedOptions
+instance FromJSON Counted where parseJSON = genericParseJSON taggedOptions
+instance ToJSON Counted where toJSON = genericToJSON taggedOptions
 instance FromJSON StockShown where parseJSON = genericParseJSON taggedOptions
 instance ToJSON StockShown where toJSON = genericToJSON taggedOptions
 instance FromJSON Asked where parseJSON = genericParseJSON taggedOptions

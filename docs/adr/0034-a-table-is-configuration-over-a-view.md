@@ -130,7 +130,6 @@ Work this decision asks for, beyond the table itself:
 - no view gives the movements of one lot, changes of keeper included;
 - a line of a statement gathers several commitments and names none;
 - a line of what an agent owns and holds does not say who holds what it
-  owns, and is counted in its own resource type: a table does not say
-  yet what to count in, as the view does for kilos counted in pallets.
+  owns.
 
 Charts are left out until a table calls for one.

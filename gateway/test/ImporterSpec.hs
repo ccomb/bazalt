@@ -310,13 +310,31 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         room <- tableNamed d "Chambre 1"
         chilled <- ask d "read_table" ["table" .= room, "agent" .= told.soleil, "as_of" =: "2026-05-31"]
         lines_ chilled `shouldBe` [("A-01", "Alphonso mango purée", n 10800, n 0)]
+        -- the same goods counted in pallets, a started pallet being a pallet: what the stock operation gives for the keeper
+        void . news d "add_table" $
+            ["name" =: "Palettes", "stock" .= object ["counted_in" .= told.pallet, "round_up" .= True, "columns" .= [headed "resource" "Lot", headed "resource_type" "Produit", headed "owns" "À nous", headed "holds" "Chez nous"]]]
+        pallets <- tableNamed d "Palettes"
+        racked <- ask d "read_table" ["table" .= pallets, "agent" .= told.quai, "as_of" =: "2026-05-31"]
+        lines_ racked `shouldMatchList` [("A-01", "Alphonso mango purée", n 0, n 12), ("K-01", "Kesar mango purée", n 0, n 3)]
+        [map (map (\total -> (at ["amount"] total, at ["unit", "name"] total)) . rowsAt []) (rowsAt ["totals"] group) | group <- rowsAt ["groups"] racked] `shouldBe` [[[], [], [(n 0, "Pallet")], [(n 15, "Pallet")]]]
+        -- the table keeps every resource type: what the importer owns that is no lot (its money, a service it received) does not turn into pallets: it is left out and told
+        unturned <- ask d "read_table" ["table" .= pallets, "agent" .= told.soleil, "as_of" =: "2026-05-31"]
+        lines_ unturned `shouldMatchList` [("A-01", "Alphonso mango purée", n 12, n 0), ("K-01", "Kesar mango purée", n 3, n 0)]
+        uncounted <- ask d "stock" ["agent" .= told.soleil, "as_of" =: "2026-05-31"]
+        let others = [at ["resource_type", "name"] row | row <- rowsAt ["rows"] uncounted, at ["resource"] row == Null]
+        others `shouldContain` ["Euro"]
+        length (rowsAt ["problems"] unturned) `shouldBe` length others
+        [said | String said <- rowsAt ["problems"] unturned, "Euro: " `T.isPrefixOf` said] `shouldSatisfy` ((== 1) . length)
+        refused d "stock" ["agent" .= told.quai, "round_up" .= True] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "stock" .= object ["round_up" .= True, "columns" .= [headed "owns" "À nous"]]] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "stock" .= object ["counted_in" .= told.soleil, "columns" .= [headed "owns" "À nous"]]] `shouldReturn` Just "not found"
         paid <- ask d "read_table" ["table" .= money, "agent" .= told.soleil, "as_of" =: "2026-05-31"]
         -- the journal holds no money the importer had before its first payment: what it paid shows below zero
         lines_ paid `shouldMatchList` [(Null, "Euro", n (-2000), n 0), (Null, "US dollar", n (-24600), n 0)]
         refused d "read_table" ["table" .= goods, "agent" .= told.soleil, "with" .= told.euro] `shouldReturn` Just "invalid input"
         refused d "add_table" ["name" =: "Rien", "stock" .= object ["resource_type_within" .= told.soleil, "columns" .= [headed "owns" "À nous"]]] `shouldReturn` Just "invalid input"
         refused d "add_table" ["name" =: "Rien", "stock" .= object ["columns" .= ([] :: [Value])]] `shouldReturn` Just "invalid input"
-        traverse_ (\table -> news d "remove_table" ["table" .= table]) [goods, money, room]
+        traverse_ (\table -> news d "remove_table" ["table" .= table]) [goods, money, room, pallets]
 
     it "gives the position towards the French State, month by month" $ \(d, told) -> do
         answer <- ask d "position" ["agent" .= told.soleil, "towards" .= told.france]

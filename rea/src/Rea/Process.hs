@@ -21,6 +21,7 @@ module Rea.Process (
 ) where
 
 import Commitment.Fulfilment (Fulfilment (..))
+import Configuration.Table (Counted (..))
 import Control.Monad (unless)
 import Data.Bifunctor (bimap)
 import Data.Containers.ListUtils (nubOrd)
@@ -35,7 +36,7 @@ import Event.Event (Event (..))
 import EventType.EventType (EventType (..), Transfer (..))
 import Hierarchy.Type qualified as HType
 import Process.Reconcile (Reconciliation (..))
-import Rea.Balance (Balance (..), Stocked (..), balances, stockedBy, unitOf)
+import Rea.Balance (Balance (..), Stocked (..), balances, stockedBy, turned)
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
 import Rea.Exchange (Links (..), known, links, lookupEvent, lookupEventType, moved, valueOf)
@@ -251,4 +252,4 @@ split s key eventId = do
     count lot (day, stock) = case maybe 0 (.control) (Map.lookup (key.holder, lot) stock) of
         held
             | held <= 0 -> pure 0
-            | otherwise -> (if key.roundedUp then fromInteger . ceiling else id) <$> convert s day (unitOf lot) key.unit held
+            | otherwise -> turned s day (Counted key.unit key.roundedUp) lot held

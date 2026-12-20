@@ -6,7 +6,7 @@ module TableSpec (spec) where
 
 import Commitment.Commitment (Commitment (within))
 import Configuration (Configuration (TableDisplay))
-import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
+import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
 import Configuration.Table.StatementColumn qualified as Stated
 import Configuration.Table.StockColumn qualified as Stock
@@ -18,6 +18,7 @@ import Hierarchy.Type qualified as HType
 import Importer
 import Payload (Payload (AddedCommitment, Configured))
 import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
+import Rea.Balance qualified as Balance (countedIn)
 import Rea.Due qualified as Due (Way (..))
 import Rea.Problem (Problem (KeptByNothing, Missing, OpensNothing, ReadWithNothing, ReadWithTooMuch))
 import Rea.State qualified as State (State (..))
@@ -101,14 +102,25 @@ spec = do
             expected Statement.open `shouldSatisfy` \open -> not (null open) && length open < length (expected (const True))
             rowsOf (Just saleContract) (stated False) `shouldBe` Left ReadWithTooMuch
         it "shows what an agent owns and holds: one row per lot or resource type, kept by what it is counted in" $ do
-            let stock within = Table (nth 9106) "Stock" (FromStock (StockRows within [StockShown Stock.Resource "Lot", StockShown Stock.ResourceType "Produit", StockShown Stock.Owns "À nous", StockShown Stock.Holds "Chez nous"] Nothing))
+            let stock within counted = Table (nth 9106) "Stock" (FromStock (StockRows within counted [StockShown Stock.Resource "Lot", StockShown Stock.ResourceType "Produit", StockShown Stock.Owns "À nous", StockShown Stock.Holds "Chez nous"] Nothing))
                 followed = \case Lot resource _ -> Names (TType TType.Resource) resource; Kind _ -> Blank
                 expected keep = [[followed what, Names (HType HType.ResourceType) (unitOf what), Counts b.rights (unitOf what), Counts b.control (unitOf what)] | ((who, what), b) <- Map.toList (snd (balances importer)), who == soleil, b.rights /= 0 || b.control /= 0, keep (unitOf what)]
-            rowsOf Nothing (stock Nothing) `shouldBe` Right (expected (const True))
-            rowsOf Nothing (stock (Just euro)) `shouldBe` Right (expected (== euro))
+            rowsOf Nothing (stock Nothing Nothing) `shouldBe` Right (expected (const True))
+            rowsOf Nothing (stock (Just euro) Nothing) `shouldBe` Right (expected (== euro))
             expected (== euro) `shouldSatisfy` \money -> not (null money) && length money < length (expected (const True))
-            rowsOf Nothing (stock (Just (nth 9199))) `shouldBe` Left (KeptByNothing (nth 9199))
-            rowsOf (Just saleContract) (stock Nothing) `shouldBe` Left ReadWithTooMuch
+            rowsOf Nothing (stock (Just (nth 9199)) Nothing) `shouldBe` Left (KeptByNothing (nth 9199))
+            rowsOf (Just saleContract) (stock Nothing Nothing) `shouldBe` Left ReadWithTooMuch
+            -- counted in pallets of 900 kilos, a started one being a pallet: the lots stay, named by their own purée, and what no equivalence turns into pallets is left out and told
+            let inPallets = stock Nothing (Just (Counted pallet True))
+                pallets x = Counts (fromInteger (ceiling (x / 900 :: Rational))) pallet
+                lots = [[followed what, Names (HType HType.ResourceType) (unitOf what), pallets b.rights, pallets b.control] | ((who, what@(Lot _ _)), b) <- Map.toList (snd (balances importer)), who == soleil, b.rights /= 0 || b.control /= 0]
+                unturned = length (expected (const True)) - length lots
+            rowsOf Nothing inPallets `shouldBe` Right lots
+            (lots, unturned) `shouldSatisfy` \(some, others) -> not (null some) && others > 0
+            length . (.unread) <$> sheet importer (day 6 30) soleil Nothing inPallets `shouldBe` Right unturned
+            rowsOf Nothing (stock Nothing (Just (Counted (nth 9199) False))) `shouldBe` Left (Missing (HType HType.ResourceType) (nth 9199))
+            -- what the journal shows below zero is a started pallet too, not none
+            Balance.countedIn importer (day 6 30) (Counted pallet True) (Kind alphonso) (Balance (-500) 500) `shouldBe` Right (Balance (-1) 1)
         it "tells which tables are read with a contract" $
             map readWithContract [promised AtReading, promised Every, promised (Fixed saleContract), inEuros Nothing Nothing] `shouldBe` [True, False, False, False]
     describe "a table of what the importer has to pay in euros" $ do

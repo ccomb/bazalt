@@ -122,6 +122,8 @@ data StockHeaded = StockHeaded {column :: StockColumn, heading :: Text}
 
 data StockAsked = StockAsked
     { resourceTypeWithin :: Maybe UUID
+    , countedIn :: Maybe UUID
+    , roundUp :: Maybe Bool
     , columns :: [StockHeaded]
     , gatheredBy :: Maybe StockColumn
     }
@@ -205,8 +207,10 @@ addTable =
                 \its \"resource_type\", what the agent \"owns\" and what it \"holds\". \"resource_type_within\" keeps the rows counted in that resource type, in one below it \
                 \or in one of that group, and the lots put in that group themselves: the goods for a table of the stock, the lots of one cold room, the currencies for a table of the money the agent has. \
                 \A figure is what came in minus what went out since the first fact of the journal: money shows below zero when the journal holds none the agent had before its first payment. \
-                \Each row is counted in its own resource type: a table does not count kilos in pallets as stock does with \"counted_in\", \
-                \and a total adds up the lots of one resource type. Its rows open no table. \
+                \Each row is counted in its own resource type, and a total adds up the lots of one resource type. With \"counted_in\", what is owned and held is converted \
+                \into that resource type through the equivalences of the day the table is read (kilos into pallets), and every row adds up in one total; \"round_up\": true then counts \
+                \a started unit as a whole one, below zero as above, row by row, so a total is the sum of the rounded rows. The \"resource_type\" of a row stays its own, and \"resource_type_within\" \
+                \reads it before any conversion. A row that cannot be converted is left out, never shown as zero, and named among the problems with why. Its rows open no table. \
                 \The identifier of the table is the \"uuid\" under \"table\" in the fact written. A table computes nothing: a figure no column gives is not a table's to give."
             }
         ( \context s (i :: AddTable) -> do
@@ -270,10 +274,16 @@ addTable =
                             }
                 stocked asked = do
                     traverse_ (keptBy s "resource_type_within" [resourceTypeKind, TType TType.Group]) asked.resourceTypeWithin
+                    traverse_ (present s resourceTypeKind) asked.countedIn
                     when (null asked.columns) (Left noColumn)
+                    countedIn <- case (asked.countedIn, fromMaybe False asked.roundUp) of
+                        (Just unit, roundUp) -> Right (Just Table.Counted{unit, roundUp})
+                        (Nothing, False) -> Right Nothing
+                        (Nothing, True) -> Left (InvalidInput "\"round_up\" rounds what \"counted_in\" converts: give \"counted_in\" too, or leave \"round_up\" out.")
                     pure . Table.FromStock $
                         Table.StockRows
                             { resourceTypeWithin = asked.resourceTypeWithin
+                            , countedIn
                             , shown = [Table.StockShown (stockColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = stockColumn <$> asked.gatheredBy
                             }
