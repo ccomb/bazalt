@@ -27,6 +27,7 @@ import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, found, present, ref, resourceTypeKind, seenOn, shown, today, unprocessable)
 import Gateway.Catalogue.FollowUpColumn (FollowUpColumn, followUpColumn)
+import Gateway.Catalogue.MovementColumn (MovementColumn, movementColumn)
 import Gateway.Catalogue.PositionColumn (PositionColumn, positionColumn)
 import Gateway.Catalogue.StatementColumn (StatementColumn, statementColumn)
 import Gateway.Catalogue.StockColumn (StockColumn, stockColumn)
@@ -143,6 +144,22 @@ data PositionAsked = PositionAsked
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed PositionAsked
 
+data MovementHeaded = MovementHeaded {column :: MovementColumn, heading :: Text}
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed MovementHeaded
+
+data Since = StartOfMonth | StartOfYear
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed Since
+
+data MovementsAsked = MovementsAsked
+    { since :: Since
+    , resourceTypeWithin :: Maybe UUID
+    , columns :: [MovementHeaded]
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed MovementsAsked
+
 data AddTable = AddTable
     { name :: Text
     , schedule :: Maybe ScheduleAsked
@@ -151,6 +168,7 @@ data AddTable = AddTable
     , statement :: Maybe StatementAsked
     , stock :: Maybe StockAsked
     , position :: Maybe PositionAsked
+    , movements :: Maybe MovementsAsked
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddTable
@@ -197,8 +215,8 @@ addTable =
             , title = "Add a table shown to a client"
             , description =
                 "Add a table: a view of the engine under the client's own words, read later with read_table for any agent. Give its \"name\" and exactly one of \
-                \\"schedule\", \"processes\", \"follow_ups\", \"statement\", \"stock\" or \"position\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
-                \and \"gathered_by\", the column whose value gathers the rows (the supplier, or the due date, day by day), with a total per group. \
+                \\"schedule\", \"processes\", \"follow_ups\", \"statement\", \"stock\", \"position\" or \"movements\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
+                \and, but for \"movements\", \"gathered_by\", the column whose value gathers the rows (the supplier, or the due date, day by day), with a total per group. \
                 \\"schedule\" is what falls due between the agent the table is read for and the others: \"way\" keeps what it \"provides\" (what it has to pay or deliver) \
                 \or what it \"receives\"; \"partner_within\" keeps the rows whose other party is of that agent type or in that group (the suppliers); \
                 \\"resource_type_within\" keeps the rows of that resource type, of a type below it or in that group (the currencies, so that goods to deliver are left out). \
@@ -229,6 +247,10 @@ addTable =
                 \as position gives it: one row per \"month\" in which they arose and per \"resource_type\", with what the agent \"owes\", what it \"is_owed\" and the \"balance\" \
                 \(is owed minus owes: below zero when the agent has to pay). Towards a State this is the tax due, the tax recoverable and the position of each month. \
                 \A total adds up the months of a group: gathered by \"month\", each month has its own total and nothing adds them up. Its rows open no table. \
+                \\"movements\" is what the agent the table is read for \"received\" and what it \"provided\", each added up on its own as movements gives them, one row per \"resource_type\": \
+                \the money received this month, the money paid this year. \"since\" says the first day counted, from the day the table is read: \"start_of_month\" is the first day of its month \
+                \and \"start_of_year\" the first of January of its year; the last day counted is the day the table is read, so a past month is read as of its last day. \
+                \\"resource_type_within\" keeps the rows counted in that resource type, in one below it or in one of that group. It has no total, each row being one already, and its rows open no table. \
                 \The identifier of the table is the \"uuid\" under \"table\" in the fact written. A table computes nothing: a figure no column gives is not a table's to give."
             }
         ( \context s (i :: AddTable) -> do
@@ -314,14 +336,25 @@ addTable =
                             , shown = [Table.PositionShown (positionColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = positionColumn <$> asked.gatheredBy
                             }
+                passed asked = do
+                    traverse_ (keptBy s "resource_type_within" [resourceTypeKind, TType TType.Group]) asked.resourceTypeWithin
+                    when (null asked.columns) (Left noColumn)
+                    pure . Table.FromMovements $
+                        Table.MovementRows
+                            { since = case asked.since of
+                                StartOfMonth -> Table.StartOfMonth
+                                StartOfYear -> Table.StartOfYear
+                            , resourceTypeWithin = asked.resourceTypeWithin
+                            , shown = [Table.MovementShown (movementColumn c.column) c.heading | c <- asked.columns]
+                            }
             -- a table is made from one view
-            rows <- case catMaybes [scheduled <$> i.schedule, processed <$> i.processes, followed <$> i.followUps, stated <$> i.statement, stocked <$> i.stock, stood <$> i.position] of
+            rows <- case catMaybes [scheduled <$> i.schedule, processed <$> i.processes, followed <$> i.followUps, stated <$> i.statement, stocked <$> i.stock, stood <$> i.position, passed <$> i.movements] of
                 [one] -> one
                 _ -> Left oneView
             pure [Configured (TableDisplay Table.Table{uuid = derivedUuid context "table", name = i.name, rows})]
         )
   where
-    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\", \"follow_ups\", \"statement\", \"stock\" or \"position\", and one only."
+    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\", \"follow_ups\", \"statement\", \"stock\", \"position\" or \"movements\", and one only."
     side = \case
         Provides -> Table.Provides
         Receives -> Table.Receives
@@ -442,7 +475,8 @@ readTable =
                 \\"rows\" each row with its \"cells\", one per column, and under \"opens\", when it opens one, the \"table\" to read \"with\" that contract, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days, \
                 \of months or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
                 \A cell holds a \"day\", a \"month\" written like 2026-05, an \"item\" with its name, or an \"amount\" with the \"unit\" it is counted in; an empty cell holds nothing. \
-                \\"as_of\" reads the table as of a past day, as the view it is made from does. A row kept by a group is kept when its item is in that group on the day read: \
+                \\"as_of\" reads the table as of a past day, as the view it is made from does; for a table of movements it is the last day counted, and the day whose month or year the period starts with: \
+                \read as of the 10th, a month stops on the 10th. A row kept by a group is kept when its item is in that group on the day read: \
                 \\"as_of\", or today. \
                 \\"problems\" lists what could not be computed: a row that is missing is named there, never counted as zero, and so is a process whose margin cannot be worked out, \
                 \which its total then leaves out."

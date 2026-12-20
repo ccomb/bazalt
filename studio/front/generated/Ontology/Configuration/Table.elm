@@ -3,6 +3,8 @@ module Ontology.Configuration.Table exposing
     , Counted
     , FollowUpRows
     , FollowUpShown
+    , MovementRows
+    , MovementShown
     , PositionRows
     , PositionShown
     , ProcessColumn(..)
@@ -13,6 +15,7 @@ module Ontology.Configuration.Table exposing
     , ScheduleRows
     , ScheduleShown
     , Side(..)
+    , Since(..)
     , StatementRows
     , StatementShown
     , StockRows
@@ -26,6 +29,10 @@ module Ontology.Configuration.Table exposing
     , followUpRowsEncoder
     , followUpShownDecoder
     , followUpShownEncoder
+    , movementRowsDecoder
+    , movementRowsEncoder
+    , movementShownDecoder
+    , movementShownEncoder
     , positionRowsDecoder
     , positionRowsEncoder
     , positionShownDecoder
@@ -46,6 +53,8 @@ module Ontology.Configuration.Table exposing
     , scheduleShownEncoder
     , sideDecoder
     , sideEncoder
+    , sinceDecoder
+    , sinceEncoder
     , statementRowsDecoder
     , statementRowsEncoder
     , statementShownDecoder
@@ -63,6 +72,7 @@ import Json.Decode.Pipeline
 import Json.Encode
 import Maybe.Extra
 import Ontology.Configuration.Table.FollowUpColumn
+import Ontology.Configuration.Table.MovementColumn
 import Ontology.Configuration.Table.PositionColumn
 import Ontology.Configuration.Table.StatementColumn
 import Ontology.Configuration.Table.StockColumn
@@ -97,6 +107,7 @@ type Rows
     | FromStatement { statement : StatementRows }
     | FromStock { stock : StockRows }
     | FromPosition { position : PositionRows }
+    | FromMovements { movements : MovementRows }
 
 
 rowsEncoder : Rows -> Json.Encode.Value
@@ -136,6 +147,12 @@ rowsEncoder a =
             Json.Encode.object
                 [ ( "type", Json.Encode.string "FromPosition" )
                 , ( "position", positionRowsEncoder b.position )
+                ]
+
+        FromMovements b ->
+            Json.Encode.object
+                [ ( "type", Json.Encode.string "FromMovements" )
+                , ( "movements", movementRowsEncoder b.movements )
                 ]
 
 
@@ -181,6 +198,12 @@ rowsDecoder =
                                 |> Json.Decode.Pipeline.required "position" positionRowsDecoder
                             )
 
+                    "FromMovements" ->
+                        Json.Decode.map FromMovements
+                            (Json.Decode.succeed (\b -> { movements = b })
+                                |> Json.Decode.Pipeline.required "movements" movementRowsDecoder
+                            )
+
                     _ ->
                         Json.Decode.fail "No matching constructor"
             )
@@ -212,6 +235,38 @@ sideDecoder =
 
                     "Receives" ->
                         Json.Decode.succeed Receives
+
+                    _ ->
+                        Json.Decode.fail "No matching constructor"
+            )
+
+
+type Since
+    = StartOfMonth
+    | StartOfYear
+
+
+sinceEncoder : Since -> Json.Encode.Value
+sinceEncoder a =
+    case a of
+        StartOfMonth ->
+            Json.Encode.string "StartOfMonth"
+
+        StartOfYear ->
+            Json.Encode.string "StartOfYear"
+
+
+sinceDecoder : Json.Decode.Decoder Since
+sinceDecoder =
+    Json.Decode.string
+        |> Json.Decode.andThen
+            (\a ->
+                case a of
+                    "StartOfMonth" ->
+                        Json.Decode.succeed StartOfMonth
+
+                    "StartOfYear" ->
+                        Json.Decode.succeed StartOfYear
 
                     _ ->
                         Json.Decode.fail "No matching constructor"
@@ -592,6 +647,30 @@ positionRowsDecoder =
         |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.PositionColumn.positionColumnDecoder)
 
 
+type alias MovementRows =
+    { since : Since
+    , resourceTypeWithin : Maybe Prng.Uuid.Uuid
+    , shown : List MovementShown
+    }
+
+
+movementRowsEncoder : MovementRows -> Json.Encode.Value
+movementRowsEncoder a =
+    Json.Encode.object
+        [ ( "since", sinceEncoder a.since )
+        , ( "resourceTypeWithin", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.resourceTypeWithin )
+        , ( "shown", Json.Encode.list movementShownEncoder a.shown )
+        ]
+
+
+movementRowsDecoder : Json.Decode.Decoder MovementRows
+movementRowsDecoder =
+    Json.Decode.succeed MovementRows
+        |> Json.Decode.Pipeline.required "since" sinceDecoder
+        |> Json.Decode.Pipeline.required "resourceTypeWithin" (Json.Decode.nullable Prng.Uuid.decoder)
+        |> Json.Decode.Pipeline.required "shown" (Json.Decode.list movementShownDecoder)
+
+
 type alias FollowUpShown =
     { column : Ontology.Configuration.Table.FollowUpColumn.FollowUpColumn
     , heading : String
@@ -673,6 +752,27 @@ positionShownDecoder : Json.Decode.Decoder PositionShown
 positionShownDecoder =
     Json.Decode.succeed PositionShown
         |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.PositionColumn.positionColumnDecoder
+        |> Json.Decode.Pipeline.required "heading" Json.Decode.string
+
+
+type alias MovementShown =
+    { column : Ontology.Configuration.Table.MovementColumn.MovementColumn
+    , heading : String
+    }
+
+
+movementShownEncoder : MovementShown -> Json.Encode.Value
+movementShownEncoder a =
+    Json.Encode.object
+        [ ( "column", Ontology.Configuration.Table.MovementColumn.movementColumnEncoder a.column )
+        , ( "heading", Json.Encode.string a.heading )
+        ]
+
+
+movementShownDecoder : Json.Decode.Decoder MovementShown
+movementShownDecoder =
+    Json.Decode.succeed MovementShown
+        |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.MovementColumn.movementColumnDecoder
         |> Json.Decode.Pipeline.required "heading" Json.Decode.string
 
 

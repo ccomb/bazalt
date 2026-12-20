@@ -10,6 +10,7 @@ not exist. It shows at least one column.
 module Configuration.Table where
 
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
+import Configuration.Table.MovementColumn (MovementColumn)
 import Configuration.Table.PositionColumn (PositionColumn)
 import Configuration.Table.StatementColumn (StatementColumn)
 import Configuration.Table.StockColumn (StockColumn)
@@ -37,6 +38,7 @@ data Rows
     | FromStatement {statement :: StatementRows}
     | FromStock {stock :: StockRows}
     | FromPosition {position :: PositionRows}
+    | FromMovements {movements :: MovementRows}
     deriving (Generic, Data, Show, Eq, Ord)
 
 -- | What the agent a table is read for does in a row.
@@ -184,6 +186,27 @@ data PositionRows = PositionRows
 data PositionShown = PositionShown {column :: PositionColumn, heading :: Text}
     deriving (Generic, Data, Show, Eq, Ord)
 
+{- | What the agent the table is read for received and what it handed over,
+each added up on its own, from the start of a period through the day the
+table is read: one row per resource type.
+-}
+data MovementRows = MovementRows
+    { since :: Since
+    , resourceTypeWithin :: Maybe UUID
+    -- ^ Only the rows counted in this resource type, in one below it or in one of this group.
+    , shown :: [MovementShown]
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data MovementShown = MovementShown {column :: MovementColumn, heading :: Text}
+    deriving (Generic, Data, Show, Eq, Ord)
+
+{- | The first day a table of movements counts from, said from the day it is
+read: a day written in the table would be out of date the month after.
+-}
+data Since = StartOfMonth | StartOfYear
+    deriving (Generic, Data, Show, Eq, Ord, Enum, Bounded)
+
 {- | Where what a view is asked with comes from: nothing is asked and every
 row is kept, or the table fixes it, or whoever reads the table gives it.
 -}
@@ -235,5 +258,11 @@ instance FromJSON PositionRows where parseJSON = genericParseJSON taggedOptions 
 instance ToJSON PositionRows where toJSON = genericToJSON taggedOptions
 instance FromJSON PositionShown where parseJSON = genericParseJSON taggedOptions
 instance ToJSON PositionShown where toJSON = genericToJSON taggedOptions
+instance FromJSON MovementRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance ToJSON MovementRows where toJSON = genericToJSON taggedOptions
+instance FromJSON MovementShown where parseJSON = genericParseJSON taggedOptions
+instance ToJSON MovementShown where toJSON = genericToJSON taggedOptions
+instance FromJSON Since where parseJSON = genericParseJSON taggedOptions
+instance ToJSON Since where toJSON = genericToJSON taggedOptions
 instance FromJSON Asked where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Asked where toJSON = genericToJSON taggedOptions

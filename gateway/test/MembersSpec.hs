@@ -11,7 +11,7 @@ module MembersSpec (spec) where
 import Control.Monad (void)
 import Data.Aeson (Value (Null, String), object, toJSON, (.=))
 import Data.Aeson.Types (Pair)
-import Data.Foldable (for_)
+import Data.Foldable (for_, traverse_)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Traversable (for)
@@ -317,6 +317,24 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the members' ass
         moved "2026-03-01" "2026-03-31" `shouldReturn` [("Euro", n 140, n 0)]
         moved "2026-02-01" "2026-02-28" `shouldReturn` []
         refused d "movements" ["agent" .= told.jardiniers, "from" =: "2026-03-31", "through" =: "2026-03-01"] `shouldReturn` Just "invalid input"
+
+    it "shows the association its receipts in its own words: tables of what it received this month and this year" $ \(d, told) -> do
+        let receipts name since = ["name" =: name, "movements" .= object ["since" =: since, "columns" .= [headed "resource_type" "Quoi", headed "received" "Reçu", headed "provided" "Remis"]]]
+            rows answer = [(at ["item", "name"] what, at ["amount"] received, at ["amount"] provided) | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group, [what, received, provided] <- [rowsAt ["cells"] row]]
+            readOn table day = rows <$> ask d "read_table" ["table" .= table, "agent" .= told.jardiniers, "as_of" =: day]
+        void (write d "add_table" (receipts "Recettes du mois" "start_of_month"))
+        void (write d "add_table" (receipts "Recettes de l'année" "start_of_year"))
+        month <- tableNamed d "Recettes du mois"
+        year <- tableNamed d "Recettes de l'année"
+        readOn month "2026-03-31" `shouldReturn` [("Euro", n 140, n 0)]
+        readOn month "2026-02-28" `shouldReturn` []
+        readOn month "2026-01-31" >>= (`shouldMatchList` [("Euro", n 300, n 0), ("Membership 2026", n 0, n 3)])
+        readOn year "2026-03-31" >>= (`shouldMatchList` [("Euro", n 440, n 0), ("Membership 2026", n 0, n 3)])
+        -- the year starts again on the first of January
+        readOn year "2027-01-15" `shouldReturn` []
+        refused d "add_table" ["name" =: "Rien", "movements" .= object ["since" =: "start_of_week", "columns" .= [headed "received" "Reçu"]]] `shouldReturn` Just "invalid input"
+        refused d "add_table" ["name" =: "Rien", "movements" .= object ["since" =: "start_of_year", "columns" .= ([] :: [Value])]] `shouldReturn` Just "invalid input"
+        traverse_ (\table -> write d "remove_table" ["table" .= table]) [month, year]
 
     it "keeps the fees of 2026 when the rate of full time is 0.5 from 1 January 2027, and makes Ada's fee of 2027 300 €" $ \(d, told) -> do
         void $ write d "set_figure" ["on" .= told.fullTime, "name" =: "Rate", "value" .= n 0.5, "since" =: "2027-01-01"]

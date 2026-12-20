@@ -30,6 +30,7 @@ library
         , Configuration
         , Configuration.Table
         , Configuration.Table.FollowUpColumn
+        , Configuration.Table.MovementColumn
         , Configuration.Table.PositionColumn
         , Configuration.Table.StatementColumn
         , Configuration.Table.StockColumn
