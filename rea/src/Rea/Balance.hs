@@ -11,12 +11,15 @@ module Rea.Balance (
     Balance (..),
     balances,
     inStock,
+    countedIn,
+    turned,
     Moved (..),
     movedBetween,
     stockedBy,
     unitOf,
 ) where
 
+import Configuration.Table (Counted (..))
 import Data.Either (partitionEithers)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -26,6 +29,7 @@ import Event.Event (Event (..))
 import EventType.EventType (EventType (..), Transfer (..))
 import Flow (Flow (..))
 import Rea.Calendar (dayOf)
+import Rea.Equivalence (convert)
 import Rea.Exchange (counted, lookupEventType, moved)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
@@ -64,6 +68,19 @@ instance Semigroup Balance where
 -- | Whether an agent owns or holds something of what is counted.
 inStock :: Balance -> Bool
 inStock balance = balance.rights /= 0 || balance.control /= 0
+
+{- | A quantity of what is stocked, counted in another resource type through
+the equivalences of a day: kilos into pallets. With rounding, a started unit
+counts as a whole one, below zero as above.
+-}
+turned :: State -> Day -> Counted -> Stocked -> Rational -> Either Problem Rational
+turned s day to what = fmap rounded . convert s day (unitOf what) to.unit
+  where
+    rounded quantity = if to.roundUp then signum quantity * fromInteger (ceiling (abs quantity)) else quantity
+
+-- | A balance counted in another resource type: what is owned and what is held, each as 'turned' gives it.
+countedIn :: State -> Day -> Counted -> Stocked -> Balance -> Either Problem Balance
+countedIn s day to what balance = Balance <$> turned s day to what balance.rights <*> turned s day to what balance.control
 
 -- | The balances of every agent, per thing counted.
 balances :: State -> ([Problem], Map (UUID, Stocked) Balance)

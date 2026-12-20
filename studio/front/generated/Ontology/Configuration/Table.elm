@@ -1,5 +1,6 @@
 module Ontology.Configuration.Table exposing
     ( Asked(..)
+    , Counted
     , FollowUpRows
     , FollowUpShown
     , ProcessColumn(..)
@@ -17,6 +18,8 @@ module Ontology.Configuration.Table exposing
     , Table
     , askedDecoder
     , askedEncoder
+    , countedDecoder
+    , countedEncoder
     , followUpRowsDecoder
     , followUpRowsEncoder
     , followUpShownDecoder
@@ -520,6 +523,7 @@ statementRowsDecoder =
 
 type alias StockRows =
     { resourceTypeWithin : Maybe Prng.Uuid.Uuid
+    , countedIn : Maybe Counted
     , shown : List StockShown
     , gatheredBy : Maybe Ontology.Configuration.Table.StockColumn.StockColumn
     }
@@ -529,6 +533,7 @@ stockRowsEncoder : StockRows -> Json.Encode.Value
 stockRowsEncoder a =
     Json.Encode.object
         [ ( "resourceTypeWithin", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.resourceTypeWithin )
+        , ( "countedIn", Maybe.Extra.unwrap Json.Encode.null countedEncoder a.countedIn )
         , ( "shown", Json.Encode.list stockShownEncoder a.shown )
         , ( "gatheredBy", Maybe.Extra.unwrap Json.Encode.null Ontology.Configuration.Table.StockColumn.stockColumnEncoder a.gatheredBy )
         ]
@@ -538,6 +543,7 @@ stockRowsDecoder : Json.Decode.Decoder StockRows
 stockRowsDecoder =
     Json.Decode.succeed StockRows
         |> Json.Decode.Pipeline.required "resourceTypeWithin" (Json.Decode.nullable Prng.Uuid.decoder)
+        |> Json.Decode.Pipeline.required "countedIn" (Json.Decode.nullable countedDecoder)
         |> Json.Decode.Pipeline.required "shown" (Json.Decode.list stockShownDecoder)
         |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.StockColumn.stockColumnDecoder)
 
@@ -603,6 +609,25 @@ stockShownDecoder =
     Json.Decode.succeed StockShown
         |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.StockColumn.stockColumnDecoder
         |> Json.Decode.Pipeline.required "heading" Json.Decode.string
+
+
+type alias Counted =
+    { unit : Prng.Uuid.Uuid, roundUp : Bool }
+
+
+countedEncoder : Counted -> Json.Encode.Value
+countedEncoder a =
+    Json.Encode.object
+        [ ( "unit", Prng.Uuid.encode a.unit )
+        , ( "roundUp", Json.Encode.bool a.roundUp )
+        ]
+
+
+countedDecoder : Json.Decode.Decoder Counted
+countedDecoder =
+    Json.Decode.succeed Counted
+        |> Json.Decode.Pipeline.required "unit" Prng.Uuid.decoder
+        |> Json.Decode.Pipeline.required "roundUp" Json.Decode.bool
 
 
 type Asked

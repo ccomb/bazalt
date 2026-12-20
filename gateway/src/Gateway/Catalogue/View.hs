@@ -13,6 +13,7 @@ module Gateway.Catalogue.View (
 ) where
 
 import Commitment.Commitment qualified as Commitment (Commitment (..))
+import Configuration.Table (Counted (..))
 import Contract.Contract qualified as Contract (Contract (..))
 import Control.Monad (guard, unless, when)
 import Data.Aeson (FromJSON, ToJSON)
@@ -20,7 +21,7 @@ import Data.Bifunctor (first)
 import Data.Either (partitionEithers)
 import Data.Foldable (for_, traverse_)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -32,9 +33,9 @@ import Gateway.Catalogue.Common (Ref (..), agentKind, commitmentKind, found, pro
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
 import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedBetween, stockedBy, unitOf)
+import Rea.Balance qualified as Balance (countedIn)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
-import Rea.Equivalence (convert)
 import Rea.Exchange (FollowUp (..), assignedOf, followUps, links)
 import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf)
@@ -516,7 +517,7 @@ stock =
                 \Money shows the same way: what an agent received minus what it paid. \
                 \A service received shows as owned too, since no fact says it was used up. Rows where both figures are zero are left out. \
                 \With \"agent\", only the rows of that agent. With \"counted_in\", the figures are converted into that resource type through the equivalences \
-                \of the day (kilos into pallets); \"round_up\" then counts a started unit as a whole one. A row that cannot be converted is reported in \"problems\" \
+                \of the day (kilos into pallets); \"round_up\" then counts a started unit as a whole one, below zero as above, and is refused without \"counted_in\". A row that cannot be converted is reported in \"problems\" \
                 \and left out, never shown as zero. "
                     <> asOfHelp
             }
@@ -525,22 +526,20 @@ stock =
                 day = fromMaybe (today context) i.asOf
                 (uncounted, held) = balances s
                 wanted ((who, _), balance) = maybe True (== who) i.agent && inStock balance
-                rounded x = if i.roundUp == Just True then fromInteger (ceiling x) else x
-                counted what x = maybe (Right x) (\unit -> rounded <$> convert s day (unitOf what) unit x) i.countedIn
                 row ((who, what), balance) = do
-                    owns <- counted what balance.rights
-                    holds <- counted what balance.control
+                    counted <- maybe (Right balance) (\unit -> Balance.countedIn s day (Counted unit (i.roundUp == Just True)) what balance) i.countedIn
                     pure
                         StockRow
                             { agent = ref s agentKind who
                             , resource = lotOf s what
                             , resourceType = ref s resourceTypeKind (unitOf what)
                             , countedIn = ref s resourceTypeKind (fromMaybe (unitOf what) i.countedIn)
-                            , owns = shown owns
-                            , holds = shown holds
+                            , owns = shown counted.rights
+                            , holds = shown counted.control
                             }
                 (unconverted, rows) = partitionEithers (map row (filter wanted (Map.toList held)))
             traverse_ (found "agent" s.agents) i.agent
+            when (i.roundUp == Just True && isNothing i.countedIn) $ Left (InvalidInput "\"round_up\" rounds what \"counted_in\" converts: give \"counted_in\" too, or leave \"round_up\" out.")
             pure StockRows{rows, problems = told (uncounted <> unconverted)}
         )
 

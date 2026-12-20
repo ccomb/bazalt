@@ -22,13 +22,15 @@ module Rea.Table (
 
 import Commitment.Commitment qualified as Commitment (Commitment (..))
 import Configuration (Configuration (..))
-import Configuration.Table (Asked (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
+import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
 import Configuration.Table.StatementColumn qualified as Stated
 import Configuration.Table.StockColumn qualified as Stock
 import Contract.Contract qualified as Contract (Contract (..))
 import Control.Monad (unless)
+import Data.Bifunctor (bimap)
 import Data.Containers.ListUtils (nubOrd)
+import Data.Either (partitionEithers)
 import Data.Foldable (toList, traverse_)
 import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
@@ -38,6 +40,7 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
 import Rea.Balance (Balance (..), Stocked (..), balances, inStock, stockedBy, unitOf)
+import Rea.Balance qualified as Balance (countedIn)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due (Way (..))
 import Rea.Exchange (FollowUp (..), known, leftToCall, leftToFulfil)
@@ -216,14 +219,20 @@ sheet s day agent given table = do
         FromStock asked -> do
             unasked
             traverse_ held asked.resourceTypeWithin
-            let (problems, counted) = balances s
-                cell (what, balance) = \case
+            traverse_ (known s (HType HType.ResourceType) . (.unit)) asked.countedIn
+            let (uncounted, counted) = balances s
+                -- a row is filtered and named by its own resource type; only its figures are converted
+                converted (what, balance) = case asked.countedIn of
+                    Nothing -> Right (what, unitOf what, balance)
+                    Just to -> bimap (what,) (what,to.unit,) (Balance.countedIn s day to what balance)
+                (unconverted, rows) = partitionEithers [converted (what, balance) | ((who, what), balance) <- Map.toList counted, who == agent, inStock balance, all (\above -> any (`within` above) (named what)) asked.resourceTypeWithin]
+                cell (what, unit, balance) = \case
                     Stock.Resource -> case what of
                         Lot lot _ -> Names (TType TType.Resource) lot
                         Kind _ -> Blank
                     Stock.ResourceType -> Names (HType HType.ResourceType) (unitOf what)
-                    Stock.Owns -> Counts balance.rights (unitOf what)
-                    Stock.Holds -> Counts balance.control (unitOf what)
+                    Stock.Owns -> Counts balance.rights unit
+                    Stock.Holds -> Counts balance.control unit
                 -- a lot is kept for what it is in as for what its resource type is in
                 named = \case
                     Lot lot kind -> [lot, kind]
@@ -237,9 +246,15 @@ sheet s day agent given table = do
                             True
                             (\row -> cell row <$> asked.gatheredBy)
                             (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
-                            [(what, balance) | ((who, what), balance) <- Map.toList counted, who == agent, inStock balance, all (\above -> any (`within` above) (named what)) asked.resourceTypeWithin]
-                    , problems
-                    , unread = []
+                            rows
+                    , problems = uncounted
+                    , unread =
+                        [ (kind, item, describe problem)
+                        | (what, problem) <- unconverted
+                        , let (kind, item) = case what of
+                                Lot lot _ -> (TType TType.Resource, lot)
+                                Kind resourceType -> (HType HType.ResourceType, resourceType)
+                        ]
                     }
         FromSchedule asked -> do
             unasked

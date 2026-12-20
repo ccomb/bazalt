@@ -109,6 +109,7 @@ definitions =
             , jsonDefinitions @Configuration.Table.FollowUpShown
             , jsonDefinitions @Configuration.Table.StatementShown
             , jsonDefinitions @Configuration.Table.StockShown
+            , jsonDefinitions @Configuration.Table.Counted
             , jsonDefinitions @Configuration.Table.Asked
             , jsonDefinitions @Configuration.Table.FollowUpColumn.FollowUpColumn
             , jsonDefinitions @Configuration.Table.StatementColumn.StatementColumn
@@ -306,9 +307,11 @@ deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StockRows
 deriving anyclass instance SOP.Generic Configuration.Table.FollowUpShown
 deriving anyclass instance SOP.Generic Configuration.Table.StatementShown
 deriving anyclass instance SOP.Generic Configuration.Table.StockShown
+deriving anyclass instance SOP.Generic Configuration.Table.Counted
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.FollowUpShown
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StatementShown
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StockShown
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.Counted
 deriving anyclass instance SOP.Generic Configuration.Table.Asked
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.Asked
 deriving anyclass instance SOP.Generic Configuration.Table.FollowUpColumn.FollowUpColumn
@@ -514,12 +517,15 @@ deriving via Tagged Configuration.Table.StockRows instance HasElmEncoder Aeson.V
 deriving via Tagged Configuration.Table.FollowUpShown instance HasElmType Configuration.Table.FollowUpShown
 deriving via Tagged Configuration.Table.StatementShown instance HasElmType Configuration.Table.StatementShown
 deriving via Tagged Configuration.Table.StockShown instance HasElmType Configuration.Table.StockShown
+deriving via Tagged Configuration.Table.Counted instance HasElmType Configuration.Table.Counted
 deriving via Tagged Configuration.Table.FollowUpShown instance HasElmDecoder Aeson.Value Configuration.Table.FollowUpShown
 deriving via Tagged Configuration.Table.StatementShown instance HasElmDecoder Aeson.Value Configuration.Table.StatementShown
 deriving via Tagged Configuration.Table.StockShown instance HasElmDecoder Aeson.Value Configuration.Table.StockShown
+deriving via Tagged Configuration.Table.Counted instance HasElmDecoder Aeson.Value Configuration.Table.Counted
 deriving via Tagged Configuration.Table.FollowUpShown instance HasElmEncoder Aeson.Value Configuration.Table.FollowUpShown
 deriving via Tagged Configuration.Table.StatementShown instance HasElmEncoder Aeson.Value Configuration.Table.StatementShown
 deriving via Tagged Configuration.Table.StockShown instance HasElmEncoder Aeson.Value Configuration.Table.StockShown
+deriving via Tagged Configuration.Table.Counted instance HasElmEncoder Aeson.Value Configuration.Table.Counted
 deriving via Tagged Configuration.Table.Asked instance HasElmType Configuration.Table.Asked
 deriving via Tagged Configuration.Table.Asked instance HasElmDecoder Aeson.Value Configuration.Table.Asked
 deriving via Tagged Configuration.Table.Asked instance HasElmEncoder Aeson.Value Configuration.Table.Asked
