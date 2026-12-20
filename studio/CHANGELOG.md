@@ -10,6 +10,7 @@
 * A table can be made from what an agent owns and holds, goods or money: the studio lists it by its name like the others
 * A table of what an agent owns and holds can say what to count in (kilos in pallets): the studio keeps it and does not show it
 * A table can be made from where an agent stands towards another, month by month (its tax towards a State): the studio lists it by its name like the others
+* A table can be made from what an agent received and handed over since the start of the month or of the year: the studio lists it by its name like the others
 * A form that corrects an item says so in its title, where it said "Adding"
 * The page of a Resource Type shows its equivalences (a price, an exchange rate, a pallet in kilos) and defines one
 * An Event can be part of no process, like the payment of a tax: its form can be filled in with no Process Type, and a corrected Event leaves the processes that are no longer chosen

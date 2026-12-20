@@ -22,8 +22,9 @@ module Rea.Table (
 
 import Commitment.Commitment qualified as Commitment (Commitment (..))
 import Configuration (Configuration (..))
-import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), PositionRows (..), PositionShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
+import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), MovementRows (..), MovementShown (..), PositionRows (..), PositionShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Since (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
+import Configuration.Table.MovementColumn qualified as Passed
 import Configuration.Table.PositionColumn qualified as Stood
 import Configuration.Table.StatementColumn qualified as Stated
 import Configuration.Table.StockColumn qualified as Stock
@@ -37,11 +38,11 @@ import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Text (Text)
-import Data.Time.Calendar (Day)
+import Data.Time.Calendar (Day, fromGregorian, toGregorian)
 import Data.Time.Calendar.Month (Month)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
-import Rea.Balance (Balance (..), Stocked (..), balances, inStock, stockedBy, unitOf)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedBetween, stockedBy, unitOf)
 import Rea.Balance qualified as Balance (countedIn)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due (Way (..))
@@ -129,6 +130,7 @@ readWithContract table = case table.rows of
     FromStatement _ -> False
     FromStock _ -> False
     FromPosition _ -> False
+    FromMovements _ -> False
     FromFollowUps asked -> case asked.contract of
         AtReading -> True
         Every -> False
@@ -281,6 +283,32 @@ sheet s day agent given table = do
                             (\row -> cell row <$> asked.gatheredBy)
                             (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
                             (Map.toList standing)
+                    , problems
+                    , unread = []
+                    }
+        FromMovements asked -> do
+            unasked
+            traverse_ held asked.resourceTypeWithin
+            let (year, month, _) = toGregorian day
+                from = case asked.since of
+                    StartOfMonth -> fromGregorian year month 1
+                    StartOfYear -> fromGregorian year 1 1
+                (problems, moved) = movedBetween s from day
+                cell (unit, passed) = \case
+                    Passed.ResourceType -> Names (HType HType.ResourceType) unit
+                    Passed.Received -> Counts passed.received unit
+                    Passed.Provided -> Counts passed.provided unit
+            pure
+                Sheet
+                    { name = table.name
+                    , headings = map (.heading) asked.shown
+                    , -- one row per resource type: a total would say each row again
+                      gathered =
+                        gather
+                            False
+                            (const Nothing)
+                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
+                            [(unit, passed) | ((who, unit), passed) <- Map.toList moved, who == agent, all (within unit) asked.resourceTypeWithin]
                     , problems
                     , unread = []
                     }

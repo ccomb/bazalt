@@ -121,6 +121,12 @@ nothing.
 A view added to the gateway without being named in the closed type is out
 of reach of the tables: nothing refuses it.
 
+A period is said from the day a table is read. A table of what an agent
+received and handed over counts since the start of the month or of the year
+of that day: a first day written in the table would be out of date the
+month after. A past month is read as of its last day. A year that does not
+start in January, a week or a quarter are not said yet.
+
 Work this decision asks for, beyond the table itself:
 
 - no view gives the type or the group of what a row names;

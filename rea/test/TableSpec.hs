@@ -6,8 +6,9 @@ module TableSpec (spec) where
 
 import Commitment.Commitment (Commitment (within))
 import Configuration (Configuration (TableDisplay))
-import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), PositionRows (..), PositionShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
+import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), MovementRows (..), MovementShown (..), PositionRows (..), PositionShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), Since (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
+import Configuration.Table.MovementColumn qualified as Passed
 import Configuration.Table.PositionColumn qualified as Stood
 import Configuration.Table.StatementColumn qualified as Stated
 import Configuration.Table.StockColumn qualified as Stock
@@ -18,7 +19,7 @@ import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
 import Importer
 import Payload (Payload (AddedCommitment, Configured))
-import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, movedBetween, unitOf)
 import Rea.Balance qualified as Balance (countedIn)
 import Rea.Calendar (monthOf)
 import Rea.Due qualified as Due (Way (..))
@@ -139,6 +140,18 @@ spec = do
             (\computed -> (computed.gathered, computed.problems)) <$> sheet importer (day 6 30) soleil Nothing (vat (nth 9199))
                 `shouldBe` Right ([], [Missing (TType TType.Agent) (nth 9199)])
             rowsOf (Just saleContract) (vat france) `shouldBe` Left ReadWithTooMuch
+        it "shows what an agent received and handed over since the start of the month or of the year the table is read in" $ do
+            let passed since within = Table (nth 9108) "Mouvements" (FromMovements (MovementRows since within [MovementShown Passed.ResourceType "Quoi", MovementShown Passed.Received "Reçu", MovementShown Passed.Provided "Remis"]))
+                expected from keep = [[Names (HType HType.ResourceType) unit, Counts m.received unit, Counts m.provided unit] | ((who, unit), m) <- Map.toList (snd (movedBetween importer from (day 6 30))), who == soleil, keep unit]
+            rowsOf Nothing (passed StartOfYear Nothing) `shouldBe` Right (expected (day 1 1) (const True))
+            rowsOf Nothing (passed StartOfMonth Nothing) `shouldBe` Right (expected (day 6 1) (const True))
+            rowsOf Nothing (passed StartOfYear (Just alphonso)) `shouldBe` Right (expected (day 1 1) (== alphonso))
+            -- the year holds more than its last month, and the purée is one row of several
+            (expected (day 6 1) (const True), expected (day 1 1) (== alphonso)) `shouldSatisfy` \(june, purée) -> not (null june) && june /= expected (day 1 1) (const True) && length purée == 1
+            -- each row is a resource type: nothing is totalled
+            map (.totals) . (.gathered) <$> sheet importer (day 6 30) soleil Nothing (passed StartOfYear (Just alphonso)) `shouldBe` Right [[[], [], []]]
+            rowsOf Nothing (passed StartOfYear (Just (nth 9199))) `shouldBe` Left (KeptByNothing (nth 9199))
+            rowsOf (Just saleContract) (passed StartOfYear Nothing) `shouldBe` Left ReadWithTooMuch
         it "tells which tables are read with a contract" $
             map readWithContract [promised AtReading, promised Every, promised (Fixed saleContract), inEuros Nothing Nothing] `shouldBe` [True, False, False, False]
     describe "a table of what the importer has to pay in euros" $ do
