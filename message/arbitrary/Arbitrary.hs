@@ -12,6 +12,7 @@ import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
 import Configuration.Table qualified as Table
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
+import Configuration.Table.PositionColumn (PositionColumn)
 import Configuration.Table.StatementColumn (StatementColumn)
 import Configuration.Table.StockColumn (StockColumn)
 import Configuration.Zone (Zone)
@@ -239,5 +240,8 @@ instance Arbitrary Table.StockRows where arbitrary = (\(Table.StockRows resource
 instance Arbitrary Table.Counted where arbitrary = genericArbitraryU
 instance Arbitrary Table.StockShown where arbitrary = genericArbitraryU
 instance Arbitrary StockColumn where arbitrary = genericArbitraryU
+instance Arbitrary Table.PositionRows where arbitrary = (\(Table.PositionRows towards shown gathered) column -> Table.PositionRows towards (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.PositionShown where arbitrary = genericArbitraryU
+instance Arbitrary PositionColumn where arbitrary = genericArbitraryU
 instance Arbitrary Zone where arbitrary = genericArbitraryU
 instance Arbitrary Zone.Fragment where arbitrary = genericArbitraryU

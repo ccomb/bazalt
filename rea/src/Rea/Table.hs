@@ -22,8 +22,9 @@ module Rea.Table (
 
 import Commitment.Commitment qualified as Commitment (Commitment (..))
 import Configuration (Configuration (..))
-import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
+import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), PositionRows (..), PositionShown (..), ProcessColumn (..), ProcessRows (..), ProcessShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
+import Configuration.Table.PositionColumn qualified as Stood
 import Configuration.Table.StatementColumn qualified as Stated
 import Configuration.Table.StockColumn qualified as Stock
 import Contract.Contract qualified as Contract (Contract (..))
@@ -37,6 +38,7 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
+import Data.Time.Calendar.Month (Month)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
 import Rea.Balance (Balance (..), Stocked (..), balances, inStock, stockedBy, unitOf)
@@ -46,6 +48,8 @@ import Rea.Due qualified as Due (Way (..))
 import Rea.Exchange (FollowUp (..), known, leftToCall, leftToFulfil)
 import Rea.Exchange qualified as Exchange (followUps)
 import Rea.Hierarchy (groupLineage, groupsOn, isAscendantOf)
+import Rea.Position (Position (..), positions)
+import Rea.Position qualified as Position (balance)
 import Rea.Problem (Problem (KeptByNothing, OpensNothing, ReadWithNothing, ReadWithTooMuch), describe)
 import Rea.Process (Summary (..), summaries)
 import Rea.Process qualified as Process (Margin (..), Sold (..), whyNoMargin)
@@ -60,6 +64,7 @@ import Typed.Type qualified as TType
 data Cell
     = Blank
     | OnDay Day
+    | InMonth Month
     | -- | an item of the journal, with its kind
       Names Type UUID
     | -- | a quantity of a resource type, that adds up with others of the same
@@ -123,6 +128,7 @@ readWithContract table = case table.rows of
     FromProcesses _ -> False
     FromStatement _ -> False
     FromStock _ -> False
+    FromPosition _ -> False
     FromFollowUps asked -> case asked.contract of
         AtReading -> True
         Every -> False
@@ -256,6 +262,28 @@ sheet s day agent given table = do
                                 Kind resourceType -> (HType HType.ResourceType, resourceType)
                         ]
                     }
+        FromPosition asked -> do
+            unasked
+            let (problems, standing) = positions s agent asked.towards
+                cell ((month, unit), position) = \case
+                    Stood.Month -> InMonth month
+                    Stood.ResourceType -> Names (HType HType.ResourceType) unit
+                    Stood.Owes -> Counts position.owes unit
+                    Stood.IsOwed -> Counts position.isOwed unit
+                    Stood.Balance -> Counts (Position.balance position) unit
+            pure
+                Sheet
+                    { name = table.name
+                    , headings = map (.heading) asked.shown
+                    , gathered =
+                        gather
+                            True
+                            (\row -> cell row <$> asked.gatheredBy)
+                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
+                            (Map.toList standing)
+                    , problems
+                    , unread = []
+                    }
         FromSchedule asked -> do
             unasked
             traverse_ held asked.partnerWithin
@@ -372,5 +400,6 @@ gather adds by line rows =
         Rate _ _ -> []
         Names _ _ -> []
         OnDay _ -> []
+        InMonth _ -> []
         Blank -> []
     columns = foldr (zipWith (:)) (repeat [])

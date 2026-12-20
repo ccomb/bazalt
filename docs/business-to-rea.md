@@ -34,6 +34,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | what a credit note takes off, goods sent back | Economic Event the other way round, of a type that hands rights back, with what is owed in return | [ADR 0027](adr/0027-credit-note-as-return.md) |
 | buyer who cannot recover the VAT, private person | scope of the agents a created Commitment binds: the tax terms name the type of those who do not recover | [ADR 0032](adr/0032-a-created-commitment-binds-agents-among-a-scope.md) |
 | fee due, VAT to pay over | payment Commitment | the balance due is computed |
+| VAT to declare for a month, tax collected against tax deductible | the Commitments the tax terms created between the agent and the State, added up per month in which they arose | the view `position`, towards the State; a table shows it under the client's headings |
 | VAT charged and VAT recovered | Contract Type applied to every exchange: what it adds to a price, and two Commitments it creates, one from the seller to the State and one from the State to the buyer | the terms fire on an Event Type and on the types under it: what bears no tax is of a type that is not under it |
 | matching of payments | Fulfilment: the payment Event is assigned to the Commitments it settles, when it is recorded or later | what settles nothing shows as paid in excess; the book's Reconciliation, which matches two events, is absent |
 | cash schedule | view over Commitment and Due Date, per currency | computed by the gateway ([ADR 0017](adr/0017-views-in-the-gateway.md)) |

@@ -341,6 +341,21 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         [(at ["month"] row, at ["owes"] row, at ["is_owed"] row, at ["balance"] row) | row <- rowsAt ["rows"] answer]
             `shouldBe` [("2026-05", n 910.80, n 0, n (-910.80)), ("2026-06", n 181.50, n 249.90, n 68.40)]
 
+    it "shows the importer its tax in its own words: a table of its position towards the French State" $ \(d, told) -> do
+        void . news d "add_table" $
+            ["name" =: "TVA", "position" .= object ["towards" .= told.france, "columns" .= [headed "month" "Mois", headed "owes" "Collectée", headed "is_owed" "Déductible", headed "balance" "Solde"]]]
+        vat <- tableNamed d "TVA"
+        let months answer = [(at ["month"] month, at ["amount"] owes, at ["amount"] isOwed, at ["amount"] balance) | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group, [month, owes, isOwed, balance] <- [rowsAt ["cells"] row]]
+        whole <- ask d "read_table" ["table" .= vat, "agent" .= told.soleil, "as_of" =: "2026-06-30"]
+        at ["headings"] whole `shouldBe` toJSON (["Mois", "Collectée", "Déductible", "Solde"] :: [Text])
+        months whole `shouldBe` [("2026-05", n 910.80, n 0, n (-910.80)), ("2026-06", n 181.50, n 249.90, n 68.40)]
+        -- read as of the end of May, June has not happened
+        may <- ask d "read_table" ["table" .= vat, "agent" .= told.soleil, "as_of" =: "2026-05-31"]
+        months may `shouldBe` [("2026-05", n 910.80, n 0, n (-910.80))]
+        refused d "add_table" ["name" =: "Rien", "position" .= object ["towards" .= told.euro, "columns" .= [headed "balance" "Solde"]]] `shouldReturn` Just "not found"
+        refused d "add_table" ["name" =: "Rien", "position" .= object ["towards" .= told.france, "columns" .= ([] :: [Value])]] `shouldReturn` Just "invalid input"
+        void (news d "remove_table" ["table" .= vat])
+
     it "gives the position towards the Swiss State in francs, at the rate of the day of the delivery" $ \(d, told) -> do
         answer <- ask d "position" ["agent" .= told.soleil, "towards" .= told.switzerland]
         at ["problems"] answer `shouldBe` toJSON ([] :: [Text])

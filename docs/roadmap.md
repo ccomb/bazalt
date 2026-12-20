@@ -49,7 +49,8 @@ importer first, a members' association second.
 13. Tables in the words of a client, read in a service beside the
     studio ([ADR 0034](adr/0034-a-table-is-configuration-over-a-view.md)).
     Done: the table as a fact, over the schedule, the processes, the
-    statement of an agent, what it owns and holds (its goods as its money)
+    statement of an agent, what it owns and holds (its goods as its money),
+    where it stands towards another agent month by month (its tax)
     and the follow-up of commitments, which can be read for a contract
     given at reading, the service that lists the tables and shows one, and
     a row that opens the table that follows its contract, read as of the day

@@ -286,6 +286,9 @@ viewCell cell =
         OnDay day ->
             text day
 
+        InMonth month ->
+            text month
+
         Names item ->
             text item.name
 

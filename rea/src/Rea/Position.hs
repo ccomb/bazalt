@@ -7,6 +7,7 @@ State owes it.
 -}
 module Rea.Position (
     Position (..),
+    balance,
     positions,
 ) where
 
@@ -31,6 +32,10 @@ data Position = Position
 
 instance Semigroup Position where
     a <> b = Position (a.owes + b.owes) (a.isOwed + b.isOwed)
+
+-- | What the agent is owed less what it owes: below zero when it has to pay.
+balance :: Position -> Rational
+balance position = position.isOwed - position.owes
 
 {- | What the first agent owes the second and is owed by it, per month and
 per resource type. A created commitment belongs to the month of what fired

@@ -21,6 +21,7 @@ type alias Listed =
 type Cell
     = Blank
     | OnDay String
+    | InMonth String
     | Names Ref
     | Counts Total
 
@@ -74,13 +75,14 @@ totalDecoder =
     Decode.map2 Total (Decode.field "amount" Decode.float) (Decode.field "unit" refDecoder)
 
 
-{-| A day, an item, or an amount with its unit. A cell with none of them is
+{-| A day, a month, an item, or an amount with its unit. A cell with none of them is
 empty; an amount without its unit is not a cell.
 -}
 cellDecoder : Decoder Cell
 cellDecoder =
     Decode.oneOf
         [ Decode.map OnDay (Decode.field "day" Decode.string)
+        , Decode.map InMonth (Decode.field "month" Decode.string)
         , Decode.map Names (Decode.field "item" refDecoder)
         , Decode.map Counts totalDecoder
         , Decode.keyValuePairs Decode.value
@@ -90,7 +92,7 @@ cellDecoder =
                         Decode.succeed Blank
 
                     else
-                        Decode.fail "a cell holds a day, an item, or an amount with its unit"
+                        Decode.fail "a cell holds a day, a month, an item, or an amount with its unit"
                 )
         ]
 
