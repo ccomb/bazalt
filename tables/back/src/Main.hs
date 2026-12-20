@@ -86,6 +86,7 @@ app o gateway request respond =
         Left refused -> pure $ case refused of
             NoSuchAddress -> refuse status404 "not_found" (sentence refused)
             NotAnIdentifier _ -> refuse status400 "invalid_input" (sentence refused)
+            NotADay _ -> refuse status400 "invalid_input" (sentence refused)
 
 nonBlank :: Text -> Maybe Text
 nonBlank text = if T.null text then Nothing else Just text

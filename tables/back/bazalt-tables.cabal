@@ -33,6 +33,7 @@ executable tables
         , http-types
         , optparse-applicative
         , text
+        , time
         , uuid
         , wai
         , warp
@@ -53,5 +54,6 @@ test-suite bazalt-tables-test
         , hspec
         , http-types
         , text
+        , time
         , uuid
     default-language: GHC2021

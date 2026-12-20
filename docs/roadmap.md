@@ -52,8 +52,8 @@ importer first, a members' association second.
     statement of an agent, what it owns and holds (its goods as its money)
     and the follow-up of commitments, which can be read for a contract
     given at reading, the service that lists the tables and shows one, and
-    a row that opens the table that follows its contract. To do: the other
-    views, a table read as of a past day.
+    a row that opens the table that follows its contract, read as of the day
+    its reader picks. To do: the other views.
 
 Then, in no fixed order: the life cycle of an entity (proposed, validated,
 cancelled; [ADR 0020](adr/0020-ai-agents-write-facts.md)), rights of each

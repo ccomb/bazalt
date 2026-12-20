@@ -4,12 +4,16 @@ module Main exposing (main)
 read for the agent the service was started for.
 -}
 
+import Address
 import Browser
 import Browser.Navigation as Nav
 import Element exposing (Element, column, el, fill, link, padding, paddingXY, paragraph, rgb255, row, spacing, text, width)
 import Element.Background as Background
 import Element.Border as Border
 import Element.Font as Font
+import Html
+import Html.Attributes
+import Html.Events
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Sheet exposing (Cell(..), Gathered, Listed, Row, Sheet, Total)
@@ -24,6 +28,7 @@ type Remote a
 
 type alias Model =
     { key : Nav.Key
+    , url : Url
     , tables : Remote (List Listed)
     , sheet : Maybe ( String, Remote Sheet )
     }
@@ -32,6 +37,7 @@ type alias Model =
 type Msg
     = Listed (Result String (List Listed))
     | Read String (Result String Sheet)
+    | Picked String
     | Clicked Browser.UrlRequest
     | Moved Url
 
@@ -39,7 +45,7 @@ type Msg
 main : Program () Model Msg
 main =
     Browser.application
-        { init = \_ url key -> open url { key = key, tables = Loading, sheet = Nothing } |> Tuple.mapSecond (\read -> Cmd.batch [ get "/api/tables" Sheet.listDecoder Listed, read ])
+        { init = \_ url key -> open url { key = key, url = url, tables = Loading, sheet = Nothing } |> Tuple.mapSecond (\read -> Cmd.batch [ get "/api/tables" Sheet.listDecoder Listed, read ])
         , update = update
         , view = \model -> { title = "Tables", body = [ Element.layout [ padding 20, Font.size 16 ] (view model) ] }
         , subscriptions = \_ -> Sub.none
@@ -48,28 +54,17 @@ main =
         }
 
 
-{-| The table the address names, after its `#`, is read: its identifier,
-then after a `/` the contract it is read with when a row opened it.
+{-| The table the address names is read, as of the day the address says. What
+is asked for names the reading: an answer is shown only for the last one.
 -}
 open : Url -> Model -> ( Model, Cmd Msg )
 open url model =
-    case url.fragment of
-        Just table ->
-            ( { model | sheet = Just ( table, Loading ) }
-            , get
-                (case String.split "/" table of
-                    [ identifier, with ] ->
-                        "/api/tables/" ++ Url.percentEncode identifier ++ "?with=" ++ Url.percentEncode with
-
-                    _ ->
-                        "/api/tables/" ++ Url.percentEncode table
-                )
-                Sheet.sheetDecoder
-                (Read table)
-            )
+    case Address.reading url of
+        Just asked ->
+            ( { model | url = url, sheet = Just ( asked, Loading ) }, get asked Sheet.sheetDecoder (Read asked) )
 
         Nothing ->
-            ( { model | sheet = Nothing }, Cmd.none )
+            ( { model | url = url, sheet = Nothing }, Cmd.none )
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -78,15 +73,19 @@ update msg model =
         Listed result ->
             ( { model | tables = remote result }, Cmd.none )
 
-        -- an answer that comes after the reader moved on to another table is not shown
-        Read table result ->
-            ( if Maybe.map Tuple.first model.sheet == Just table then
-                { model | sheet = Just ( table, remote result ) }
+        -- an answer that comes after the reader moved on to another table, or to another day, is not shown
+        Read asked result ->
+            ( if Maybe.map Tuple.first model.sheet == Just asked then
+                { model | sheet = Just ( asked, remote result ) }
 
               else
                 model
             , Cmd.none
             )
+
+        -- the day takes the place of the one before in the history of the browser: a day typed digit by digit leaves no trail of half-written years
+        Picked day ->
+            ( model, Nav.replaceUrl model.key (Address.onDay day model.url) )
 
         Clicked (Browser.Internal url) ->
             ( model, Nav.pushUrl model.key (Url.toString url) )
@@ -139,8 +138,8 @@ get url decoder toMsg =
 view : Model -> Element Msg
 view model =
     row [ spacing 40, width fill ]
-        [ el [ Element.alignTop ] (remotely viewList model.tables)
-        , el [ Element.alignTop, width fill ] (Maybe.withDefault Element.none (Maybe.map (Tuple.second >> remotely viewSheet) model.sheet))
+        [ column [ Element.alignTop, spacing 20 ] [ viewDay (Address.asOf model.url), remotely viewList model.tables ]
+        , el [ Element.alignTop, width fill ] (Maybe.withDefault Element.none (Maybe.map (Tuple.second >> remotely (viewSheet (Address.asOf model.url))) model.sheet))
         ]
 
 
@@ -155,6 +154,25 @@ remotely shown state =
 
         Got a ->
             shown a
+
+
+{-| The day the tables are read as of: none is today.
+-}
+viewDay : Maybe String -> Element Msg
+viewDay day =
+    row [ spacing 10 ]
+        [ text "As of"
+        , el [] <|
+            Element.html
+                (Html.input
+                    [ Html.Attributes.type_ "date"
+                    , Html.Attributes.attribute "aria-label" "The day the tables are read as of"
+                    , Html.Attributes.value (Maybe.withDefault "" day)
+                    , Html.Events.on "change" (Decode.map Picked Html.Events.targetValue)
+                    ]
+                    []
+                )
+        ]
 
 
 viewList : List Listed -> Element Msg
@@ -185,11 +203,11 @@ type Line
     | Totals (List (List Total))
 
 
-viewSheet : Sheet -> Element Msg
-viewSheet sheet =
+viewSheet : Maybe String -> Sheet -> Element Msg
+viewSheet day sheet =
     column [ spacing 15, width fill ]
         [ el [ Font.size 24, Font.bold ] (text sheet.name)
-        , text sheet.agent.name
+        , text (sheet.agent.name ++ (day |> Maybe.map (\on -> ", as of " ++ on) |> Maybe.withDefault ""))
         , if List.isEmpty sheet.groups then
             text "This table keeps no row."
 
