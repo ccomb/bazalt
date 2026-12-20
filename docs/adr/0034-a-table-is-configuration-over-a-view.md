@@ -127,6 +127,18 @@ of that day: a first day written in the table would be out of date the
 month after. A past month is read as of its last day. A year that does not
 start in January, a week or a quarter are not said yet.
 
+A table is read for an agent, and with a contract when it follows one: a
+contract is the only value a row gives to open a table with. The views
+that take something else have no table yet: how much of an event answers
+promises, the parts of events a process is made of (a row names its
+process, and no table is read with one), the share of one commitment that
+was called, and the lines of an invoice with their net total (the schedule
+of a group of commitments).
+
+A table of the schedule lists what an agent provides and what it receives,
+and totals one way at a time: none adds up both ways day by day, as the
+schedule of an agent does.
+
 Work this decision asks for, beyond the table itself:
 
 - no view gives the type or the group of what a row names;
