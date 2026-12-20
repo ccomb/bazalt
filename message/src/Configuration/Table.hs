@@ -10,6 +10,7 @@ not exist. It shows at least one column.
 module Configuration.Table where
 
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
+import Configuration.Table.PositionColumn (PositionColumn)
 import Configuration.Table.StatementColumn (StatementColumn)
 import Configuration.Table.StockColumn (StockColumn)
 import Control.Monad ((>=>))
@@ -35,6 +36,7 @@ data Rows
     | FromFollowUps {followUps :: FollowUpRows}
     | FromStatement {statement :: StatementRows}
     | FromStock {stock :: StockRows}
+    | FromPosition {position :: PositionRows}
     deriving (Generic, Data, Show, Eq, Ord)
 
 -- | What the agent a table is read for does in a row.
@@ -167,6 +169,21 @@ data Counted = Counted
 data StockShown = StockShown {column :: StockColumn, heading :: Text}
     deriving (Generic, Data, Show, Eq, Ord)
 
+{- | Where the agent the table is read for stands towards another one, for the
+commitments that terms create: one row per month in which they arose and per
+resource type. Towards a State, this is the tax of each month.
+-}
+data PositionRows = PositionRows
+    { towards :: UUID
+    -- ^ The other agent: a State for its taxes.
+    , shown :: [PositionShown]
+    , gatheredBy :: Maybe PositionColumn
+    }
+    deriving (Generic, Data, Show, Eq, Ord)
+
+data PositionShown = PositionShown {column :: PositionColumn, heading :: Text}
+    deriving (Generic, Data, Show, Eq, Ord)
+
 {- | Where what a view is asked with comes from: nothing is asked and every
 row is kept, or the table fixes it, or whoever reads the table gives it.
 -}
@@ -214,5 +231,9 @@ instance FromJSON Counted where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Counted where toJSON = genericToJSON taggedOptions
 instance FromJSON StockShown where parseJSON = genericParseJSON taggedOptions
 instance ToJSON StockShown where toJSON = genericToJSON taggedOptions
+instance FromJSON PositionRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance ToJSON PositionRows where toJSON = genericToJSON taggedOptions
+instance FromJSON PositionShown where parseJSON = genericParseJSON taggedOptions
+instance ToJSON PositionShown where toJSON = genericToJSON taggedOptions
 instance FromJSON Asked where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Asked where toJSON = genericToJSON taggedOptions

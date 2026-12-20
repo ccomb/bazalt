@@ -21,6 +21,13 @@ toPay =
     """{"agent":{"id":"0cb3b2e3-51a3-5095-976e-06fbbfad27a3","name":"Soleil Import"},"groups":[{"by":{"item":{"id":"b9a75c3e-0183-56cb-adfa-6373f6024db0","name":"Océan Transit"}},"rows":[{"cells":[{"day":"2026-04-24"},{"item":{"id":"b9a75c3e-0183-56cb-adfa-6373f6024db0","name":"Océan Transit"}},{"amount":0,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"89fa8310-293e-5268-b434-bca7d9ecd700"}}],"totals":[[],[],[{"amount":0,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}]]},{"by":{"item":{"id":"8ef31cf7-e181-5969-bcd7-874aa9d66d24","name":"French State"}},"rows":[{"cells":[{"day":"2026-06-20"},{"item":{"id":"8ef31cf7-e181-5969-bcd7-874aa9d66d24","name":"French State"}},{"amount":341.55,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"b3b20666-1c18-509e-a842-613831ac7905"}},{"cells":[{"day":"2026-06-20"},{"item":{"id":"8ef31cf7-e181-5969-bcd7-874aa9d66d24","name":"French State"}},{"amount":569.25,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"b3b20666-1c18-509e-a842-613831ac7905"}},{"cells":[{"day":"2026-07-20"},{"item":{"id":"8ef31cf7-e181-5969-bcd7-874aa9d66d24","name":"French State"}},{"amount":181.5,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"48849380-2180-58d7-b8cb-8194c0ccaa2d"}},{"cells":[{"day":"2026-07-20"},{"item":{"id":"8ef31cf7-e181-5969-bcd7-874aa9d66d24","name":"French State"}},{"amount":7.2,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"7fe8e87a-3d2e-5cd8-bd40-722834a20718"}}],"totals":[[],[],[{"amount":1099.5,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}]]},{"by":{"item":{"id":"249125a4-cbc9-5a18-a486-30d8784c0977","name":"Entrepôts du Quai"}},"rows":[{"cells":[{"day":"2026-07-01"},{"item":{"id":"249125a4-cbc9-5a18-a486-30d8784c0977","name":"Entrepôts du Quai"}},{"amount":55.2,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"34cf96d8-d0ca-5aff-999f-dcf115a8d623"}},{"cells":[{"day":"2026-07-01"},{"item":{"id":"249125a4-cbc9-5a18-a486-30d8784c0977","name":"Entrepôts du Quai"}},{"amount":72,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"34cf96d8-d0ca-5aff-999f-dcf115a8d623"}},{"cells":[{"day":"2026-07-01"},{"item":{"id":"249125a4-cbc9-5a18-a486-30d8784c0977","name":"Entrepôts du Quai"}},{"amount":86.4,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"34cf96d8-d0ca-5aff-999f-dcf115a8d623"}},{"cells":[{"day":"2026-07-01"},{"item":{"id":"249125a4-cbc9-5a18-a486-30d8784c0977","name":"Entrepôts du Quai"}},{"amount":86.4,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"34cf96d8-d0ca-5aff-999f-dcf115a8d623"}},{"cells":[{"day":"2026-07-01"},{"item":{"id":"249125a4-cbc9-5a18-a486-30d8784c0977","name":"Entrepôts du Quai"}},{"amount":110.4,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"34cf96d8-d0ca-5aff-999f-dcf115a8d623"}}],"totals":[[],[],[{"amount":410.4,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}]]},{"by":{"item":{"id":"76e9066f-bd4f-522a-aacc-436284b54aa1","name":"Verger du Piémont"}},"rows":[{"cells":[{"day":"2026-07-03"},{"item":{"id":"76e9066f-bd4f-522a-aacc-436284b54aa1","name":"Verger du Piémont"}},{"amount":3300,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5","with":"48849380-2180-58d7-b8cb-8194c0ccaa2d"}}],"totals":[[],[],[{"amount":3300,"unit":{"id":"0431004e-8db6-5699-a09c-0f698e713431","name":"Euro"}}]]}],"headings":["Échéance","Fournisseur","Reste dû"],"name":"Dû","problems":["The terms of the commitment 422b0070-cad1-543a-890b-d1df24e6b0f5 and the commitments made within it take 21600 more than it promises.","The terms of the commitment ecd4d539-007b-5e76-8ad4-a22d0aa2a5aa and the commitments made within it take 3000 more than it promises."]}"""
 
 
+{-| What read\_table answers for a table of the position towards a State.
+-}
+vat : String
+vat =
+    """{"agent":{"id":"53e2e712-4799-57e7-b853-f504ef6be5c5","name":"Soleil Import"},"groups":[{"rows":[{"cells":[{"month":"2026-05"},{"amount":910.8,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":0,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":-910.8,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}]},{"cells":[{"month":"2026-06"},{"amount":181.5,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":249.9,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":68.4,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}]}],"totals":[[],[{"amount":1092.3,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}],[{"amount":249.9,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}],[{"amount":-842.4,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}]]}],"headings":["Mois","Collectée","Déductible","Solde"],"name":"TVA","problems":[]}"""
+
+
 suite : Test
 suite =
     describe "what the gateway answers"
@@ -53,6 +60,11 @@ suite =
                             , True
                             )
                         )
+        , test "a table of the tax of each month is read, with its months and its amounts below zero" <|
+            \_ ->
+                Decode.decodeString Sheet.sheetDecoder vat
+                    |> Result.map (\sheet -> List.concatMap .rows sheet.groups |> List.map (\row -> ( List.head row.cells, List.filterMap amountOf row.cells )))
+                    |> Expect.equal (Ok [ ( Just (InMonth "2026-05"), [ 910.8, 0, -910.8 ] ), ( Just (InMonth "2026-06"), [ 181.5, 249.9, 68.4 ] ) ])
         , test "a table that keeps no row has no group" <|
             \_ ->
                 Decode.decodeString Sheet.sheetDecoder """{"agent":{"id":"a","name":"Soleil Import"},"groups":[],"headings":["Affaire"],"name":"Affaires","problems":[]}"""
@@ -99,3 +111,22 @@ euro =
 ocean : Sheet.Ref
 ocean =
     { id = "b9a75c3e-0183-56cb-adfa-6373f6024db0", name = "Océan Transit" }
+
+
+amountOf : Cell -> Maybe Float
+amountOf cell =
+    case cell of
+        Counts total ->
+            Just total.amount
+
+        Blank ->
+            Nothing
+
+        OnDay _ ->
+            Nothing
+
+        InMonth _ ->
+            Nothing
+
+        Names _ ->
+            Nothing

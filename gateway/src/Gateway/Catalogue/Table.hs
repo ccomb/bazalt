@@ -27,6 +27,7 @@ import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, found, present, ref, resourceTypeKind, seenOn, shown, today, unprocessable)
 import Gateway.Catalogue.FollowUpColumn (FollowUpColumn, followUpColumn)
+import Gateway.Catalogue.PositionColumn (PositionColumn, positionColumn)
 import Gateway.Catalogue.StatementColumn (StatementColumn, statementColumn)
 import Gateway.Catalogue.StockColumn (StockColumn, stockColumn)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid, query)
@@ -130,6 +131,18 @@ data StockAsked = StockAsked
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed StockAsked
 
+data PositionHeaded = PositionHeaded {column :: PositionColumn, heading :: Text}
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed PositionHeaded
+
+data PositionAsked = PositionAsked
+    { towards :: UUID
+    , columns :: [PositionHeaded]
+    , gatheredBy :: Maybe PositionColumn
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed PositionAsked
+
 data AddTable = AddTable
     { name :: Text
     , schedule :: Maybe ScheduleAsked
@@ -137,6 +150,7 @@ data AddTable = AddTable
     , followUps :: Maybe FollowUpsAsked
     , statement :: Maybe StatementAsked
     , stock :: Maybe StockAsked
+    , position :: Maybe PositionAsked
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AddTable
@@ -183,7 +197,7 @@ addTable =
             , title = "Add a table shown to a client"
             , description =
                 "Add a table: a view of the engine under the client's own words, read later with read_table for any agent. Give its \"name\" and exactly one of \
-                \\"schedule\", \"processes\", \"follow_ups\", \"statement\" or \"stock\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
+                \\"schedule\", \"processes\", \"follow_ups\", \"statement\", \"stock\" or \"position\". Each takes \"columns\", in the order shown, each a \"column\" of that view under its \"heading\" in the client's words, \
                 \and \"gathered_by\", the column whose value gathers the rows (the supplier, or the due date, day by day), with a total per group. \
                 \\"schedule\" is what falls due between the agent the table is read for and the others: \"way\" keeps what it \"provides\" (what it has to pay or deliver) \
                 \or what it \"receives\"; \"partner_within\" keeps the rows whose other party is of that agent type or in that group (the suppliers); \
@@ -211,6 +225,10 @@ addTable =
                 \into that resource type through the equivalences of the day the table is read (kilos into pallets), and every row adds up in one total; \"round_up\": true then counts \
                 \a started unit as a whole one, below zero as above, row by row, so a total is the sum of the rounded rows. The \"resource_type\" of a row stays its own, and \"resource_type_within\" \
                 \reads it before any conversion. A row that cannot be converted is left out, never shown as zero, and named among the problems with why. Its rows open no table. \
+                \\"position\" is where the agent the table is read for stands \"towards\" another agent (a State for its taxes), for the commitments that terms created between the two, \
+                \as position gives it: one row per \"month\" in which they arose and per \"resource_type\", with what the agent \"owes\", what it \"is_owed\" and the \"balance\" \
+                \(is owed minus owes: below zero when the agent has to pay). Towards a State this is the tax due, the tax recoverable and the position of each month. \
+                \A total adds up the months of a group: gathered by \"month\", each month has its own total and nothing adds them up. Its rows open no table. \
                 \The identifier of the table is the \"uuid\" under \"table\" in the fact written. A table computes nothing: a figure no column gives is not a table's to give."
             }
         ( \context s (i :: AddTable) -> do
@@ -287,14 +305,23 @@ addTable =
                             , shown = [Table.StockShown (stockColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = stockColumn <$> asked.gatheredBy
                             }
+                stood asked = do
+                    present s agentKind asked.towards
+                    when (null asked.columns) (Left noColumn)
+                    pure . Table.FromPosition $
+                        Table.PositionRows
+                            { towards = asked.towards
+                            , shown = [Table.PositionShown (positionColumn c.column) c.heading | c <- asked.columns]
+                            , gatheredBy = positionColumn <$> asked.gatheredBy
+                            }
             -- a table is made from one view
-            rows <- case catMaybes [scheduled <$> i.schedule, processed <$> i.processes, followed <$> i.followUps, stated <$> i.statement, stocked <$> i.stock] of
+            rows <- case catMaybes [scheduled <$> i.schedule, processed <$> i.processes, followed <$> i.followUps, stated <$> i.statement, stocked <$> i.stock, stood <$> i.position] of
                 [one] -> one
                 _ -> Left oneView
             pure [Configured (TableDisplay Table.Table{uuid = derivedUuid context "table", name = i.name, rows})]
         )
   where
-    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\", \"follow_ups\", \"statement\" or \"stock\", and one only."
+    oneView = InvalidInput "A table is made from one view: give \"schedule\", \"processes\", \"follow_ups\", \"statement\", \"stock\" or \"position\", and one only."
     side = \case
         Provides -> Table.Provides
         Receives -> Table.Receives
@@ -357,9 +384,10 @@ data ReadTable = ReadTable
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed ReadTable
 
--- | A cell: a day, an item, or an amount with the resource type it is counted in. An empty cell has none of them.
+-- | A cell: a day, a month written like 2026-05, an item, or an amount with the resource type it is counted in. An empty cell has none of them.
 data CellShown = CellShown
     { day :: Maybe Day
+    , month :: Maybe Text
     , item :: Maybe Ref
     , amount :: Maybe Scientific
     , unit :: Maybe Ref
@@ -411,9 +439,9 @@ readTable =
                 "The \"table\" of that identifier, read for one \"agent\", named in the answer: the same table gives each agent its own rows. \
                 \\"with\" is the contract a table that list_tables marks \"needs_contract\" is read for, and is given to no other table. \"headings\" are the client's words for the columns. \
                 \\"groups\" holds the rows, gathered by what the table says: \"by\" is the value they share (absent when the table gathers by nothing: its rows are then in one group), \
-                \\"rows\" each row with its \"cells\", one per column, and under \"opens\", when it opens one, the \"table\" to read \"with\" that contract, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days \
-                \or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
-                \A cell holds a \"day\", an \"item\" with its name, or an \"amount\" with the \"unit\" it is counted in; an empty cell holds nothing. \
+                \\"rows\" each row with its \"cells\", one per column, and under \"opens\", when it opens one, the \"table\" to read \"with\" that contract, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days, \
+                \of months or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
+                \A cell holds a \"day\", a \"month\" written like 2026-05, an \"item\" with its name, or an \"amount\" with the \"unit\" it is counted in; an empty cell holds nothing. \
                 \\"as_of\" reads the table as of a past day, as the view it is made from does. A row kept by a group is kept when its item is in that group on the day read: \
                 \\"as_of\", or today. \
                 \\"problems\" lists what could not be computed: a row that is missing is named there, never counted as zero, and so is a process whose margin cannot be worked out, \
@@ -432,12 +460,13 @@ readTable =
                 (False, Nothing) -> Right ()
             computed <- first unprocessable (sheet s read_ i.agent i.with asked)
             let cell = \case
-                    Blank -> CellShown Nothing Nothing Nothing Nothing
-                    OnDay d -> CellShown (Just d) Nothing Nothing Nothing
-                    Names kind u -> CellShown Nothing (Just (ref s kind u)) Nothing Nothing
+                    Blank -> CellShown Nothing Nothing Nothing Nothing Nothing
+                    OnDay d -> CellShown (Just d) Nothing Nothing Nothing Nothing
+                    InMonth m -> CellShown Nothing (Just (T.pack (show m))) Nothing Nothing Nothing
+                    Names kind u -> CellShown Nothing Nothing (Just (ref s kind u)) Nothing Nothing
                     Counts quantity u -> counted quantity u
                     Rate quantity u -> counted quantity u
-                counted quantity u = CellShown Nothing Nothing (Just (shown quantity)) (Just (ref s resourceTypeKind u))
+                counted quantity u = CellShown Nothing Nothing Nothing (Just (shown quantity)) (Just (ref s resourceTypeKind u))
             pure
                 TableShown
                     { name = computed.name

@@ -40,6 +40,7 @@ import Rea.Exchange (FollowUp (..), assignedOf, followUps, links)
 import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf)
 import Rea.Position (Position (..), positions)
+import Rea.Position qualified as Position (balance)
 import Rea.Problem (describe)
 import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summaries, summary, whyNoMargin)
 import Rea.Schedule (Row (..), Schedule (..), contractOfRow, gatheredBy, schedule)
@@ -655,7 +656,7 @@ positionView =
                         , resourceType = ref s resourceTypeKind resourceType
                         , owes = shown position.owes
                         , isOwed = shown position.isOwed
-                        , balance = shown (position.isOwed - position.owes)
+                        , balance = shown (Position.balance position)
                         }
              in Right PositionRows{rows = map row (Map.toList held), problems = told unknown}
         )

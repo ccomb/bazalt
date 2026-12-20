@@ -23,6 +23,7 @@ import CommitmentType.CommitmentType qualified
 import Configuration qualified
 import Configuration.Table qualified
 import Configuration.Table.FollowUpColumn qualified
+import Configuration.Table.PositionColumn qualified
 import Configuration.Table.StatementColumn qualified
 import Configuration.Table.StockColumn qualified
 import Configuration.Zone qualified
@@ -106,14 +107,17 @@ definitions =
             , jsonDefinitions @Configuration.Table.FollowUpRows
             , jsonDefinitions @Configuration.Table.StatementRows
             , jsonDefinitions @Configuration.Table.StockRows
+            , jsonDefinitions @Configuration.Table.PositionRows
             , jsonDefinitions @Configuration.Table.FollowUpShown
             , jsonDefinitions @Configuration.Table.StatementShown
             , jsonDefinitions @Configuration.Table.StockShown
+            , jsonDefinitions @Configuration.Table.PositionShown
             , jsonDefinitions @Configuration.Table.Counted
             , jsonDefinitions @Configuration.Table.Asked
             , jsonDefinitions @Configuration.Table.FollowUpColumn.FollowUpColumn
             , jsonDefinitions @Configuration.Table.StatementColumn.StatementColumn
             , jsonDefinitions @Configuration.Table.StockColumn.StockColumn
+            , jsonDefinitions @Configuration.Table.PositionColumn.PositionColumn
             , jsonDefinitions @Configuration.Zone.Zone
             , jsonDefinitions @Configuration.Zone.Fragment.Fragment
             , jsonDefinitions @Contract.Contract.Contract
@@ -301,25 +305,31 @@ deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.ProcessColumn
 deriving anyclass instance SOP.Generic Configuration.Table.FollowUpRows
 deriving anyclass instance SOP.Generic Configuration.Table.StatementRows
 deriving anyclass instance SOP.Generic Configuration.Table.StockRows
+deriving anyclass instance SOP.Generic Configuration.Table.PositionRows
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.FollowUpRows
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StatementRows
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StockRows
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.PositionRows
 deriving anyclass instance SOP.Generic Configuration.Table.FollowUpShown
 deriving anyclass instance SOP.Generic Configuration.Table.StatementShown
 deriving anyclass instance SOP.Generic Configuration.Table.StockShown
+deriving anyclass instance SOP.Generic Configuration.Table.PositionShown
 deriving anyclass instance SOP.Generic Configuration.Table.Counted
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.FollowUpShown
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StatementShown
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StockShown
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.PositionShown
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.Counted
 deriving anyclass instance SOP.Generic Configuration.Table.Asked
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.Asked
 deriving anyclass instance SOP.Generic Configuration.Table.FollowUpColumn.FollowUpColumn
 deriving anyclass instance SOP.Generic Configuration.Table.StatementColumn.StatementColumn
 deriving anyclass instance SOP.Generic Configuration.Table.StockColumn.StockColumn
+deriving anyclass instance SOP.Generic Configuration.Table.PositionColumn.PositionColumn
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.FollowUpColumn.FollowUpColumn
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StatementColumn.StatementColumn
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.StockColumn.StockColumn
+deriving anyclass instance SOP.HasDatatypeInfo Configuration.Table.PositionColumn.PositionColumn
 deriving anyclass instance SOP.Generic Configuration.Zone.Zone
 deriving anyclass instance SOP.HasDatatypeInfo Configuration.Zone.Zone
 deriving anyclass instance SOP.Generic Configuration.Zone.Fragment.Fragment
@@ -508,23 +518,29 @@ deriving via Tagged Configuration.Table.ProcessColumn instance HasElmEncoder Aes
 deriving via Tagged Configuration.Table.FollowUpRows instance HasElmType Configuration.Table.FollowUpRows
 deriving via Tagged Configuration.Table.StatementRows instance HasElmType Configuration.Table.StatementRows
 deriving via Tagged Configuration.Table.StockRows instance HasElmType Configuration.Table.StockRows
+deriving via Tagged Configuration.Table.PositionRows instance HasElmType Configuration.Table.PositionRows
 deriving via Tagged Configuration.Table.FollowUpRows instance HasElmDecoder Aeson.Value Configuration.Table.FollowUpRows
 deriving via Tagged Configuration.Table.StatementRows instance HasElmDecoder Aeson.Value Configuration.Table.StatementRows
 deriving via Tagged Configuration.Table.StockRows instance HasElmDecoder Aeson.Value Configuration.Table.StockRows
+deriving via Tagged Configuration.Table.PositionRows instance HasElmDecoder Aeson.Value Configuration.Table.PositionRows
 deriving via Tagged Configuration.Table.FollowUpRows instance HasElmEncoder Aeson.Value Configuration.Table.FollowUpRows
 deriving via Tagged Configuration.Table.StatementRows instance HasElmEncoder Aeson.Value Configuration.Table.StatementRows
 deriving via Tagged Configuration.Table.StockRows instance HasElmEncoder Aeson.Value Configuration.Table.StockRows
+deriving via Tagged Configuration.Table.PositionRows instance HasElmEncoder Aeson.Value Configuration.Table.PositionRows
 deriving via Tagged Configuration.Table.FollowUpShown instance HasElmType Configuration.Table.FollowUpShown
 deriving via Tagged Configuration.Table.StatementShown instance HasElmType Configuration.Table.StatementShown
 deriving via Tagged Configuration.Table.StockShown instance HasElmType Configuration.Table.StockShown
+deriving via Tagged Configuration.Table.PositionShown instance HasElmType Configuration.Table.PositionShown
 deriving via Tagged Configuration.Table.Counted instance HasElmType Configuration.Table.Counted
 deriving via Tagged Configuration.Table.FollowUpShown instance HasElmDecoder Aeson.Value Configuration.Table.FollowUpShown
 deriving via Tagged Configuration.Table.StatementShown instance HasElmDecoder Aeson.Value Configuration.Table.StatementShown
 deriving via Tagged Configuration.Table.StockShown instance HasElmDecoder Aeson.Value Configuration.Table.StockShown
+deriving via Tagged Configuration.Table.PositionShown instance HasElmDecoder Aeson.Value Configuration.Table.PositionShown
 deriving via Tagged Configuration.Table.Counted instance HasElmDecoder Aeson.Value Configuration.Table.Counted
 deriving via Tagged Configuration.Table.FollowUpShown instance HasElmEncoder Aeson.Value Configuration.Table.FollowUpShown
 deriving via Tagged Configuration.Table.StatementShown instance HasElmEncoder Aeson.Value Configuration.Table.StatementShown
 deriving via Tagged Configuration.Table.StockShown instance HasElmEncoder Aeson.Value Configuration.Table.StockShown
+deriving via Tagged Configuration.Table.PositionShown instance HasElmEncoder Aeson.Value Configuration.Table.PositionShown
 deriving via Tagged Configuration.Table.Counted instance HasElmEncoder Aeson.Value Configuration.Table.Counted
 deriving via Tagged Configuration.Table.Asked instance HasElmType Configuration.Table.Asked
 deriving via Tagged Configuration.Table.Asked instance HasElmDecoder Aeson.Value Configuration.Table.Asked
@@ -532,12 +548,15 @@ deriving via Tagged Configuration.Table.Asked instance HasElmEncoder Aeson.Value
 deriving via Tagged Configuration.Table.FollowUpColumn.FollowUpColumn instance HasElmType Configuration.Table.FollowUpColumn.FollowUpColumn
 deriving via Tagged Configuration.Table.StatementColumn.StatementColumn instance HasElmType Configuration.Table.StatementColumn.StatementColumn
 deriving via Tagged Configuration.Table.StockColumn.StockColumn instance HasElmType Configuration.Table.StockColumn.StockColumn
+deriving via Tagged Configuration.Table.PositionColumn.PositionColumn instance HasElmType Configuration.Table.PositionColumn.PositionColumn
 deriving via Tagged Configuration.Table.FollowUpColumn.FollowUpColumn instance HasElmDecoder Aeson.Value Configuration.Table.FollowUpColumn.FollowUpColumn
 deriving via Tagged Configuration.Table.StatementColumn.StatementColumn instance HasElmDecoder Aeson.Value Configuration.Table.StatementColumn.StatementColumn
 deriving via Tagged Configuration.Table.StockColumn.StockColumn instance HasElmDecoder Aeson.Value Configuration.Table.StockColumn.StockColumn
+deriving via Tagged Configuration.Table.PositionColumn.PositionColumn instance HasElmDecoder Aeson.Value Configuration.Table.PositionColumn.PositionColumn
 deriving via Tagged Configuration.Table.FollowUpColumn.FollowUpColumn instance HasElmEncoder Aeson.Value Configuration.Table.FollowUpColumn.FollowUpColumn
 deriving via Tagged Configuration.Table.StatementColumn.StatementColumn instance HasElmEncoder Aeson.Value Configuration.Table.StatementColumn.StatementColumn
 deriving via Tagged Configuration.Table.StockColumn.StockColumn instance HasElmEncoder Aeson.Value Configuration.Table.StockColumn.StockColumn
+deriving via Tagged Configuration.Table.PositionColumn.PositionColumn instance HasElmEncoder Aeson.Value Configuration.Table.PositionColumn.PositionColumn
 deriving via Tagged Configuration.Zone.Zone instance HasElmType Configuration.Zone.Zone
 deriving via Tagged Configuration.Zone.Zone instance HasElmDecoder Aeson.Value Configuration.Zone.Zone
 deriving via Tagged Configuration.Zone.Zone instance HasElmEncoder Aeson.Value Configuration.Zone.Zone

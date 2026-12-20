@@ -3,6 +3,8 @@ module Ontology.Configuration.Table exposing
     , Counted
     , FollowUpRows
     , FollowUpShown
+    , PositionRows
+    , PositionShown
     , ProcessColumn(..)
     , ProcessRows
     , ProcessShown
@@ -24,6 +26,10 @@ module Ontology.Configuration.Table exposing
     , followUpRowsEncoder
     , followUpShownDecoder
     , followUpShownEncoder
+    , positionRowsDecoder
+    , positionRowsEncoder
+    , positionShownDecoder
+    , positionShownEncoder
     , processColumnDecoder
     , processColumnEncoder
     , processRowsDecoder
@@ -57,6 +63,7 @@ import Json.Decode.Pipeline
 import Json.Encode
 import Maybe.Extra
 import Ontology.Configuration.Table.FollowUpColumn
+import Ontology.Configuration.Table.PositionColumn
 import Ontology.Configuration.Table.StatementColumn
 import Ontology.Configuration.Table.StockColumn
 import Prng.Uuid
@@ -89,6 +96,7 @@ type Rows
     | FromFollowUps { followUps : FollowUpRows }
     | FromStatement { statement : StatementRows }
     | FromStock { stock : StockRows }
+    | FromPosition { position : PositionRows }
 
 
 rowsEncoder : Rows -> Json.Encode.Value
@@ -122,6 +130,12 @@ rowsEncoder a =
             Json.Encode.object
                 [ ( "type", Json.Encode.string "FromStock" )
                 , ( "stock", stockRowsEncoder b.stock )
+                ]
+
+        FromPosition b ->
+            Json.Encode.object
+                [ ( "type", Json.Encode.string "FromPosition" )
+                , ( "position", positionRowsEncoder b.position )
                 ]
 
 
@@ -159,6 +173,12 @@ rowsDecoder =
                         Json.Decode.map FromStock
                             (Json.Decode.succeed (\b -> { stock = b })
                                 |> Json.Decode.Pipeline.required "stock" stockRowsDecoder
+                            )
+
+                    "FromPosition" ->
+                        Json.Decode.map FromPosition
+                            (Json.Decode.succeed (\b -> { position = b })
+                                |> Json.Decode.Pipeline.required "position" positionRowsDecoder
                             )
 
                     _ ->
@@ -548,6 +568,30 @@ stockRowsDecoder =
         |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.StockColumn.stockColumnDecoder)
 
 
+type alias PositionRows =
+    { towards : Prng.Uuid.Uuid
+    , shown : List PositionShown
+    , gatheredBy : Maybe Ontology.Configuration.Table.PositionColumn.PositionColumn
+    }
+
+
+positionRowsEncoder : PositionRows -> Json.Encode.Value
+positionRowsEncoder a =
+    Json.Encode.object
+        [ ( "towards", Prng.Uuid.encode a.towards )
+        , ( "shown", Json.Encode.list positionShownEncoder a.shown )
+        , ( "gatheredBy", Maybe.Extra.unwrap Json.Encode.null Ontology.Configuration.Table.PositionColumn.positionColumnEncoder a.gatheredBy )
+        ]
+
+
+positionRowsDecoder : Json.Decode.Decoder PositionRows
+positionRowsDecoder =
+    Json.Decode.succeed PositionRows
+        |> Json.Decode.Pipeline.required "towards" Prng.Uuid.decoder
+        |> Json.Decode.Pipeline.required "shown" (Json.Decode.list positionShownDecoder)
+        |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.PositionColumn.positionColumnDecoder)
+
+
 type alias FollowUpShown =
     { column : Ontology.Configuration.Table.FollowUpColumn.FollowUpColumn
     , heading : String
@@ -608,6 +652,27 @@ stockShownDecoder : Json.Decode.Decoder StockShown
 stockShownDecoder =
     Json.Decode.succeed StockShown
         |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.StockColumn.stockColumnDecoder
+        |> Json.Decode.Pipeline.required "heading" Json.Decode.string
+
+
+type alias PositionShown =
+    { column : Ontology.Configuration.Table.PositionColumn.PositionColumn
+    , heading : String
+    }
+
+
+positionShownEncoder : PositionShown -> Json.Encode.Value
+positionShownEncoder a =
+    Json.Encode.object
+        [ ( "column", Ontology.Configuration.Table.PositionColumn.positionColumnEncoder a.column )
+        , ( "heading", Json.Encode.string a.heading )
+        ]
+
+
+positionShownDecoder : Json.Decode.Decoder PositionShown
+positionShownDecoder =
+    Json.Decode.succeed PositionShown
+        |> Json.Decode.Pipeline.required "column" Ontology.Configuration.Table.PositionColumn.positionColumnDecoder
         |> Json.Decode.Pipeline.required "heading" Json.Decode.string
 
 

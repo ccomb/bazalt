@@ -6,8 +6,9 @@ module TableSpec (spec) where
 
 import Commitment.Commitment (Commitment (within))
 import Configuration (Configuration (TableDisplay))
-import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
+import Configuration.Table (Asked (..), Counted (..), FollowUpRows (..), FollowUpShown (..), PositionRows (..), PositionShown (..), Rows (..), ScheduleColumn (..), ScheduleRows (..), ScheduleShown (..), Side (..), StatementRows (..), StatementShown (..), StockRows (..), StockShown (..), Table (..))
 import Configuration.Table.FollowUpColumn qualified as Follow
+import Configuration.Table.PositionColumn qualified as Stood
 import Configuration.Table.StatementColumn qualified as Stated
 import Configuration.Table.StockColumn qualified as Stock
 import Data.Containers.ListUtils (nubOrd)
@@ -19,6 +20,7 @@ import Importer
 import Payload (Payload (AddedCommitment, Configured))
 import Rea.Balance (Balance (..), Stocked (..), balances, unitOf)
 import Rea.Balance qualified as Balance (countedIn)
+import Rea.Calendar (monthOf)
 import Rea.Due qualified as Due (Way (..))
 import Rea.Problem (Problem (KeptByNothing, Missing, OpensNothing, ReadWithNothing, ReadWithTooMuch))
 import Rea.State qualified as State (State (..))
@@ -121,6 +123,22 @@ spec = do
             rowsOf Nothing (stock Nothing (Just (Counted (nth 9199) False))) `shouldBe` Left (Missing (HType HType.ResourceType) (nth 9199))
             -- what the journal shows below zero is a started pallet too, not none
             Balance.countedIn importer (day 6 30) (Counted pallet True) (Kind alphonso) (Balance (-500) 500) `shouldBe` Right (Balance (-1) 1)
+        it "shows where an agent stands towards a State: one row per month, with what it owes, what it is owed and the balance" $ do
+            let vat towards = Table (nth 9107) "TVA" (FromPosition (PositionRows towards [PositionShown Stood.Month "Mois", PositionShown Stood.ResourceType "Monnaie", PositionShown Stood.Owes "Collectée", PositionShown Stood.IsOwed "Déductible", PositionShown Stood.Balance "Solde"] Nothing))
+                month m = InMonth (monthOf (day m 1))
+                money = Names (HType HType.ResourceType) euro
+            rowsOf Nothing (vat france)
+                `shouldBe` Right
+                    [ [month 5, money, Counts 910.80 euro, Counts 0 euro, Counts (-910.80) euro]
+                    , [month 6, money, Counts 181.50 euro, Counts 249.90 euro, Counts 68.40 euro]
+                    ]
+            -- a total adds up the months, and a month adds up with nothing
+            map (.totals) . (.gathered) <$> sheet importer (day 6 30) soleil Nothing (vat france)
+                `shouldBe` Right [[[], [], [(euro, 1092.30)], [(euro, 249.90)], [(euro, -842.40)]]]
+            -- an agent the journal does not hold is told, not shown as owed nothing
+            (\computed -> (computed.gathered, computed.problems)) <$> sheet importer (day 6 30) soleil Nothing (vat (nth 9199))
+                `shouldBe` Right ([], [Missing (TType TType.Agent) (nth 9199)])
+            rowsOf (Just saleContract) (vat france) `shouldBe` Left ReadWithTooMuch
         it "tells which tables are read with a contract" $
             map readWithContract [promised AtReading, promised Every, promised (Fixed saleContract), inEuros Nothing Nothing] `shouldBe` [True, False, False, False]
     describe "a table of what the importer has to pay in euros" $ do
