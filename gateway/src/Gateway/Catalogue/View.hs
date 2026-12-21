@@ -38,12 +38,12 @@ import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
 import Rea.Exchange (FollowUp (..), assignedOf, followUps, links)
 import Rea.Exchange qualified as Exchange
-import Rea.Hierarchy (groupsOf)
+import Rea.Hierarchy (groupsOf, isAscendantOf)
 import Rea.Position (Position (..), positions)
 import Rea.Position qualified as Position (balance)
 import Rea.Problem (describe)
 import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summaries, summary, whyNoMargin)
-import Rea.Schedule (Row (..), Schedule (..), contractOfRow, gatheredBy, schedule)
+import Rea.Schedule (Row (..), Schedule (..), about, contractOfRow, gatheredBy, schedule)
 import Rea.Schedule qualified as Schedule (Origin (..), Progress (..), progress)
 import Rea.Scope (kindOf)
 import Rea.State (State (..))
@@ -66,6 +66,7 @@ asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that 
 data AskSchedule = AskSchedule
     { agent :: Maybe UUID
     , group :: Maybe UUID
+    , outside :: Maybe UUID
     , contract :: Maybe UUID
     , commitment :: Maybe UUID
     , asOf :: Maybe Day
@@ -140,7 +141,12 @@ scheduleView =
                 \A credit note put in the group of its invoice shows beside it. \
                 \With \"group\", \"totals\" adds the rows up, all due dates together: one total for each provider, receiver and resource type, \
                 \with its \"amount\", what is \"settled\" and \"left\", and \"net\", what is left less what the receiver still owes the provider \
-                \in the same group: what is left to pay on an invoice once its credit note is taken off. "
+                \in the same group: what is left to pay on an invoice once its credit note is taken off. \
+                \With \"outside\", a group type, only the rows that no group of that type, or of one below it, is about: such a group holds neither what made the row, \
+                \nor what that is exchanged for, nor, for a row no event made, an event that fulfils either: the instalment a delivery made due follows that delivery alone. When invoices are the groups of that type, this is what is due and not invoiced yet, \
+                \whether an invoice holds the commitments of its lines or the deliveries it was read from. What is exchanged is the pair an exchange was agreed as: \
+                \the money owed for a volume stays in the list whatever its calls, each of which has its own rows. \
+                \\"group\" reads less: the schedule of an invoice that holds a delivery lists what terms made of it, not a price dated on its own. "
                     <> asOfHelp
                     <> "\"problems\" lists what could not be computed."
             }
@@ -149,10 +155,12 @@ scheduleView =
                 book = schedule s
                 concerns row = maybe True (\who -> row.provider == who || row.receiver == who) i.agent
                 gathered row = maybe True (\group -> any (elem group . groupsOf s) (gatheredBy row)) i.group
+                apart row = maybe True (\kind -> not (any (any (\g -> isAscendantOf s g.type_ kind) . (`Map.lookup` s.groups)) (concatMap (groupsOf s) (about s row)))) i.outside
                 within row = maybe True ((== contractOfRow s row) . Just) i.contract
                 itself row = maybe True (== row.commitment) i.commitment
             traverse_ (found "agent" s.agents) i.agent
             traverse_ (found "contract" s.contracts) i.contract
+            traverse_ (found "group type" s.groupTypes) i.outside
             -- a commitment a term created is in no journal: it is known by what the terms make
             for_ i.commitment $ \c ->
                 unless (Map.member c s.commitments || any ((== c) . (.commitment)) book.rows || any ((== c) . (.uuid)) (snd (outcomes s (links s))).created) $
@@ -161,7 +169,7 @@ scheduleView =
                 held <- kindOf . (.scope) <$> found "group" s.groups group
                 unless (held `elem` [Just (TType TType.Commitment), Just (TType TType.Event)]) $
                     Left (InvalidInput "The schedule of a group is asked of a group that holds commitments or events: this one holds something else.")
-            let kept = filter (\row -> concerns row && gathered row && within row && itself row) book.rows
+            let kept = filter (\row -> concerns row && gathered row && apart row && within row && itself row) book.rows
             pure DueRows{rows = map (dueRow s) kept, totals = map (dueTotal s) (Due.totals kept) <$ i.group, problems = told book.problems}
         )
 

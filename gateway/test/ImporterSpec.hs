@@ -493,7 +493,13 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
     it "gives the invoice of one call on a volume what that call asks for, not what the whole volume does" $ \(d, told) -> do
         kind <- new d "add_group_type" ["name" =: "Sales invoice", "one_per_item" .= False]
         firstInvoice <- new d "add_group" ["name" =: "Delivery of 6 May", "type" .= kind, "holds" =: "commitment"]
+        -- what the buyer owes and that no sales invoice asks for yet: the delivery of 6 May leaves that list once it is invoiced
+        let toInvoice = (\answer -> sort [at ["amount"] row | row <- rowsAt ["rows"] answer, at ["provider", "name"] row == "Givre et Fils"]) <$> ask d "schedule" ["agent" .= told.soleil, "outside" .= kind]
+        uninvoiced <- toInvoice
+        uninvoiced `shouldContain` [n 10919.25]
         for_ (take 1 told.calls) $ \call -> write d "put_in_group" ["item" .= call, "group" .= firstInvoice]
+        toInvoice `shouldReturn` filter (/= n 10919.25) uninvoiced
+        refused d "schedule" ["outside" .= firstInvoice] `shouldReturn` Just "not found"
         owedOn firstInvoice d `shouldReturn` [("French State", "Givre et Fils", n 569.25), ("Givre et Fils", "Soleil Import", n 10919.25), ("Soleil Import", "French State", n 569.25)]
 
     it "refuses the schedule of a group that holds neither commitments nor events, which would read as nothing due" $ \(d, _) -> do
