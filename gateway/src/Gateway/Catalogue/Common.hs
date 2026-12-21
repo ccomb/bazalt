@@ -10,6 +10,7 @@ module Gateway.Catalogue.Common (
     Kind (..),
     kindType,
     agentKind,
+    contractKind,
     resourceKind,
     resourceTypeKind,
     eventKind,
@@ -114,8 +115,9 @@ kindType = \case
     ProcessType -> HType HType.ProcessType
     GroupType -> HType HType.GroupType
 
-agentKind, resourceKind, resourceTypeKind, eventKind, commitmentKind, processKind :: Type
+agentKind, contractKind, resourceKind, resourceTypeKind, eventKind, commitmentKind, processKind :: Type
 agentKind = TType TType.Agent
+contractKind = TType TType.Contract
 resourceKind = TType TType.Resource
 resourceTypeKind = HType HType.ResourceType
 eventKind = TType TType.Event

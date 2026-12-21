@@ -28,7 +28,7 @@ import Data.Text (Text)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Ref, commitmentKind, eventKind, found, ref)
+import Gateway.Catalogue.Common (Kind, Ref, commitmentKind, contractKind, eventKind, found, ref)
 import Gateway.Catalogue.Common qualified as Kind (Kind (..))
 import Gateway.Operation (About (..), Closed (..), NoInput (..), Operation, Refusal (..), ToSchema, command, query)
 import Group.Group (Group (type_))
@@ -221,6 +221,3 @@ statusShown = \case
     Status.Born Status.Auto -> Auto
     Status.Answered Status.Validated -> Validated
     Status.Answered Status.Cancelled -> Cancelled
-
-contractKind :: Type
-contractKind = TType TType.Contract

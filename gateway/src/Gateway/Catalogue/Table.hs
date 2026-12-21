@@ -26,7 +26,7 @@ import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Ref (..), agentKind, found, present, ref, resourceTypeKind, seenOn, shown, today, unprocessable)
+import Gateway.Catalogue.Common (Ref (..), agentKind, contractKind, found, present, ref, resourceTypeKind, seenOn, shown, today, unprocessable)
 import Gateway.Catalogue.FollowUpColumn (FollowUpColumn, followUpColumn)
 import Gateway.Catalogue.MovementColumn (MovementColumn, movementColumn)
 import Gateway.Catalogue.PositionColumn (PositionColumn, positionColumn)
@@ -462,6 +462,7 @@ data GroupShown = GroupShown
 data TableShown = TableShown
     { name :: Text
     , agent :: Ref
+    , with :: Maybe Ref
     , headings :: [Text]
     , groups :: [GroupShown]
     , problems :: [Text]
@@ -477,7 +478,7 @@ readTable =
             , title = "Read a table for an agent"
             , description =
                 "The \"table\" of that identifier, read for one \"agent\", named in the answer: the same table gives each agent its own rows. \
-                \\"with\" is the contract a table that list_tables marks \"needs_contract\" is read for, and is given to no other table. \"headings\" are the client's words for the columns. \
+                \\"with\" is the contract a table that list_tables marks \"needs_contract\" is read for, named in the answer too, and is given to no other table. \"headings\" are the client's words for the columns. \
                 \\"groups\" holds the rows, gathered by what the table says: \"by\" is the value they share (absent when the table gathers by nothing: its rows are then in one group), \
                 \\"rows\" each row with its \"cells\", one per column, and under \"opens\", when it opens one, the \"table\" to read \"with\" that contract, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days, \
                 \of months or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
@@ -514,6 +515,7 @@ readTable =
                 TableShown
                     { name = computed.name
                     , agent = ref s agentKind i.agent
+                    , with = ref s contractKind <$> i.with
                     , headings = computed.headings
                     , groups =
                         [ GroupShown

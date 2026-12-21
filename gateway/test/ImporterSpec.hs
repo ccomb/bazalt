@@ -420,6 +420,8 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         stands <- ask d "read_table" ["table" .= volumes, "agent" .= told.soleil, "with" .= sale]
         [[at ["item", "name"] client, at ["amount"] promised_, at ["amount"] left] | group <- rowsAt ["groups"] stands, [client, promised_, left] <- map (rowsAt ["cells"]) (rowsAt ["rows"] group)]
             `shouldBe` [["Givre et Fils", n 9000, n 1800]]
+        -- it names the contract it is about, and a table read for the agent alone names none
+        (at ["with", "id"] stands, at ["with"] answer) `shouldBe` (sale, Null)
         refused d "read_table" ["table" .= volumes, "agent" .= told.soleil] `shouldReturn` Just "invalid input"
         refused d "read_table" ["table" .= volumes, "agent" .= told.soleil, "with" .= told.soleil] `shouldReturn` Just "not found"
         -- a line of what the customer owes opens where its contract stands
