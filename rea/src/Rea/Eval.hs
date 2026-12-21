@@ -9,6 +9,7 @@
 module Rea.Eval (
     EvalError (..),
     eval,
+    heldOn,
     describe,
     number,
     fraction,

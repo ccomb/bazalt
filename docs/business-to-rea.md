@@ -29,6 +29,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | money received in a month, money paid in a year | Events that hand rights over, added up between two days | the view `movements`; the stock keeps only the difference, and a return counts as one more movement, not as less sold. A table shows it since the start of the month or of the year it is read in |
 | carriage of a lot | service Event received in the Process of the lot | it enters the cost per unit ([ADR 0025](adr/0025-deal-as-process-and-shared-costs.md)) |
 | freight, storage, insurance shared by several lots | service Event split between their Processes, in proportion to the goods held | same ADR; the split is computed, never typed |
+| stock of the week on the statement of a warehouse keeper | dated Value on each lot, which the split of the storage reads in place of the goods held | what the keeper counted is what it invoices on, and need not be what the Events say it holds |
 | payment, collection | Economic Event | |
 | invoice, credit note, pro forma | identified Group of events and commitments | [ADR 0016](adr/0016-invoice-as-identified-group.md) |
 | document an assistant read (delivery note, supplier invoice), its lines to check, draft or final | Group of the events read from it, of a group type per kind of document; the lines wait as proposed; a group of groups says draft or final | [ADR 0035](adr/0035-what-is-proposed-waits-for-a-yes.md); `list_groups` counts the lines that count and those that wait |

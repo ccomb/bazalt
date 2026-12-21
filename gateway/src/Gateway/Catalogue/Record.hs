@@ -20,6 +20,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
+import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
@@ -32,7 +33,7 @@ import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSc
 import Payload (Payload (..))
 import Process.Reconcile (Reconciliation (..))
 import Rea.Exchange qualified as Exchange (Links (..), links, moved)
-import Rea.Process (At (..), Key (..), split)
+import Rea.Process (At (..), By (..), Key (..), split)
 import Rea.Rules qualified as Rules
 import Rea.State (FulfilmentKey (..), State (..), apply)
 import Typed.Type qualified as TType
@@ -346,7 +347,8 @@ unassignEvent =
 
 data AllocateCost = AllocateCost
     { event :: UUID
-    , heldBy :: UUID
+    , heldBy :: Maybe UUID
+    , figure :: Maybe Text
     , countedIn :: UUID
     , roundUp :: Bool
     , on :: Day
@@ -372,11 +374,20 @@ allocateCost =
                 \where the carrier holds those of other containers the same day. A lot the holder has, that is kept and that no process took refuses the split, since it would bear none of the cost. \
                 \The split is written as one fact per process, each for its part of the quantity of the event (0.25 of a service recorded \
                 \with a quantity of 1, for a quarter of the goods), and the cost then enters the cost of each. A lot the holder has, that is kept and that has no equivalence to the unit is reported, \
-                \never counted as zero."
+                \never counted as zero. \
+                \Instead of \"held_by\", \"figure\" names a figure the lots carry (set_figure on a lot, from the day it holds): each lot then counts for that figure on the day, \
+                \in its own resource type, and for nothing when it never carried one. A figure holds until it is said again: a lot that left the statement is given 0 from that day, \
+                \or it keeps its last count. A lot that carries the figure above zero, that is kept and that no process took refuses the split. No event is read: this is the statement a warehouse keeper sends each week, which says what it invoices its storage on \
+                \and is not what the events say it holds. Give exactly one of the two."
             }
-        ( \_ s (i :: AllocateCost) ->
+        ( \_ s (i :: AllocateCost) -> do
+            by <- case (i.heldBy, i.figure) of
+                (Just holder, Nothing) -> Right (HeldBy holder)
+                (Nothing, Just name) -> Right (Figure name)
+                (Just _, Just _) -> Left (InvalidInput "A cost is split by what an agent held or by a figure of the lots: give \"held_by\" or \"figure\", not both.")
+                (Nothing, Nothing) -> Left (InvalidInput "A cost is split by what an agent held or by a figure of the lots: give \"held_by\" or \"figure\".")
             bimap unprocessable (map Reconciled) $
-                split s Key{holder = i.heldBy, unit = i.countedIn, roundedUp = i.roundUp, at = maybe (OnDay i.on) (PeakBetween i.on) i.peakUntil, among = i.lotsWithin} i.event
+                split s Key{by, unit = i.countedIn, roundedUp = i.roundUp, at = maybe (OnDay i.on) (PeakBetween i.on) i.peakUntil, among = i.lotsWithin} i.event
         )
 
 -- ---------------------------------------------------------------------------

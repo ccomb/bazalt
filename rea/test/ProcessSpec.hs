@@ -9,17 +9,20 @@ import Data.Text qualified as T
 import Data.UUID (UUID)
 import Data.Word (Word32)
 import EventType.EventType (Transfer (RightsBack))
+import Expression (Expression (Leaf))
+import Expression.Observable (Observable (Constant))
 import Flow (Flow (ResourceFlow))
 import Group.Group (Group (Group))
 import Group.Link qualified as GroupLink
 import GroupType.GroupType (GroupType (GroupType))
 import Hierarchy.Type qualified as HType
 import Importer hiding (quantity)
-import Payload (Payload (AddedGroupType, AddedResource, DefinedGroup, Grouped, Reconciled, RemovedEquivalence))
+import Payload (Payload (AddedGroupType, AddedResource, AddedValue, DefinedGroup, Grouped, Reconciled, RemovedEquivalence))
 import Process.Reconcile (Reconciliation (Reconciliation))
 import Rea.Balance (Stocked (..))
+import Rea.Eval (EvalError (NotANumber))
 import Rea.Problem (Problem (..))
-import Rea.Process (At (..), Key (..), Margin (..), Piece (event), Sold (..), Summary (..), split, summaries, summary)
+import Rea.Process (At (..), By (..), Key (..), Margin (..), Piece (event), Sold (..), Summary (..), split, summaries, summary)
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.State (State, apply)
 import Resource.Resource (Resource (Resource))
@@ -29,14 +32,15 @@ import Test.Hspec
 import Tree (TreeType (Flat))
 import Type (Type (..))
 import Typed.Type qualified as TType
+import Value.Value (Value (Value))
 
 -- | By the weight the carrier had on board on the day of its invoice.
 byWeight :: Key
-byWeight = Key{holder = ocean, unit = kilo, roundedUp = False, at = OnDay (day 3 25), among = Nothing}
+byWeight = Key{by = HeldBy ocean, unit = kilo, roundedUp = False, at = OnDay (day 3 25), among = Nothing}
 
 -- | By the pallets the warehouse keeper holds, a started pallet being a pallet.
 byPallets :: At -> Key
-byPallets at = Key{holder = quai, unit = pallet, roundedUp = True, at, among = Nothing}
+byPallets at = Key{by = HeldBy quai, unit = pallet, roundedUp = True, at, among = Nothing}
 
 line :: Word32 -> UUID
 line n = let (_, _, done) = storageLine n in done
@@ -86,6 +90,23 @@ spec = do
             split importer (byPallets (OnDay (day 3 25))) (line 0) `shouldBe` Left (NothingHeld quai (day 3 25))
         it "refuses to split by a lot that two deals take: what is held of it is not held for one of them" $
             split (importerWith [Reconciled (Reconciliation 6000 shipA d2)]) byWeight freightDone `shouldBe` Left (SharedLot lotA)
+
+        it "splits the 23 pallets of a week by a figure of the lots, counted once for a lot entered again under another type, and asks nothing of a lot the key leaves out" $ do
+            let counted item written = AddedValue (Value (TType TType.Resource) item "Counted" (Leaf (Constant written)) (instant 5 4))
+                byFigure among = Key{by = Figure "Counted", unit = kilo, roundedUp = False, at = OnDay (day 5 4), among}
+                again = Resource TType.Resource lotA kesar 18000
+                stated =
+                    [ counted lotA "6000"
+                    , counted lotK "2000"
+                    , AddedResource again
+                    , happened (nth 9310) goodsHandOver (ratna, ocean) "100" (ResourceFlow again) (instant 3 21)
+                    , Reconciled (Reconciliation 100 (nth 9310) d1)
+                    ]
+                stray = nth 9302
+                unread = [AddedResource (Resource TType.Resource stray alphonso 500), counted stray "about a pallet"]
+            split (importerWith stated) (byFigure Nothing) (line 0) `shouldBe` Right [Reconciliation (69 % 4) (line 0) d1, Reconciliation (23 % 4) (line 0) d2]
+            split (importerWith (stated <> unread)) (byFigure Nothing) (line 0) `shouldBe` Left (NoFigure "Counted" stray (NotANumber "about a pallet"))
+            split (importerWith (stated <> unread)) (byFigure (Just lotK)) (line 0) `shouldBe` Right [Reconciliation 23 (line 0) d2]
 
         it "splits the freight of one container among its lots only, where the carrier has those of another on board the same day" $ do
             let container = nth 9301

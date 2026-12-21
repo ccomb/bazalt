@@ -37,8 +37,13 @@ from a key chosen by the caller:
 
 - the quantity of each process's lots that an agent has under control at
   a date ([ADR 0021](0021-rights-and-control.md)): the weight a carrier
-  took on board, the pallets a warehouse keeper holds on the day of his
-  count;
+  took on board, the pallets a warehouse keeper holds;
+- or a figure each lot carries on that date
+  ([ADR 0028](0028-a-figure-holds-from-a-day.md)): what a warehouse keeper
+  counted on its statement of the week. The statement is what the keeper
+  invoices on, and it need not be what the events say it holds: entered as
+  movements of the goods, it would make custody follow the invoice. Such a
+  split reads no event;
 - the highest such quantity over a period, for a cost invoiced on a peak;
 - expressed in a resource type the caller names (kg, pallet), through the
   equivalences between resource types, rounded up per lot if asked (a

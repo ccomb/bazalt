@@ -65,6 +65,12 @@ data Problem
       HeldInNoProcess UUID UUID Day
     | -- | that agent held nothing of any process among the lots a cost is split among, on that day
       NothingAmong UUID UUID Day
+    | -- | no lot of any process carried the figure of that name on that day, among what the cost is split among when something is
+      NothingCounted Text (Maybe UUID) Day
+    | -- | that lot carried the figure of that name on that day, and no process took it: it would be left out of the split of a cost
+      CountedInNoProcess Text UUID Day
+    | -- | the figure of that name that this lot carries cannot be computed, so a cost cannot be split by it
+      NoFigure Text UUID EvalError
     deriving (Eq, Show)
 
 describe :: Problem -> Text
@@ -91,4 +97,7 @@ describe = \case
     AmongNothing u -> "The cost is split among the lots within " <> UUID.toText u <> ", which is not in the journal: no lot can be kept."
     HeldInNoProcess holder u day -> "The agent " <> UUID.toText holder <> " held the resource " <> UUID.toText u <> " on " <> T.pack (show day) <> ", and no process took it: the split would leave it out and it would bear none of the cost. Take its purchase back and record it again for its process, or keep the split to lots it is not one of."
     NothingAmong holder u day -> "The agent " <> UUID.toText holder <> " held nothing of any process among the lots within " <> UUID.toText u <> " on " <> T.pack (show day) <> ", so there is nothing to split by: check what the lots are within on that day."
+    NothingCounted name among day -> "No lot of any process" <> maybe "" (\u -> " among " <> UUID.toText u) among <> " carried a figure \"" <> name <> "\" above zero on " <> T.pack (show day) <> ", so there is nothing to split by."
+    CountedInNoProcess name u day -> "The resource " <> UUID.toText u <> " carried the figure \"" <> name <> "\" on " <> T.pack (show day) <> ", and no process took it: the split would leave it out and it would bear none of the cost. Set its figure to 0 if it was not counted, record its purchase for a process, or keep the split to lots it is not one of."
+    NoFigure name u why -> "The figure \"" <> name <> "\" of the resource " <> UUID.toText u <> " cannot be computed. " <> Eval.describe why
     NothingHeld u day -> "The agent " <> UUID.toText u <> " held nothing of any process on " <> T.pack (show day) <> ", so there is nothing to split by."
