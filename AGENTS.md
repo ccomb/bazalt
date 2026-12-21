@@ -346,6 +346,11 @@ studio writes group links that hold from the beginning: removing there a
 link that holds from a day is refused by `rules`, and changes nothing in the
 journal's state under `dumb`, where the studio shows it gone.
 
+**Known gap**: the event type of a sale read from a table of groups
+(`docs/adr/0037`) is written once. A table, a country or who kept
+a lot, corrected afterwards, does not move the sales already entered, and
+no view lists them. The studio does not read the table.
+
 **Known gap**: the studio corrects and removes the terms of a contract type
 one at a time. It does not know which three terms `add_tax` entered as one
 tax, so it can give one of them another rate than the two others, or

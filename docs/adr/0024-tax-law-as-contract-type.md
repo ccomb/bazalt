@@ -69,4 +69,6 @@ configuration when a case needs them.
 
 Choosing the regime from the countries of the goods and of the customer,
 rather than by picking the type of the event, would need scopes that look
-at the participants' groups. That is left for later.
+at the participants' groups. That was left for later:
+[ADR 0037](0037-a-tax-that-follows-the-countries.md) has the operation
+that records a sale read the type from a table of groups.

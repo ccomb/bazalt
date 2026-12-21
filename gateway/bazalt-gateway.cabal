@@ -84,6 +84,7 @@ test-suite bazalt-gateway-test
     other-modules:
         AuthSpec
         , CatalogueSpec
+        , ClassSpec
         , CliSpec
         , CommandSpec
         , Desk
