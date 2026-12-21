@@ -8,11 +8,17 @@ module StatusSpec (spec) where
 
 import Control.Monad (void)
 import Data.Aeson (Value (Null), object, toJSON, (.=))
+import Data.Foldable (for_)
 import Data.List (sort)
 import Data.Traversable (for)
 import Desk
+import Group.Group (Group (Group))
+import Payload (Payload (DefinedGroup))
+import Scope (Scope (HasType))
 import Status (Born (Auto, Proposed))
 import Test.Hspec
+import Type (Type (TType))
+import Typed.Type qualified as TType
 
 spec :: Spec
 spec = describe "what an assistant enters" $ do
@@ -100,6 +106,42 @@ spec = describe "what an assistant enters" $ do
         toPay >>= (`shouldContain` [n 700])
         void $ write d "cancel_item" ["id" .= july]
         toPay >>= (`shouldNotContain` [n 700])
+
+    it "enters the document it read as a group, whose lines wait until a person checked them" $ do
+        d <- desk
+        company <- new d "add_type" ["kind" =: "agent_type", "name" =: "Company"]
+        [soleil, givre, assistant] <- for ["Soleil Import", "Glaces Givre", "Assistant"] $ \name -> new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= company]
+        puree <- new d "add_type" ["kind" =: "resource_type", "name" =: "kg of mango purée"]
+        delivered <- new d "add_event_type" ["name" =: "Delivery", "hands_over" =: "rights"]
+        documents <- new d "add_group_type" ["name" =: "Document", "one_per_item" .= True]
+        notes <- new d "add_group_type" ["name" =: "Delivery note", "one_per_item" .= True, "parent" .= documents]
+        scale <- new d "add_group_type" ["name" =: "Scale", "one_per_item" .= True]
+        void $ new d "add_group" ["name" =: "Step 7", "type" .= scale, "holds" =: "agent"]
+        states <- new d "add_group_type" ["name" =: "State of a document", "one_per_item" .= True]
+        draft <- new d "add_group" ["name" =: "Draft", "type" .= states, "holds" =: "group"]
+        let proposing = by assistant (Just Proposed) d
+            delivery desk_ kilos = new desk_ "record_event" ["type" .= delivered, "provider" .= soleil, "receiver" .= givre, "resource" .= puree, "quantity" .= n kilos, "on" =: "2026-06-10"]
+            listed = do
+                answer <- ask d "list_groups" ["type" .= documents]
+                pure [(at ["name"] g, at ["type", "name"] g, map (at ["name"]) (rowsAt ["groups"] g), at ["counting"] g, at ["proposed"] g) | g <- rowsAt ["groups"] answer]
+        -- the assistant reads a delivery note of two lines, which a person says is still a draft
+        note <- new proposing "add_group" ["name" =: "Note 12", "type" .= notes, "holds" =: "event"]
+        -- a group counts at once: where it is sorted is said by a person
+        refused proposing "put_in_group" ["item" .= note, "group" .= draft] `shouldReturn` Just "unprocessable"
+        void $ write d "put_in_group" ["item" .= note, "group" .= draft]
+        [first, second] <- for [1000, 600] (delivery proposing)
+        for_ [first, second] $ \line -> write proposing "put_in_group" ["item" .= line, "group" .= note]
+        listed `shouldReturn` [("Note 12", "Delivery note", ["Draft"], n 0, n 2)]
+        -- a person checks one line and refuses the other
+        void $ write d "validate_item" ["id" .= first]
+        void $ write d "cancel_item" ["id" .= second]
+        listed `shouldReturn` [("Note 12", "Delivery note", ["Draft"], n 1, n 0)]
+        -- the assistant still cannot change a group that is there
+        refused proposing "write_facts" ["facts" .= [toJSON (DefinedGroup (Group TType.Group note notes Nothing (HasType (TType TType.Agent))))]] `shouldReturn` Just "unprocessable"
+        -- a line taken back is no longer a line of the note
+        void $ write d "remove_item" ["kind" =: "event", "id" .= first]
+        listed `shouldReturn` [("Note 12", "Delivery note", ["Draft"], n 0, n 0)]
+        refused d "list_groups" ["type" .= company] `shouldReturn` Just "not found"
 
     it "is shown by a table that says so, with its status, as if it counted and out of every total" $ do
         d <- desk

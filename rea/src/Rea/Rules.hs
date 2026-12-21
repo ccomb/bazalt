@@ -155,7 +155,7 @@ describe = \case
     CannotCount u reason -> "The item " <> text u <> " cannot count, for the reason it could not be entered now. " <> describe reason
     FulfilsCancelled e c -> "The event " <> text e <> " fulfils the commitment " <> text c <> ", which is cancelled: it cannot count as done for it. Take that fulfilment back with unassign_event first, or validate the commitment."
     SaysAStatus -> "What this agent enters is proposed or auto: it cannot say the status of an item itself. A person validates or cancels."
-    OnlyProposes -> "What this agent enters is only proposed, and this fact would change what counts at once. It may enter events, commitments, contracts, resources, agents and processes, and name, figure, group or fulfil with what is still proposed; a person does the rest."
+    OnlyProposes -> "What this agent enters is only proposed, and this fact would change what counts at once. It may enter events, commitments, contracts, resources, agents, processes and groups, and name, figure, group or fulfil with what is still proposed; a person does the rest."
     NeedsWhatDoesNotCount c needed -> "The commitment " <> text c <> " cannot count while " <> text needed <> ", which it names as its contract, as what it is exchanged for or as what it is made within, is proposed or cancelled. Validate that one first."
     StillCounted u reason -> "The item " <> text u <> " cannot stop counting, for the reason it cannot be taken back. " <> describe reason
     UnknownAuthor a -> "This message is written by the agent " <> text a <> ", who is not in the journal."
@@ -228,8 +228,8 @@ entries s u =
         <> [Fulfilled f | f <- Map.elems s.fulfilments, (f.event == u && countsIn s f.commitment) || (f.commitment == u && countsIn s f.event)]
 
 {- | The item a fact entered as proposed is about, when such a fact may be
-written at all: it enters an item, fulfils with an event or puts it in a
-process, names an item, gives it a figure or puts it in a group. Everything
+written at all: it enters an item or a group, fulfils with an event or puts
+it in a process, names an item, gives it a figure or puts it in a group. Everything
 else changes what counts at once.
 -}
 proposable :: Payload -> [UUID]
@@ -240,6 +240,7 @@ proposable fact =
         <> [x.uuid | AddedResource x <- [fact]]
         <> [x.uuid | AddedAgent x <- [fact]]
         <> [x.uuid | AddedProcess x <- [fact]]
+        <> [x.uuid | DefinedGroup x <- [fact]]
         <> [f.event | Fulfilled f <- [fact]]
         <> [r.event | Reconciled r <- [fact]]
         <> [v.for | AddedValue v <- [fact]]

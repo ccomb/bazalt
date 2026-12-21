@@ -11,10 +11,12 @@ module Rea.Hierarchy (
     parentOf,
     groupLineage,
     groupsOf,
+    heldBy,
     groupsOn,
     within,
 ) where
 
+import Data.Containers.ListUtils (nubOrd)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Time.Calendar (Day, addDays)
@@ -60,6 +62,13 @@ parentOf s u = Map.lookup u s.groups >>= (.parent)
 -- | The groups an item is in once every link is counted, whatever its day (@Group.groupsOf@).
 groupsOf :: State -> UUID -> [UUID]
 groupsOf = standing (const True)
+
+{- | The items a group holds once every link is counted, whatever its day.
+The link of an item taken back stays in the state: only an item still in
+the journal is held.
+-}
+heldBy :: State -> UUID -> [UUID]
+heldBy s group = [item | item <- nubOrd [item | LinkKey item into _ <- Map.keys s.grouped, into == group], item `Map.member` s.index, group `elem` groupsOf s item]
 
 -- | The groups an item is in on a day: those the latest link of that day or before puts it in.
 groupsOn :: Day -> State -> UUID -> [UUID]

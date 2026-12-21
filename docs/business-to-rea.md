@@ -31,6 +31,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | freight, storage, insurance shared by several lots | service Event split between their Processes, in proportion to the goods held | same ADR; the split is computed, never typed |
 | payment, collection | Economic Event | |
 | invoice, credit note, pro forma | identified Group of events and commitments | [ADR 0016](adr/0016-invoice-as-identified-group.md) |
+| document an assistant read (delivery note, supplier invoice), its lines to check, draft or final | Group of the events read from it, of a group type per kind of document; the lines wait as proposed; a group of groups says draft or final | [ADR 0035](adr/0035-what-is-proposed-waits-for-a-yes.md); `list_groups` counts the lines that count and those that wait |
 | what a credit note takes off, goods sent back | Economic Event the other way round, of a type that hands rights back, with what is owed in return | [ADR 0027](adr/0027-credit-note-as-return.md) |
 | buyer who cannot recover the VAT, private person | scope of the agents a created Commitment binds: the tax terms name the type of those who do not recover | [ADR 0032](adr/0032-a-created-commitment-binds-agents-among-a-scope.md) |
 | fee due, VAT to pay over | payment Commitment | the balance due is computed |

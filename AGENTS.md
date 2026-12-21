@@ -238,7 +238,7 @@ its caller enters as proposed. `read_table` is given the whole state:
 follow-ups made with `proposed_too`, which also shows the commitments
 that wait, each computed as if it counted alone and kept out of the
 totals. And `validate_item`, `cancel_item` and
-`list_statuses` read the whole state. Adding an operation is writing one value and listing it in
+`list_statuses` read the whole state, as `list_groups` does to say how many items of a group count and how many wait. Adding an operation is writing one value and listing it in
 `Gateway.Catalogue`: the MCP tool, the route, the OpenAPI document and the
 subcommand follow. The command line (`Gateway.Cli`) is the gateway's own
 program run for one call: `call <operation>` reads the journal from the
@@ -358,8 +358,8 @@ event fulfils, and nothing else of it.
 again when an event that moved a lot is validated or cancelled afterwards.
 A status has no day: a table read as of a past day uses the status of
 today. The command line of the gateway cannot enter as proposed or auto. An
-agent whose entries are proposed can enter a resource, an agent or a
-process, which have no status and count at once, but cannot give one a
+agent whose entries are proposed can enter a resource, an agent, a
+process or a group, which have no status and count at once, but cannot give one a
 figure or put it in a group, nor name the first item of a kind, which sets
 up how that kind is shown.
 

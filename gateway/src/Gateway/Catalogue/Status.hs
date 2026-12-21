@@ -5,8 +5,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | What is proposed waits for a yes (ADR 0035): the operations that say yes
-or no, the list of what was given a status, and what makes every other
-operation follow the statuses.
+or no, the list of what was given a status, the list of the groups with
+how much of what they hold counts, and what makes every other operation
+follow the statuses.
 -}
 module Gateway.Catalogue.Status (
     marking,
@@ -18,6 +19,7 @@ import Commitment.Commitment (Commitment (contract, inReturnFor, uuid, within))
 import Commitment.Fulfilment (Fulfilment (..))
 import Configuration.Zone (Zone (SmallcardZone))
 import Data.Aeson (FromJSON, ToJSON)
+import Data.Foldable (traverse_)
 import Data.List (partition)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
@@ -26,22 +28,29 @@ import Data.Text (Text)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, commitmentKind, eventKind)
+import Gateway.Catalogue.Common (Kind, Ref, commitmentKind, eventKind, found, ref)
 import Gateway.Catalogue.Common qualified as Kind (Kind (..))
 import Gateway.Operation (About (..), Closed (..), NoInput (..), Operation, Refusal (..), ToSchema, command, query)
+import Group.Group (Group (type_))
+import Hierarchy.Type qualified as HType
 import Payload (Payload (..))
+import Rea.Hierarchy (groupsOf, heldBy, isAscendantOf)
 import Rea.Name (display)
 import Rea.State (Entry (..), State (..))
 import Rea.Status (countsIn)
 import Rea.Status qualified
 import Status (Mark (..), Status)
 import Status qualified
-import Type (Type (TType))
+import Type (Type (HType, TType))
 import Typed.Type qualified as TType
 
--- | The operations that say the status of an item and list the items that have one.
+{- | The operations that say the status of an item, and those that list the
+items that have one and the groups with what waits in them. They are the
+ones that read the whole state: listed elsewhere, list_groups would read
+only what counts and find nothing that waits.
+-}
 marking :: [Operation State]
-marking = [validateItem, cancelItem, listStatuses]
+marking = [validateItem, cancelItem, listStatuses, listGroups]
 
 newtype MarkItem = MarkItem {id :: UUID}
     deriving stock (Generic)
@@ -155,6 +164,56 @@ listStatuses =
                 , Just shown <- [lookup kind [(eventKind, Kind.Event), (commitmentKind, Kind.Commitment), (contractKind, Kind.Contract)]]
                 ]
         )
+
+newtype ListGroups = ListGroups {type_ :: Maybe UUID}
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed ListGroups
+
+data GroupShown = GroupShown
+    { id :: UUID
+    , name :: Text
+    , type_ :: Ref
+    , groups :: [Ref]
+    , counting :: Int
+    , proposed :: Int
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed GroupShown
+
+newtype GroupsShown = GroupsShown {groups :: [GroupShown]}
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed GroupsShown
+
+listGroups :: Operation State
+listGroups =
+    query
+        About
+            { name = "list_groups"
+            , title = "List the groups with how much of what they hold counts"
+            , description =
+                "List the groups, each with its \"type\", the \"groups\" it is itself in, and the number of items it holds: \"counting\" those the views count, \
+                \\"proposed\" those that wait for a yes, their own or that of an item they cannot count without. A cancelled item is in neither, nor is one that was taken back. With \"type\", only the groups of that group type or of one below it. \
+                \A document read by an assistant is such a group (an invoice, a delivery note), which holds the events read from it: its lines still to check are \"proposed\", \
+                \those a person validated or entered are \"counting\", and a group of groups says whether it is a draft or final."
+            }
+        ( \_ s (i :: ListGroups) -> do
+            traverse_ (found "group type" s.groupTypes) i.type_
+            Right . GroupsShown $
+                [ GroupShown
+                    { id = u
+                    , name = display s SmallcardZone groupKind u
+                    , type_ = ref s (HType HType.GroupType) g.type_
+                    , groups = map (ref s groupKind) (filter (`Map.member` s.groups) (groupsOf s u))
+                    , counting = length (filter (countsIn s) held)
+                    , proposed = length (filter (Rea.Status.waits s) held)
+                    }
+                | (u, g) <- Map.toList s.groups
+                , all (isAscendantOf s g.type_) i.type_
+                , let held = heldBy s u
+                ]
+        )
+  where
+    groupKind = TType TType.Group
 
 statusShown :: Status -> StatusShown
 statusShown = \case

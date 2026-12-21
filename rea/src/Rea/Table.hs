@@ -38,7 +38,7 @@ import Data.Either (partitionEithers)
 import Data.Foldable (toList, traverse_)
 import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust, mapMaybe)
+import Data.Maybe (isJust)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian, toGregorian)
@@ -63,7 +63,7 @@ import Rea.Schedule qualified as Schedule (schedule)
 import Rea.State (ConfigKey (TableKey), State (..))
 import Rea.Statement qualified as Statement (Account (..), open, remaining, statement)
 import Rea.Status qualified as Status
-import Status (Answer (..), Born (..), Status (..))
+import Status (Born (..), Status (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -174,7 +174,7 @@ sheet whole day agent given table = do
                 (AtReading, Nothing) -> Left ReadWithNothing
                 (Every, Just _) -> Left ReadWithTooMuch
                 (Fixed _, Just _) -> Left ReadWithTooMuch
-            let waits u = not (Status.countsIn whole u) && Answered Cancelled `notElem` mapMaybe (`Map.lookup` whole.statuses) (u : Status.needs whole u)
+            let waits = Status.waits whole
             -- nothing counts yet in a contract that waits: its rows are all among those that wait
             (failed, counting) <- if asked.proposedToo && any waits contract then Right ([], []) else Exchange.followUps s (Just agent) contract
             -- a commitment that waits is followed as if it counted, alone: with its contract and what it is exchanged for, without what else waits
