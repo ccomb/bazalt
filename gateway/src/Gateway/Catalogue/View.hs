@@ -89,6 +89,7 @@ data DueRow = DueRow
     , commitment :: UUID
     , contract :: Maybe Ref
     , why :: Why
+    , term :: Maybe UUID
     }
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed DueRow
@@ -126,7 +127,7 @@ scheduleView =
                 "List every due date, oldest first: who owes how much of what to whom on which day, how much of it is already \"settled\" by events \
                 \and how much is \"left\". A commitment split by payment terms gives one row per instalment; taxes and other commitments created by terms \
                 \have their own rows. \"commitment\" is the identifier an event must fulfil to settle the row. \"why\" says where the due date comes from: \
-                \\"by_term\" (a payment term), \"on_its_date\" (the date entered with the commitment), \"created_by_term\" (a commitment a term created). \
+                \\"by_term\" (a payment term, whose identifier is then under \"term\": a contract paid in two parts is followed part by part), \"on_its_date\" (the date entered with the commitment), \"created_by_term\" (a commitment a term created). \
                 \\"contract\" names the contract the row comes from, when it has one: the fee of one year and the fee of the next are told apart by it. \
                 \A row a term made carries the contract of what fired the term: a tax, the contract of the sale it is owed on. \
                 \With \"agent\", only the rows this agent provides or receives. With \"contract\", only the rows of that contract. \
@@ -189,9 +190,13 @@ dueRow s row =
         , commitment = row.commitment
         , contract = ref s (TType TType.Contract) <$> contractOfRow s row
         , why = case row.origin of
-            Schedule.ByTerm _ -> ByTerm
+            Schedule.ByTerm _ _ -> ByTerm
             Schedule.OnItsDate -> OnItsDate
             Schedule.CreatedBy _ _ -> CreatedByTerm
+        , term = case row.origin of
+            Schedule.ByTerm made _ -> Just made
+            Schedule.OnItsDate -> Nothing
+            Schedule.CreatedBy _ _ -> Nothing
         }
 
 data AskAgentSchedule = AskAgentSchedule

@@ -9,10 +9,11 @@ then give the figures of the case.
 module ImporterSpec (spec) where
 
 import Control.Monad (void)
-import Data.Aeson (Value (..), object, toJSON, (.=))
-import Data.Aeson.Types (Pair)
+import Data.Aeson (Value (..), object, parseJSON, toJSON, (.=))
+import Data.Aeson.Types (Pair, parseMaybe)
 import Data.Foldable (for_, toList, traverse_)
 import Data.List (sort)
+import Data.Map.Strict qualified as Map
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -460,6 +461,14 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
     it "sums up the second deal, of which nothing is sold yet" $ \(d, told) -> do
         answer <- ask d "process_summary" ["process" .= told.d2, "agent" .= told.soleil, "valued_in" .= told.euro]
         (at ["cost"] answer, at ["margin"] answer, at ["no_margin"] answer /= Null) `shouldBe` (n 2954, Null, True)
+
+    it "tells the two parts of a purchase apart: each instalment names the payment term that made it" $ \(d, told) -> do
+        rows <- rowsAt ["rows"] <$> ask d "schedule" ["agent" .= told.soleil]
+        let parts = Map.toList (Map.fromListWith (+) [(at ["term"] row, amount) | row <- rows, at ["why"] row == "by_term", at ["contract", "name"] row == "Purchase from Ratna Orchards", Just amount <- [parseMaybe parseJSON (at ["amount"] row) :: Maybe Scientific]])
+        -- 30 % of the 24,600 $ on order, 70 % after shipment
+        map snd parts `shouldMatchList` [7380, 17220]
+        map fst parts `shouldNotContain` [Null]
+        [at ["term"] row | row <- rows, at ["why"] row /= "by_term"] `shouldSatisfy` all (== Null)
 
     it "refuses to answer about an agent that is not one, where a wrong identifier would read as nothing due and nothing held" $ \(d, told) -> do
         answers <- for ["schedule", "agent_schedule", "stock"] $ \view -> refused d view ["agent" .= told.euro]
