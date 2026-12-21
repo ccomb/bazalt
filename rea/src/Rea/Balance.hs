@@ -16,6 +16,7 @@ module Rea.Balance (
     Moved (..),
     movedBetween,
     movedOfEach,
+    unlisted,
     stockedBy,
     stockedWithin,
     unitOf,
@@ -33,7 +34,7 @@ import Flow (Flow (..))
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
 import Rea.Exchange (lookupEventType, moved)
-import Rea.Hierarchy (within)
+import Rea.Hierarchy (lineage, namedTogether, within)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
 import Resource.Resource (Resource (..))
@@ -143,4 +144,25 @@ movedOfEach s from through = Map.fromListWith (<>) . concat <$> partitionEithers
         pure $ case kind.transfers of
             Rights -> both
             RightsBack -> both
+            Control -> []
+
+{- | What an agent received with its rights from a provider that no group of
+a group type names with it on the day of the event: a purchase no approval
+covers. A lot is named by itself, or by the type the event moved it under
+and the types above. An event that hands rights back is not looked at.
+-}
+unlisted :: State -> UUID -> UUID -> ([Problem], [(Event, Stocked)])
+unlisted s kind agent = concat <$> partitionEithers [received e | e <- Map.elems s.events, e.receiver == agent]
+  where
+    received :: Event -> Either Problem [(Event, Stocked)]
+    received e = do
+        event <- lookupEventType s e.type_
+        let what = stockedBy e.flow
+            named = case what of
+                Lot resource unit -> resource : lineage s unit
+                Kind unit -> lineage s unit
+            apart = not (namedTogether (dayOf e.when) s kind (lineage s e.provider) named)
+        pure $ case event.transfers of
+            Rights -> [(e, what) | apart]
+            RightsBack -> []
             Control -> []
