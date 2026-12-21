@@ -93,6 +93,7 @@ test-suite bazalt-gateway-test
         , OpenApiSpec
         , PrivateBuyerSpec
         , TermBackSpec
+        , TermProgressSpec
         , ProtocolSpec
         , StatusSpec
         , RegistrySpec
