@@ -178,7 +178,8 @@ sheet whole day agent given table = do
             -- nothing counts yet in a contract that waits: its rows are all among those that wait
             (failed, counting) <- if asked.proposedToo && any waits contract then Right ([], []) else Exchange.followUps s (Just agent) contract
             -- a commitment that waits is followed as if it counted, alone: with its contract and what it is exchanged for, without what else waits
-            proposed <- for [u | asked.proposedToo, u <- Map.keys whole.commitments, waits u] $ \u ->
+            -- of the contract asked for only: a commitment of another contract is followed on a state that may not hold this one
+            proposed <- for [c.uuid | asked.proposedToo, c <- Map.elems whole.commitments, all ((== c.contract) . Just) contract, waits c.uuid] $ \u ->
                 bimap (filter ((== u) . (.uuid) . fst)) (filter (\(c, _, _) -> c.uuid == u)) <$> Exchange.followUps (Status.countedBut (Set.singleton u) whole) (Just agent) contract
             let followed = map (,True) counting <> map (,False) (concatMap snd proposed)
                 unfollowed = failed <> concatMap fst proposed
