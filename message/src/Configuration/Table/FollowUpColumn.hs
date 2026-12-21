@@ -21,6 +21,8 @@ data FollowUpColumn
     | Fulfilled
     | LeftToCall
     | LeftToFulfil
+    | -- | whether the row waits for a yes (ADR 0035)
+      Status
     deriving (Generic, Data, Show, Eq, Ord, Enum, Bounded)
 
 instance FromJSON FollowUpColumn where parseJSON = genericParseJSON taggedOptions

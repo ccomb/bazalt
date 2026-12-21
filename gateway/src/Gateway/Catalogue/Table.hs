@@ -13,6 +13,7 @@ module Gateway.Catalogue.Table (
 
 import Configuration (Configuration (..))
 import Configuration.Table qualified as Table
+import Configuration.Table.FollowUpColumn qualified as FollowUp
 import Control.Monad (unless, void, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
@@ -30,13 +31,15 @@ import Gateway.Catalogue.FollowUpColumn (FollowUpColumn, followUpColumn)
 import Gateway.Catalogue.MovementColumn (MovementColumn, movementColumn)
 import Gateway.Catalogue.PositionColumn (PositionColumn, positionColumn)
 import Gateway.Catalogue.StatementColumn (StatementColumn, statementColumn)
+import Gateway.Catalogue.Status (StatusShown, statusShown)
 import Gateway.Catalogue.StockColumn (StockColumn, stockColumn)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid, query)
 import Hierarchy.Type qualified as HType
 import Payload (Payload (Configured, Unconfigured))
 import Rea.Problem (describe)
 import Rea.State (Entry (..), State (..))
-import Rea.Table (Cell (..), Gathered (..), Line (..), Opened (..), Sheet (..), readWithContract, sheet, tableAt)
+import Rea.Status qualified as Status (counted)
+import Rea.Table (Cell (..), Gathered (..), Line (..), Opened (..), Sheet (..), readWithContract, sheet, showsProposed, tableAt)
 import Rea.Table qualified as Sheet (tables)
 import Type (Type (..))
 import Typed.Type qualified as TType
@@ -99,6 +102,7 @@ data FollowUpsAsked = FollowUpsAsked
     , columns :: [FollowUpHeaded]
     , gatheredBy :: Maybe FollowUpColumn
     , opens :: Maybe UUID
+    , proposedToo :: Maybe Bool
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed FollowUpsAsked
@@ -226,7 +230,7 @@ addTable =
                 \(a currency); \"type\" keeps the processes of one process type. Its columns after \"revenue\" are empty for a process that has no margin. \
                 \\"follow_ups\" is one row per commitment entered on its own that the agent provides or receives, as follow_ups gives them: what is promised, called and fulfilled, and what is left. \
                 \\"contract\" keeps the clauses of that one contract; \"contract_at_reading\": true makes a table that follows the contract given when it is read, \
-                \with \"with\" in read_table; with neither, every commitment of the agent is followed. \"way\" keeps what the agent provides or receives, \
+                \with \"with\" in read_table; with neither, every commitment of the agent is followed. \"proposed_too\": true also shows the commitments that wait for a yes, as if they counted and out of every total, and then needs the column \"status\", empty on a row no status was given to. \"way\" keeps what the agent provides or receives, \
                 \and without it nothing is totalled. A volume the agent is party to by one of its calls only is listed without \"way\", with no \"partner\", \
                 \and named among the problems with one. \
                 \\"opens\", in \"schedule\" and in \"follow_ups\", is the table a row opens: one made with \"contract_at_reading\", read with the contract of the row \
@@ -290,6 +294,7 @@ addTable =
                         (Nothing, True) -> Right Table.AtReading
                         (Just _, True) -> Left (InvalidInput "A table follows one \"contract\" or the one given at reading, not both.")
                     when (null asked.columns) (Left noColumn)
+                    when (asked.proposedToo == Just True && FollowUp.Status `notElem` map (followUpColumn . (.column)) asked.columns) (Left (InvalidInput "A table with \"proposed_too\" shows the column \"status\": nothing else tells a row that waits for a yes from one that counts."))
                     traverse_ opened asked.opens
                     pure . Table.FromFollowUps $
                         Table.FollowUpRows
@@ -298,6 +303,7 @@ addTable =
                             , shown = [Table.FollowUpShown (followUpColumn c.column) c.heading | c <- asked.columns]
                             , gatheredBy = followUpColumn <$> asked.gatheredBy
                             , opens = asked.opens
+                            , proposedToo = fromMaybe False asked.proposedToo
                             }
                 stated asked = do
                     traverse_ (keptBy s "partner_within" [agentKind, HType HType.AgentType, TType TType.Group]) asked.partnerWithin
@@ -424,6 +430,7 @@ data CellShown = CellShown
     , item :: Maybe Ref
     , amount :: Maybe Scientific
     , unit :: Maybe Ref
+    , status :: Maybe StatusShown
     }
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed CellShown
@@ -474,7 +481,8 @@ readTable =
                 \\"groups\" holds the rows, gathered by what the table says: \"by\" is the value they share (absent when the table gathers by nothing: its rows are then in one group), \
                 \\"rows\" each row with its \"cells\", one per column, and under \"opens\", when it opens one, the \"table\" to read \"with\" that contract, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days, \
                 \of months or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
-                \A cell holds a \"day\", a \"month\" written like 2026-05, an \"item\" with its name, or an \"amount\" with the \"unit\" it is counted in; an empty cell holds nothing. \
+                \A cell holds a \"day\", a \"month\" written like 2026-05, an \"item\" with its name, an \"amount\" with the \"unit\" it is counted in, or a \"status\"; an empty cell holds nothing. \
+                \A row whose status is \"proposed\" waits for a yes: it is shown by a table made with \"proposed_too\", and no total counts it. \
                 \\"as_of\" reads the table as of a past day, as the view it is made from does; for a table of movements it is the last day counted, and the day whose month or year the period starts with: \
                 \read as of the 10th, a month stops on the 10th. A row kept by a group is kept when its item is in that group on the day read: \
                 \\"as_of\", or today. \
@@ -490,17 +498,18 @@ readTable =
             case (readWithContract asked, i.with) of
                 (True, Nothing) -> Left (InvalidInput "This table follows the contract given when it is read: give it in \"with\".")
                 (False, Just _) -> Left (InvalidInput "This table takes no \"with\": it is read for the agent alone.")
-                (True, Just contract) -> void (found "contract" s.contracts contract)
+                (True, Just contract) -> void (found "contract" (if showsProposed asked then s else Status.counted s).contracts contract)
                 (False, Nothing) -> Right ()
             computed <- first unprocessable (sheet s read_ i.agent i.with asked)
             let cell = \case
-                    Blank -> CellShown Nothing Nothing Nothing Nothing Nothing
-                    OnDay d -> CellShown (Just d) Nothing Nothing Nothing Nothing
-                    InMonth m -> CellShown Nothing (Just (T.pack (show m))) Nothing Nothing Nothing
-                    Names kind u -> CellShown Nothing Nothing (Just (ref s kind u)) Nothing Nothing
+                    Blank -> CellShown Nothing Nothing Nothing Nothing Nothing Nothing
+                    OnDay d -> CellShown (Just d) Nothing Nothing Nothing Nothing Nothing
+                    InMonth m -> CellShown Nothing (Just (T.pack (show m))) Nothing Nothing Nothing Nothing
+                    Names kind u -> CellShown Nothing Nothing (Just (ref s kind u)) Nothing Nothing Nothing
                     Counts quantity u -> counted quantity u
                     Rate quantity u -> counted quantity u
-                counted quantity u = CellShown Nothing Nothing Nothing (Just (shown quantity)) (Just (ref s resourceTypeKind u))
+                    Stands status -> CellShown Nothing Nothing Nothing Nothing Nothing (Just (statusShown status))
+                counted quantity u = CellShown Nothing Nothing Nothing (Just (shown quantity)) (Just (ref s resourceTypeKind u)) Nothing
             pure
                 TableShown
                     { name = computed.name

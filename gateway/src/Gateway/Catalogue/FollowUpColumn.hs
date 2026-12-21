@@ -14,7 +14,7 @@ import Data.Aeson (FromJSON)
 import GHC.Generics (Generic)
 import Gateway.Operation (Closed (..), ToSchema)
 
-data FollowUpColumn = Due | Contract | Provider | Receiver | Partner | Resource | ResourceType | Promised | Called | Fulfilled | LeftToCall | LeftToFulfil
+data FollowUpColumn = Due | Contract | Provider | Receiver | Partner | Resource | ResourceType | Promised | Called | Fulfilled | LeftToCall | LeftToFulfil | Status
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed FollowUpColumn
 
@@ -32,3 +32,4 @@ followUpColumn = \case
     Fulfilled -> Table.Fulfilled
     LeftToCall -> Table.LeftToCall
     LeftToFulfil -> Table.LeftToFulfil
+    Status -> Table.Status

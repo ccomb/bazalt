@@ -21,6 +21,7 @@ type FollowUpColumn
     | Fulfilled
     | LeftToCall
     | LeftToFulfil
+    | Status
 
 
 followUpColumnEncoder : FollowUpColumn -> Json.Encode.Value
@@ -61,6 +62,9 @@ followUpColumnEncoder a =
 
         LeftToFulfil ->
             Json.Encode.string "LeftToFulfil"
+
+        Status ->
+            Json.Encode.string "Status"
 
 
 followUpColumnDecoder : Json.Decode.Decoder FollowUpColumn
@@ -104,6 +108,9 @@ followUpColumnDecoder =
 
                     "LeftToFulfil" ->
                         Json.Decode.succeed LeftToFulfil
+
+                    "Status" ->
+                        Json.Decode.succeed Status
 
                     _ ->
                         Json.Decode.fail "No matching constructor"

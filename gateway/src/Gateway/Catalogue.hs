@@ -54,10 +54,12 @@ ruled context s fact = applyAs born fact s <$ first Rules.describe (Rules.checkF
 
 {- | Every operation of Bazalt. A query reads what counts, and a command
 decides on what counts and what its input names, as the rules judge a fact
-(ADR 0035); the operations of the statuses themselves read everything.
+(ADR 0035); the operations of the statuses themselves read everything, and
+so does a table, which leaves out what does not count unless it says it
+shows what waits.
 -}
 catalogue :: Either RegistryError (Registry State)
-catalogue = registry (map (reading counted . deciding among) ([listItems] <> configuring <> grouping <> numberingOperations <> recording <> viewing <> tabling <> [writeFacts]) <> marking)
+catalogue = registry (map (reading counted . deciding among) ([listItems] <> configuring <> grouping <> numberingOperations <> recording <> viewing <> [writeFacts]) <> map (deciding among) tabling <> marking)
 
 {- | What a command decides on: what counts, what its input names and, for
 an agent whose entries are proposed, everything that waits for a yes.

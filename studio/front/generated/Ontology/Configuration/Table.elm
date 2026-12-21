@@ -539,6 +539,7 @@ type alias FollowUpRows =
     , shown : List FollowUpShown
     , gatheredBy : Maybe Ontology.Configuration.Table.FollowUpColumn.FollowUpColumn
     , opens : Maybe Prng.Uuid.Uuid
+    , proposedToo : Bool
     }
 
 
@@ -550,6 +551,7 @@ followUpRowsEncoder a =
         , ( "shown", Json.Encode.list followUpShownEncoder a.shown )
         , ( "gatheredBy", Maybe.Extra.unwrap Json.Encode.null Ontology.Configuration.Table.FollowUpColumn.followUpColumnEncoder a.gatheredBy )
         , ( "opens", Maybe.Extra.unwrap Json.Encode.null Prng.Uuid.encode a.opens )
+        , ( "proposedToo", Json.Encode.bool a.proposedToo )
         ]
 
 
@@ -561,6 +563,7 @@ followUpRowsDecoder =
         |> Json.Decode.Pipeline.required "shown" (Json.Decode.list followUpShownDecoder)
         |> Json.Decode.Pipeline.required "gatheredBy" (Json.Decode.nullable Ontology.Configuration.Table.FollowUpColumn.followUpColumnDecoder)
         |> Json.Decode.Pipeline.required "opens" (Json.Decode.nullable Prng.Uuid.decoder)
+        |> Json.Decode.Pipeline.required "proposedToo" Json.Decode.bool
 
 
 type alias StatementRows =

@@ -12,6 +12,7 @@ import CommitmentType.CommitmentType (CommitmentType)
 import Configuration (Configuration)
 import Configuration.Table qualified as Table
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
+import Configuration.Table.FollowUpColumn qualified as FollowUpColumn
 import Configuration.Table.MovementColumn (MovementColumn)
 import Configuration.Table.PositionColumn (PositionColumn)
 import Configuration.Table.StatementColumn (StatementColumn)
@@ -234,7 +235,7 @@ instance Arbitrary Table.ScheduleColumn where arbitrary = genericArbitraryU
 instance Arbitrary Table.ProcessRows where arbitrary = (\(Table.ProcessRows valuedIn under shown gathered) column -> Table.ProcessRows valuedIn under (column : shown) gathered) <$> genericArbitraryU <*> arbitrary
 instance Arbitrary Table.ProcessShown where arbitrary = genericArbitraryU
 instance Arbitrary Table.ProcessColumn where arbitrary = genericArbitraryU
-instance Arbitrary Table.FollowUpRows where arbitrary = (\(Table.FollowUpRows contract side shown gathered opens) column -> Table.FollowUpRows contract side (column : shown) gathered opens) <$> genericArbitraryU <*> arbitrary
+instance Arbitrary Table.FollowUpRows where arbitrary = (\(Table.FollowUpRows contract side shown gathered opens proposedToo) column -> Table.FollowUpRows contract side (column : [Table.FollowUpShown FollowUpColumn.Status mempty | proposedToo] <> shown) gathered opens proposedToo) <$> genericArbitraryU <*> arbitrary
 instance Arbitrary Table.FollowUpShown where arbitrary = genericArbitraryU
 instance Arbitrary Table.Asked where arbitrary = genericArbitraryU
 instance Arbitrary FollowUpColumn where arbitrary = genericArbitraryU

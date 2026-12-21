@@ -4,6 +4,7 @@
 
 ## version 20 -- 2026-12-10
 
+* A table that follows commitments can also show those that wait for a yes, with their status
 * The journal can say that an event, a commitment or a contract is proposed, validated, cancelled or auto: the studio keeps these facts and still counts every item
 * The configuration lists the tables shown to a client, each by its name, those that follow commitments included
 * A table can say which table its rows open: the studio keeps it and does not show it

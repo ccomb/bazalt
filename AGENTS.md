@@ -233,7 +233,11 @@ of its request carries that status, and an event, a commitment or a
 contract it adds is born with it. Every query reads the state without what
 is proposed or cancelled (`Rea.Status.counted`); a command decides on that
 state and what its input names, with everything that waits for a yes when
-its caller enters as proposed, and `validate_item`, `cancel_item` and
+its caller enters as proposed. `read_table` is given the whole state:
+`Rea.Table.sheet` leaves out what does not count, but for a table of
+follow-ups made with `proposed_too`, which also shows the commitments
+that wait, each computed as if it counted alone and kept out of the
+totals. And `validate_item`, `cancel_item` and
 `list_statuses` read the whole state. Adding an operation is writing one value and listing it in
 `Gateway.Catalogue`: the MCP tool, the route, the OpenAPI document and the
 subcommand follow. The command line (`Gateway.Cli`) is the gateway's own

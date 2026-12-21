@@ -61,8 +61,8 @@ importer first, a members' association second.
     validated, cancelled or auto
     ([ADR 0035](adr/0035-what-is-proposed-waits-for-a-yes.md)). Done: the
     fact, the views that read only what counts, the operations that say
-    yes or no and list what waits. To come: a table that shows what does
-    not count, with its status.
+    yes or no and list what waits, the table of follow-ups that shows what
+    waits with its status.
 
 Then, in no fixed order: rights of each
 user ([ADR 0012](adr/0012-users-as-agents.md)), connectors to the outside

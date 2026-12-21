@@ -7,7 +7,7 @@ proposes before it counts.
 module StatusSpec (spec) where
 
 import Control.Monad (void)
-import Data.Aeson (Value, object, toJSON, (.=))
+import Data.Aeson (Value (Null), object, toJSON, (.=))
 import Data.List (sort)
 import Data.Traversable (for)
 import Desk
@@ -100,3 +100,41 @@ spec = describe "what an assistant enters" $ do
         toPay >>= (`shouldContain` [n 700])
         void $ write d "cancel_item" ["id" .= july]
         toPay >>= (`shouldNotContain` [n 700])
+
+    it "is shown by a table that says so, with its status, as if it counted and out of every total" $ do
+        d <- desk
+        company <- new d "add_type" ["kind" =: "agent_type", "name" =: "Company"]
+        [soleil, givre, assistant] <- for ["Soleil Import", "Glaces Givre", "Assistant"] $ \name -> new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= company]
+        [euro, puree] <- for ["Euro", "kg of mango purée"] $ \name -> new d "add_type" ["kind" =: "resource_type", "name" =: name]
+        delivered <- new d "add_event_type" ["name" =: "Delivery", "hands_over" =: "rights"]
+        [order, owed] <- for ["Order of goods", "Money owed"] $ \name -> new d "add_commitment_type" ["name" =: name]
+        plain <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
+        let proposing = by assistant (Just Proposed) d
+            sells desk_ contract kilos = news desk_ "agree_exchange" ["contract" .= contract, "agreed" =: "2026-05-02", "given" .= promise order (soleil, givre) puree kilos "2026-06-15", "in_return" .= promise owed (givre, soleil) euro (kilos * 3) "2026-07-15"]
+        -- a signed order of 3,000 kg, and a contract of 5,000 kg the customer has not signed yet
+        signed <- new d "add_item" ["kind" =: "contract", "name" =: "Order of June", "type" .= plain]
+        [sold, _] <- sells d signed 3000
+        draft <- new proposing "add_item" ["kind" =: "contract", "name" =: "Order of July", "type" .= plain]
+        void $ sells proposing draft 5000
+        -- the assistant read a delivery note of 1,000 kg for the signed order: nobody checked it yet
+        void $ new proposing "record_event" ["type" .= delivered, "provider" .= soleil, "receiver" .= givre, "resource" .= puree, "quantity" .= n 1000, "on" =: "2026-06-10", "fulfils" .= [object ["commitment" .= sold]]]
+        let columns = [headed "contract" "Contrat", headed "status" "Statut", headed "promised" "Promis", headed "fulfilled" "Livré"]
+            table name more = write d "add_table" ["name" =: name, "follow_ups" .= object (["way" =: "provides", "columns" .= columns] <> more)] *> tableNamed d name
+            rows answer = [(at ["item", "name"] contract, at ["status"] status, at ["amount"] promised, at ["amount"] done) | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group, [contract, status, promised, done] <- [rowsAt ["cells"] row]]
+            promisedInAll answer = [at ["amount"] total | group <- rowsAt ["groups"] answer, [_, _, totals, _] <- [rowsAt ["totals"] group], total <- rowsAt [] totals]
+        refused d "add_table" ["name" =: "Sans statut", "follow_ups" .= object ["proposed_too" .= True, "columns" .= [headed "promised" "Promis"]]] `shouldReturn` Just "invalid input"
+        counting <- table "Suivi" []
+        waiting <- table "Suivi, avec les propositions" ["proposed_too" .= True]
+        -- the table of every day shows the signed order alone, with nothing delivered
+        (rows <$> ask d "read_table" ["table" .= counting, "agent" .= soleil]) `shouldReturn` [("Order of June", Null, n 3000, n 0)]
+        -- the other shows the draft too, said proposed: its 5,000 kg are in no total, and the delivery that waits is not delivered
+        both <- ask d "read_table" ["table" .= waiting, "agent" .= soleil]
+        rows both `shouldBe` [("Order of June", Null, n 3000, n 0), ("Order of July", "proposed", n 5000, n 0)]
+        promisedInAll both `shouldBe` [n 3000]
+        -- gathered by contract, the draft is a group of its own: it has a total per column, each of them empty
+        perContract <- table "Suivi par contrat" ["proposed_too" .= True, "gathered_by" =: "contract"]
+        gathered <- ask d "read_table" ["table" .= perContract, "agent" .= soleil]
+        [[map (at ["amount"]) (rowsAt [] column) | column <- rowsAt ["totals"] group] | group <- rowsAt ["groups"] gathered] `shouldBe` [[[], [], [n 3000], [n 0]], [[], [], [], []]]
+        -- a table of one contract reads the draft itself
+        ofDraft <- table "Suivi de juillet" ["proposed_too" .= True, "contract" .= draft]
+        (rows <$> ask d "read_table" ["table" .= ofDraft, "agent" .= soleil]) `shouldReturn` [("Order of July", "proposed", n 5000, n 0)]
