@@ -44,17 +44,17 @@ import Rea.Position qualified as Position (balance)
 import Rea.Problem (describe)
 import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summaries, summary, whyNoMargin)
 import Rea.Schedule (Row (..), Schedule (..), contractOfRow, gatheredBy, schedule)
-import Rea.Schedule qualified as Schedule (Origin (..))
+import Rea.Schedule qualified as Schedule (Origin (..), Progress (..), progress)
 import Rea.Scope (kindOf)
 import Rea.State (State (..))
 import Rea.Statement (statement)
 import Rea.Statement qualified as Statement (Account (..), open, remaining)
-import Rea.Terms (Created (..), Outcome (..), outcomes)
+import Rea.Terms (Created (..), Instalment (term), Outcome (..), outcomes)
 import Type (Type (TType))
 import Typed.Type qualified as TType
 
 viewing :: [Operation State]
-viewing = [scheduleView, agentSchedule, statementView, followUpView, followUpsView, eventFollowUp, stock, movements, positionView, processSummary, processSummaries]
+viewing = [scheduleView, termProgress, agentSchedule, statementView, followUpView, followUpsView, eventFollowUp, stock, movements, positionView, processSummary, processSummaries]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group corrected since then counts as corrected. "
@@ -165,6 +165,75 @@ scheduleView =
             pure DueRows{rows = map (dueRow s) kept, totals = map (dueTotal s) (Due.totals kept) <$ i.group, problems = told book.problems}
         )
 
+data AskTermProgress = AskTermProgress
+    { contract :: UUID
+    , resourceType :: UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskTermProgress
+
+data TermRow = TermRow
+    { term :: UUID
+    , ratio :: Scientific
+    , planned :: Scientific
+    , made :: Scientific
+    , toCome :: Scientific
+    , due :: Scientific
+    , settled :: Scientific
+    , left :: Scientific
+    , nextDue :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed TermRow
+
+data TermRows = TermRows
+    { terms :: [TermRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed TermRows
+
+termProgress :: Operation State
+termProgress =
+    query
+        About
+            { name = "term_progress"
+            , title = "Follow what each payment term of a contract has made due"
+            , description =
+                "For one \"contract\", one row per payment term that can apply to it (those of its contract type, of the types above and of the types that reach every exchange), \
+                \\"term\" being its identifier: a contract paid 30 % on order and 70 % after shipment has two rows. \
+                \\"resource_type\" is the currency the contract is paid in: name that one, the operation cannot tell a currency from goods. \
+                \\"made\" is what the term has made due so far, before taxes. \"planned\" is what it was to make due: for a term fired when a commitment is agreed, what it made; \
+                \for a term fired by an event, its share (\"ratio\") of everything the commitments of the contract promise in that resource type, a call counted in its volume, \
+                \whoever owes it and whether or not such an event will ever come: a term nothing of this contract fires keeps all of it to come. \
+                \\"to_come\" is planned less made, and nothing when more was made than planned; a cent of rounding can stay there. \
+                \\"due\" is what its instalments ask for, with the taxes when the term counts its share on the price with additions, \
+                \with what is \"settled\" and \"left\", and \"next_due\" the day of the oldest instalment not settled in full. \
+                \\"problems\" lists what the schedule could not compute: an instalment missing for that reason reads as nothing made. "
+                    <> asOfHelp
+            }
+        ( \_ now (i :: AskTermProgress) -> do
+            let s = seenOn i.asOf now
+            contract <- found "contract" s.contracts i.contract
+            _ <- found "resource type" s.resourceTypes i.resourceType
+            (problems, rows) <- first unprocessable (Schedule.progress s contract i.resourceType)
+            pure . flip TermRows (told problems) $
+                [ TermRow
+                    { term = row.term
+                    , ratio = shown row.ratio
+                    , planned = shown row.planned
+                    , made = shown row.made
+                    , toCome = shown (max 0 (row.planned - row.made))
+                    , due = shown row.due
+                    , settled = shown row.paid
+                    , left = shown (row.due - row.paid)
+                    , nextDue = row.nextDue
+                    }
+                | row <- rows
+                ]
+        )
+
 dueTotal :: State -> Due.Total -> DueTotal
 dueTotal s total =
     DueTotal
@@ -190,11 +259,11 @@ dueRow s row =
         , commitment = row.commitment
         , contract = ref s (TType TType.Contract) <$> contractOfRow s row
         , why = case row.origin of
-            Schedule.ByTerm _ _ -> ByTerm
+            Schedule.ByTerm _ -> ByTerm
             Schedule.OnItsDate -> OnItsDate
             Schedule.CreatedBy _ _ -> CreatedByTerm
         , term = case row.origin of
-            Schedule.ByTerm made _ -> Just made
+            Schedule.ByTerm made -> Just made.term
             Schedule.OnItsDate -> Nothing
             Schedule.CreatedBy _ _ -> Nothing
         }

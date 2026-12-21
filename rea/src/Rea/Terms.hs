@@ -15,6 +15,8 @@ module Rea.Terms (
     outcomes,
     outcomesWithDoubts,
     addedTo,
+    termsOver,
+    rounded,
 ) where
 
 import Commitment.Commitment (Commitment (..))
@@ -66,6 +68,8 @@ data Addition = Addition
 data Instalment = Instalment
     { of_ :: UUID
     , amount :: Rational
+    , before :: Rational
+    -- ^ The same part of the value before what terms add to the price: an instalment before tax.
     , due :: Day
     , term :: UUID
     , source :: Source
@@ -176,11 +180,18 @@ that reach every exchange.
 -}
 firing :: State -> Commitment -> POSIXTime -> (Trigger -> Bool) -> Either Problem [Term]
 firing s c date fires = do
-    contract <- contractOf s c
+    terms <- termsOver s =<< contractOf s c
+    pure [term | term <- terms, fires term.trigger, term.since <= date, maybe True (date <) term.ended]
+
+{- | The terms that can apply to the commitments of a contract, or to those
+in no contract: those of its type and of the types above it, and those of the
+types that reach every exchange.
+-}
+termsOver :: State -> Maybe Contract -> Either Problem [Term]
+termsOver s contract = do
     own <- maybe (Right []) (known . (.type_)) contract
     let everywhere = [t.uuid | t <- Map.elems s.contractTypes, t.reach == EveryExchange]
-        types = mapMaybe (`Map.lookup` s.contractTypes) (nubOrd (own <> everywhere))
-    pure [term | t <- types, term <- t.terms, fires term.trigger, term.since <= date, maybe True (date <) term.ended]
+    pure (concatMap (.terms) (mapMaybe (`Map.lookup` s.contractTypes) (nubOrd (own <> everywhere))))
   where
     known u = do
         unless (u `Map.member` s.contractTypes) (Left (Missing (HType HType.ContractType) u))
@@ -212,7 +223,8 @@ apply s h terms = do
         AddsToPrice _ -> Right mempty
         Schedules part -> do
             amount <- rounded term part.share (portion base part)
-            pure mempty{instalments = [Instalment{of_ = h.owed.uuid, amount, due = dueDay part.due day, term = term.uuid, source = h.source}]}
+            before <- rounded term part.share (h.value * part.share.ratio)
+            pure mempty{instalments = [Instalment{of_ = h.owed.uuid, amount, before, due = dueDay part.due day, term = term.uuid, source = h.source}]}
         Creates creation | not (all (\agent -> member s (TType TType.Agent) agent creation.among) (taken creation)) -> Right mempty
         Creates creation -> do
             let resourceType = fromMaybe unit creation.expressedIn

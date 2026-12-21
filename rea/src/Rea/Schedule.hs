@@ -1,5 +1,6 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE TupleSections #-}
 
 {- | What falls due, day by day: the commitments entered and those created
 by terms, with what already fulfils them (ADR 0023).
@@ -11,20 +12,24 @@ module Rea.Schedule (
     schedule,
     gatheredBy,
     contractOfRow,
+    Progress (..),
+    progress,
 ) where
 
 import Commitment.Commitment (Commitment (..))
 import Contract.Contract (Contract (uuid))
+import ContractType.Term (Amount (..), Effect (..), Share (..), Term (..), Trigger (..))
 import Data.Either (partitionEithers)
 import Data.List (mapAccumL, nub, sortOn)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isNothing, listToMaybe)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Rea.Calendar (dayOf)
 import Rea.Exchange (Links (..), contractOf, counted, fulfilledOf, links, promised)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
-import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source (..), outcomes)
+import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source (..), outcomes, rounded, termsOver)
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -43,8 +48,8 @@ data Row = Row
 
 -- | Where the due date of a row comes from.
 data Origin
-    = -- | that term gave this part of an entered commitment its due date
-      ByTerm UUID Source
+    = -- | a term gave this part of an entered commitment its due date: the instalment it made
+      ByTerm Instalment
     | -- | what no term gave a due date to falls due on the commitment's own date
       OnItsDate
     | -- | a commitment created by that term
@@ -58,7 +63,7 @@ volume, which several calls share.
 -}
 gatheredBy :: Row -> [UUID]
 gatheredBy row = case row.origin of
-    ByTerm _ source -> fired source
+    ByTerm i -> fired i.source
     OnItsDate -> [row.commitment]
     CreatedBy _ source -> fired source
   where
@@ -76,7 +81,7 @@ contractOfRow :: State -> Row -> Maybe UUID
 contractOfRow s row = either (const Nothing) (fmap (.uuid)) . contractOf s =<< Map.lookup followed s.commitments
   where
     followed = case row.origin of
-        ByTerm _ source -> committed source
+        ByTerm i -> committed i.source
         OnItsDate -> row.commitment
         CreatedBy _ source -> committed source
     committed source = case source of
@@ -121,7 +126,7 @@ schedule s =
         done <- fulfilledOf s l c.uuid
         let row day amount origin =
                 Row{due = day, provider = c.provider, receiver = c.receiver, resourceType = counted c.flow, amount, settled = 0, commitment = c.uuid, origin}
-            byTerms = [row i.due i.amount (ByTerm i.term i.source) | i <- sortOn (.due) (Map.findWithDefault [] c.uuid instalmentsOf)]
+            byTerms = [row i.due i.amount (ByTerm i) | i <- sortOn (.due) (Map.findWithDefault [] c.uuid instalmentsOf)]
             rest = quantity + Map.findWithDefault 0 c.uuid additionsTo - sum (map (.amount) byTerms) - within
             (excess, rows) = settle done (sortOn (.due) (byTerms <> [row (dayOf c.when) rest OnItsDate | rest > 0]))
         pure ([Overdrawn c.uuid (negate rest) | rest < 0] <> [Overfulfilled c.uuid excess | excess > 0], rows)
@@ -138,3 +143,53 @@ schedule s =
 -- | Settle the oldest due date first; what is left over exceeds what was promised.
 settle :: Rational -> [Row] -> (Rational, [Row])
 settle = mapAccumL (\left row -> let paid = min left row.amount in (left - paid, row{settled = paid}))
+
+{- | What one payment term has made due in a contract, counted in one
+resource type, and what it was to make due of it.
+-}
+data Progress = Progress
+    { term :: UUID
+    , ratio :: Rational
+    , planned :: Rational
+    -- ^ What it was to make due: for a term fired by an event, its share of what the commitments of the contract promise in that resource type, a call counted in its volume.
+    , made :: Rational
+    -- ^ What it made due so far, before what terms add to the price.
+    , due :: Rational
+    -- ^ What its instalments ask for: with what terms add to the price when the term counts them.
+    , paid :: Rational
+    , nextDue :: Maybe Day
+    -- ^ The day of its oldest instalment not settled in full.
+    }
+    deriving (Eq, Show)
+
+{- | The payment terms that can apply to a contract, each with what it made
+due of the commitments of that contract counted in that resource type. A
+term fired by an event says nothing of what it will schedule before the
+event is there: what is planned is read from what the contract promises in
+the resource type its reader names, the currency it is paid in.
+-}
+progress :: State -> Contract -> UUID -> Either Problem ([Problem], [Progress])
+progress s contract resourceType = do
+    terms <- termsOver s (Just contract)
+    promise <- sum <$> traverse (promised s) [c | c <- Map.elems s.commitments, isNothing c.within, counted c.flow == resourceType, (fmap (.uuid) <$> contractOf s c) == Right (Just contract.uuid)]
+    (book.problems,) <$> traverse (followed promise) [(term, part) | term <- terms, Schedules part <- [term.effect]]
+  where
+    book = schedule s
+    followed promise (term, part) = do
+        -- the rows of the contract as the schedule gives them for it: both views name the same instalments
+        let rows = [(row, i) | row <- book.rows, ByTerm i <- [row.origin], i.term == term.uuid, row.resourceType == resourceType, contractOfRow s row == Just contract.uuid]
+            made = sum [i.before | (_, i) <- rows]
+        planned <- case term.trigger of
+            -- fired when a commitment is agreed, it has made all it was to make
+            WhenCommitted _ -> Right made
+            WhenFulfilled _ -> rounded term part.share (part.share.ratio * promise)
+        pure
+            Progress
+                { term = term.uuid
+                , ratio = part.share.ratio
+                , planned
+                , made
+                , due = sum [row.amount | (row, _) <- rows]
+                , paid = sum [row.settled | (row, _) <- rows]
+                , nextDue = listToMaybe [row.due | (row, _) <- rows, row.settled < row.amount]
+                }
