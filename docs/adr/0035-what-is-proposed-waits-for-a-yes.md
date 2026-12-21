@@ -1,0 +1,123 @@
+# 0035. What is proposed waits in the journal for a yes
+
+Date: 2026-12-21. Status: proposed. Completes
+[ADR 0020](0020-ai-agents-write-facts.md), which announced it.
+
+## Context
+
+A fruit importer receives the invoice of its carrier: one sea freight,
+2,000 €. An assistant reads the document and enters the order, the money
+owed and the freight carried. If it read 2,000 where the invoice says 200,
+the schedule shows 2,000 € to pay, the margin of two deals is wrong, and
+nothing tells the accountant that no person ever looked at these lines.
+
+The same importer prepares a contract for an ice-cream maker: 5,000 kg of
+purée to deliver in June. The contract is not signed. It must be in the
+journal, said to be only proposed, and its 5,000 kg must not be counted
+as sold.
+
+Today every fact that enters the journal counts at once. What is not sure
+yet is either kept out of the journal, where nobody sees it, or entered
+and taken for true.
+
+The first weeks, the importer checks every line the assistant enters.
+Once the assistant is trusted, its lines are to count at once, and still
+be told apart from those a person approved.
+
+## Decision
+
+An event, a commitment or a contract can have a **status**:
+
+| status | said by | counted |
+|---|---|---|
+| proposed | the message that enters the item | no |
+| validated | a person, afterwards | yes |
+| cancelled | a person, afterwards | no |
+| auto | the message that enters the item | yes |
+
+An item that has none counts, as every item did before.
+
+- **The status an item is born with is in its message**, beside its
+  author ([ADR 0020](0020-ai-agents-write-facts.md)). The interface says
+  it: the proxy in front of the gateway says that what the assistant
+  enters is proposed, or auto, as it says who the assistant is. There is
+  no moment where the freight is in the journal and not yet proposed.
+- **A later status is a fact** that names the item: validated or
+  cancelled. It is dated and carries its author, when its interface
+  names one. The latest holds.
+- **What is proposed or cancelled stays in the journal.** Other facts can
+  name it: the commitment of the proposed contract names that contract.
+  The views read the journal without it, as if it had been taken back:
+  the schedule does not show the 2,000 €, and the 5,000 kg are not
+  reserved. A commitment counts only if its contract does.
+- **A fact is checked against what counts and what it names itself.**
+  The assistant proposes twice the payment of one debt, having read the
+  same bank line twice: each is accepted, since neither counts for the
+  other. The accountant cancels one and enters the payment by hand: it is
+  accepted, since what is cancelled or only proposed does not close a
+  debt. The operations decide on the same state: "all that is left to
+  pay" ignores a proposed payment, and a cost is split by what counts.
+- **A status that makes an item count is checked as the entry of that
+  item**, with what it fulfils and what fulfils it. The second proposed
+  payment above can no longer be validated: it would pay the debt twice.
+  **A status that stops an item counting is checked as taking it back**:
+  cancelling a sale is refused once the tax it created is paid, as taking
+  the sale back would be ([ADR 0023](0023-terms-create-commitments.md)).
+- **One yes carries what the item needs to count** and is still proposed.
+  The freight above is three items, the two commitments of its exchange
+  and the event: validating the event validates the three, and their
+  contract if it is proposed too. A contract is cancelled with its
+  commitments.
+- **Who only proposes changes nothing that counts.** A message entered as
+  proposed is refused unless it enters an item, or names, figures, groups
+  or fulfils with one that does not count. It cannot take back, correct
+  what counts, change a rate or a type. No message that carries a status
+  can say the status of an item: a person validates.
+
+Here "cancelled" is the answer no to what was proposed. The earlier
+decisions that speak of cancelling a fact mean taking it back: what is
+taken back leaves the state of the journal, what is cancelled stays in
+it, with who said no and when. And "validated" here is the yes of a
+person, not the two stages in which every fact is checked
+([ADR 0018](0018-rules-as-processor.md)).
+
+## Consequences
+
+- One field in the metadata of a message and one kind of fact in
+  `message`. Nothing changes in the seven entities.
+- The views and the rules keep their code: they are given the journal
+  without what does not count.
+- What waits for a yes is listed: the items that have a status, with
+  that status and whether they count.
+
+## Not decided here
+
+- **A table that shows what does not count.** The follow-up of the
+  contracts is to show the contract of the ice-cream maker with its
+  status, and must not add its 5,000 kg to a total. This needs a choice
+  in the table and a column, which are changes to its configuration.
+- **A yes that is not a signature.** One status says both "a person
+  checked this line" and "the customer signed". A draft that a
+  salesperson has reviewed and the customer has not signed stays
+  proposed, and nothing says it was reviewed.
+- **Who may validate.** The rights of each user are configuration
+  ([ADR 0012](0012-users-as-agents.md)) and are not written yet. Until
+  then the proxy holds them: it gives the status header to the
+  assistant and not to the accountant.
+
+## Limits
+
+- **A status has no day.** A table read as of last month counts what is
+  validated today and no longer counts what was cancelled today.
+- **A resource, an agent or a process has no status.** A new lot or a new
+  customer that the assistant enters counts at once. It moves nothing by
+  itself.
+- **What was entered before this decision, or without the proxy, has no
+  status and counts**, whoever wrote it: the command line of the gateway
+  and the studio say none.
+- **The same status holds for every party.** The invoice the carrier
+  sent, not yet checked by the importer, does not count for the carrier
+  either.
+- **A cost already split is not split again** when an event that moved a
+  lot is validated or cancelled afterwards.
+- **The studio counts everything**: it does not read the statuses.
