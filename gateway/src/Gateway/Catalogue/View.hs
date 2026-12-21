@@ -39,7 +39,7 @@ import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, m
 import Rea.Balance qualified as Balance (countedIn, unlisted)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
-import Rea.Eval (figuresOf)
+import Rea.Eval (Figure (..), figuresOf)
 import Rea.Exchange (FollowUp (..), assignedOf, followUps, links)
 import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf, isAscendantOf)
@@ -709,7 +709,9 @@ newtype AskFigures = AskFigures
 
 data FigureRow = FigureRow
     { name :: Text
-    , value :: Scientific
+    , value :: Maybe Scientific
+    , day :: Maybe Day
+    , daysLeft :: Maybe Integer
     , since :: Maybe Day
     }
     deriving stock (Generic)
@@ -731,14 +733,19 @@ figures =
             , description =
                 "What set_figure gave one \"item\": each figure by its \"name\", its \"value\" and the day it holds from in \"since\", \
                 \which is absent when it holds from the beginning. A figure set from several days has a row per day, oldest first: \
-                \the index of a step before and after 1 January. A figure also says a day: a lot whose figure \"Past its best-before day\" \
-                \becomes 1 on 1 March is to be sold before that day, which is the \"since\" of the first row of that name at 1. \
+                \the index of a step before and after 1 January. A figure that is a day, the best-before day of a lot, has no \"value\": \
+                \its row gives the \"day\" and \"days_left\", the days from today to that day, below zero once it is past. \
                 \The figures are those of today: no past day is asked, since a figure corrected is read as corrected. \
                 \A figure that cannot be computed is reported in \"problems\"."
             }
         ( \context s (i :: AskFigures) -> do
             traverse_ (found "item" s.index) [i.item]
-            let row (v, worth) = (\w -> FigureRow{name = v.name, value = shown w, since = if v.since == 0 then Nothing else Just (dayOf v.since)}) <$> first (NoFigure v.name i.item) worth
+            let row (v, worth) = said v <$> first (NoFigure v.name i.item) worth
+                said v worth = FigureRow{name = v.name, value = amount, day = onDay, daysLeft = left, since = if v.since == 0 then Nothing else Just (dayOf v.since)}
+                  where
+                    (amount, onDay, left) = case worth of
+                        Amount w -> (Just (shown w), Nothing, Nothing)
+                        OnDay on days -> (Nothing, Just on, Just days)
                 (unread, set) = partitionEithers (map row (figuresOf s (today context) i.item))
             pure FigureRows{rows = set, problems = told unread}
         )
