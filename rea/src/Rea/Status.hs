@@ -10,19 +10,21 @@ module Rea.Status (
     countsIn,
     needs,
     proposed,
+    waits,
 ) where
 
 import Commitment.Commitment (Commitment (..))
 import Contract.Contract (Contract (..))
 import Data.Foldable (toList)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (mapMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.UUID (UUID)
 import Event.Event (Event (..))
 import Payload (Payload (..))
 import Rea.State (State (..), apply)
-import Status (Born (..), Status (..))
+import Status (Answer (..), Born (..), Status (..))
 import Status qualified
 
 {- | Whether the views count that item: an item that has no status counts,
@@ -36,7 +38,11 @@ countsIn s u = maybe True Status.counts (Map.lookup u s.statuses) && all (counts
 needs :: State -> UUID -> [UUID]
 needs s u = [n | c <- toList (Map.lookup u s.commitments), n <- toList c.contract <> toList c.inReturnFor <> toList c.within]
 
--- | What waits for a yes.
+-- | Whether an item waits for a yes: it does not count, and neither it nor what it needs is cancelled.
+waits :: State -> UUID -> Bool
+waits s u = not (countsIn s u) && Answered Cancelled `notElem` mapMaybe (`Map.lookup` s.statuses) (u : needs s u)
+
+-- | What was entered as proposed and has no answer yet.
 proposed :: State -> Set UUID
 proposed s = Map.keysSet (Map.filter (== Born Proposed) s.statuses)
 

@@ -128,9 +128,15 @@ person, not the two stages in which every fact is checked
   what counts.
 - **A status has no day.** A table read as of last month counts what is
   validated today and no longer counts what was cancelled today.
-- **A resource, an agent or a process has no status.** A new lot or a new
-  customer that the assistant enters counts at once. It moves nothing by
-  itself.
+- **A resource, an agent, a process or a group has no status.** A new
+  lot, a new customer or the document the assistant read, a group that
+  holds its lines, counts at once. It moves nothing by itself, and only a
+  person sorts it into another group.
+- **An item taken back can be entered again as proposed.** What is
+  entered as proposed is new when the journal no longer holds its
+  identifier. An agent, a resource or a group that was removed and is
+  written again under its old identifier, which no operation does but
+  `write_facts`, is read again by what still names it.
 - **What was entered before this decision, or without the proxy, has no
   status and counts**, whoever wrote it: the command line of the gateway
   and the studio say none.
