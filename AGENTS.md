@@ -351,6 +351,10 @@ journal's state under `dumb`, where the studio shows it gone.
 a lot, corrected afterwards, does not move the sales already entered, and
 no view lists them. The studio does not read the table.
 
+**Known gap**: a figure can be a day (`docs/adr/0038`), which only the view
+`figures` reads as one. No formula computes with it, no table shows it, and
+the studio shows it as text that is not a number.
+
 **Known gap**: the studio corrects and removes the terms of a contract type
 one at a time. It does not know which three terms `add_tax` entered as one
 tax, so it can give one of them another rate than the two others, or

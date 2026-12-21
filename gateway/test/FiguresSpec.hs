@@ -17,8 +17,17 @@ spec = describe "the figures of an item" $ do
         let set name value since = void $ write d "set_figure" (["on" .= lot, "name" =: name, "value" .= n value] <> since)
         set "Pallets counted" 12 []
         set "Pallets counted" 10 ["since" =: "2026-05-01"]
-        -- a figure says a day: the lot is to be sold before 1 March 2027
-        set "Past its best-before day" 1 ["since" =: "2027-03-01"]
+        -- a figure can be a day: the lot is best before 28 February 2027, first entered a month too early
+        void $ write d "set_figure" ["on" .= lot, "name" =: "Best before", "day" =: "2027-01-31"]
+        void $ write d "set_figure" ["on" .= lot, "name" =: "Best before", "day" =: "2027-02-28"]
         answer <- ask d "figures" ["item" .= lot]
-        [(at ["name"] row, at ["value"] row, at ["since"] row) | row <- rowsAt ["rows"] answer]
-            `shouldBe` [("Pallets counted", n 12, Null), ("Pallets counted", n 10, "2026-05-01"), ("Past its best-before day", n 1, "2027-03-01")]
+        [(at ["name"] row, at ["value"] row, at ["day"] row, at ["since"] row) | row <- rowsAt ["rows"] answer]
+            `shouldBe` [("Best before", Null, "2027-02-28", Null), ("Pallets counted", n 12, Null, Null), ("Pallets counted", n 10, Null, "2026-05-01")]
+        -- the days left are counted from today to the day
+        [at ["days_left"] row | row <- rowsAt ["rows"] answer, at ["name"] row == "Best before"] `shouldSatisfy` notElem Null
+        -- a name that holds a number is not given a day, which would break what reads it, nor the reverse
+        refused d "set_figure" ["on" .= lot, "name" =: "Pallets counted", "day" =: "2027-02-28"] >>= (`shouldSatisfy` (/= Nothing))
+        refused d "set_figure" ["on" .= lot, "name" =: "Best before", "value" .= n 1] >>= (`shouldSatisfy` (/= Nothing))
+        -- a figure is a number or a day, not both and not neither
+        refused d "set_figure" ["on" .= lot, "name" =: "Best before", "day" =: "2027-02-28", "value" .= n 1] >>= (`shouldSatisfy` (/= Nothing))
+        refused d "set_figure" ["on" .= lot, "name" =: "Best before"] >>= (`shouldSatisfy` (/= Nothing))

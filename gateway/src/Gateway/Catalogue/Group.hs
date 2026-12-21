@@ -21,7 +21,9 @@ import Data.Aeson (FromJSON)
 import Data.List (sort)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Time.Calendar (Day)
+import Data.Time.Format.ISO8601 (iso8601Show)
 import Data.UUID (UUID)
 import Expression (Expression (Binary, Leaf, Unary))
 import Expression.Binary (Operator (Multiply))
@@ -30,7 +32,7 @@ import Expression.HardLink (AgentLink (AgentGroup), CommitmentLink (CommitmentPr
 import Expression.Observable (Observable (ObsLink, Variable))
 import Expression.Unary qualified as U
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Kind, Quantity, constant, exact, found, instant, kindType, namedBy, naming, written)
+import Gateway.Catalogue.Common (Kind, Quantity, constant, exact, found, instant, kindType, namedBy, naming, today, written)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Group.Group qualified as Group
 import Group.Link qualified as GroupLink
@@ -38,13 +40,14 @@ import GroupType.GroupType qualified as GroupType
 import Hierarchy.Type qualified as HType
 import Payload (Payload (AddedGroupType, AddedValue, AddedValueType, DefinedGroup, Grouped, Ungrouped))
 import Rea.Calendar (dayOf)
+import Rea.Eval (Figure (..), figuresOf)
 import Rea.Hierarchy (groupsOn)
 import Rea.State (Entry (..), LinkKey (..), Standing (..), State (..))
 import Scope (Scope (Anything, HasType, HasUserType))
 import Tree qualified
 import Type (Type (..))
 import Typed.Type qualified as TType
-import Value.Value (Value (Value))
+import Value.Value (Value (..))
 import Value.ValueType (ValueType (..))
 
 grouping :: [Operation State]
@@ -163,7 +166,8 @@ takeOutOfGroup =
 data SetFigure = SetFigure
     { on :: UUID
     , name :: Text
-    , value :: Quantity
+    , value :: Maybe Quantity
+    , day :: Maybe Day
     , since :: Maybe Day
     }
     deriving stock (Generic)
@@ -187,13 +191,29 @@ setFigure =
                 \so a rate that changes on 1 January leaves what was agreed before as it is. Without \"since\" the figure holds from the beginning, \
                 \and setting it again that way corrects it: every quantity computed from it changes, those already agreed included, \
                 \up to the next day the figure was set from: a value set from a later day is kept. \
-                \A figure set from a day is corrected by naming that same day again."
+                \A figure set from a day is corrected by naming that same day again. \
+                \A figure can be a day and not a number: give \"day\" in place of \"value\", the best-before day of a lot. \
+                \A day is not a number: a formula that reads it, or a cost split by it, is refused. So a name that holds a number on an item is refused a day, and a name that holds a day a number. \
+                \figures reads a day back with the days left to it, and setting it again corrects it."
             }
-        ( \_ s (i :: SetFigure) -> do
+        ( \context s (i :: SetFigure) -> do
             entry <- found "item" s.index i.on
             let carriers = maybe (HasType entry.kind) (HasUserType entry.kind) entry.above
                 setup = [AddedValueType (ValueType i.name (Leaf (Variable i.name "")) carriers True) | not (any (\t -> t.name == i.name && t.scope == carriers) (Map.elems s.valueTypes))]
-            pure (setup <> [AddedValue (Value entry.kind i.on i.name (Leaf (Variable i.name (written i.value))) (maybe 0 instant i.since))])
+            let already = [figure | (v, Right figure) <- figuresOf s (today context) i.on, v.name == i.name]
+                isDay = \case
+                    OnDay _ _ -> True
+                    Amount _ -> False
+            said <- case (i.value, i.day) of
+                (Just value, Nothing)
+                    | any isDay already -> Left (InvalidInput ("The figure \"" <> i.name <> "\" of this item is a day: give \"day\", or another name for the number."))
+                    | otherwise -> Right (written value)
+                (Nothing, Just day)
+                    | not (all isDay already) -> Left (InvalidInput ("The figure \"" <> i.name <> "\" of this item is a number that formulas may read: give \"value\", or another name for the day."))
+                    | otherwise -> Right (T.pack (iso8601Show day))
+                (Just _, Just _) -> Left (InvalidInput "A figure is a number or a day: give \"value\" or \"day\", not both.")
+                (Nothing, Nothing) -> Left (InvalidInput "A figure is a number or a day: give \"value\" or \"day\".")
+            pure (setup <> [AddedValue (Value entry.kind i.on i.name (Leaf (Variable i.name said)) (maybe 0 instant i.since))])
         )
 
 -- ---------------------------------------------------------------------------

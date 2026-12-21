@@ -10,6 +10,7 @@ module Rea.Eval (
     EvalError (..),
     eval,
     heldOn,
+    Figure (..),
     figuresOf,
     describe,
     number,
@@ -30,7 +31,8 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Read qualified as Read
-import Data.Time.Calendar (Day, addDays)
+import Data.Time.Calendar (Day, addDays, diffDays)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Data.UUID (UUID)
 import Event.Event qualified as Event
 import EventType.EventType qualified as EventType
@@ -180,12 +182,26 @@ heldOn day s field = case Map.lookupLT (ValueKey field (startOf (addDays 1 day))
     Just _ -> Nothing
     Nothing -> Nothing
 
+-- | What a value says: a number, or a day with the days left to it from the day it is read on (ADR 0038).
+data Figure = Amount Rational | OnDay Day Integer
+    deriving (Eq, Show)
+
 {- | Every value given to an item, by name then oldest first, each with what
-it is worth: on the day it holds from, or on the day given when it holds
-from the beginning.
+it says. A value written as a day alone, 2027-03-01, says that day, with the
+days from the day given to it, below zero once it is past. Any
+other is worth a number: on the day it holds from, or on the day given when
+it holds from the beginning.
 -}
-figuresOf :: State -> Day -> UUID -> [(Value.Value, Either EvalError Rational)]
-figuresOf s day item = [(v, eval s (if v.since == 0 then day else dayOf v.since) item v.expr) | v <- Map.elems s.values, v.for == item]
+figuresOf :: State -> Day -> UUID -> [(Value.Value, Either EvalError Figure)]
+figuresOf s day item = [(v, maybe (Amount <$> eval s (if v.since == 0 then day else dayOf v.since) item v.expr) (\on -> Right (OnDay on (diffDays on day))) (written v.expr)) | v <- Map.elems s.values, v.for == item]
+  where
+    written = \case
+        Leaf (Constant input) -> iso8601ParseM (T.unpack input)
+        Leaf (Variable _ input) -> iso8601ParseM (T.unpack input)
+        Leaf (ObsValue _) -> Nothing
+        Leaf (ObsLink _) -> Nothing
+        Unary _ _ -> Nothing
+        Binary{} -> Nothing
 
 {- | Every kind an identifier or a value can be filed under. Each is filed
 under the kind it was written with, which the studio does not hold to the kind
