@@ -369,7 +369,7 @@ allocateCost =
                 \pallets to split by pallet), through the equivalences of that day; \"round_up\" counts a started unit as a whole one. With \"peak_until\", \
                 \each lot counts for its highest count between \"on\" and that day, both included: \"on\" is then the first day of the period. A lot belongs to the process its purchase event was recorded for. \
                 \\"lots_within\" keeps only the lots that are in that group on the day counted, or of that resource type: the lots of one container for its freight, \
-                \where the carrier holds those of other containers the same day. \
+                \where the carrier holds those of other containers the same day. A lot the holder has, that is kept and that no process took refuses the split, since it would bear none of the cost. \
                 \The split is written as one fact per process, each for its part of the quantity of the event (0.25 of a service recorded \
                 \with a quantity of 1, for a quarter of the goods), and the cost then enters the cost of each. A lot the holder has, that is kept and that has no equivalence to the unit is reported, \
                 \never counted as zero."

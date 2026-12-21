@@ -47,6 +47,9 @@ from a key chosen by the caller:
   counted: the lots of one container for its freight, where the carrier
   has those of other containers on board the same day.
 
+A lot the agent has under control, that the key keeps and that no process
+took refuses the split: it would otherwise bear none of the cost.
+
 The summary of a process is a view, for an agent and in a currency: what
 came in and went out, the value of each piece, the cost per unit of what
 was bought, and the margin on what was sold.

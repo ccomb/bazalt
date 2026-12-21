@@ -232,7 +232,12 @@ split s key eventId = do
     traverse_ (\u -> unless (Map.member u s.index) (Left (AmongNothing u))) key.among
     stocks <- traverse stockOn days
     -- a lot the key leaves out is not asked which process holds it
-    mapM_ (Left . SharedLot) [resource | (lot@(Lot resource _), _ : _ : _) <- Map.toList (Map.fromListWith (<>) [(lot, [process]) | (process, held) <- Map.toList lotsOf, lot <- held]), any (\(day, _) -> counts day lot) stocks]
+    let takenBy = Map.fromListWith (<>) [(lot, [process]) | (process, held) <- Map.toList lotsOf, lot <- held]
+        -- a resource entered again under another type is still the lot a process took
+        taken = Set.fromList [resource | Lot resource _ <- Map.keys takenBy]
+    mapM_ (Left . SharedLot) [resource | (lot@(Lot resource _), _ : _ : _) <- Map.toList takenBy, any (\(day, _) -> counts day lot) stocks]
+    -- a lot the holder has, that the key keeps and that no process took would be left out without a word
+    mapM_ Left [HeldInNoProcess key.holder resource day | (day, stock) <- stocks, ((holder, lot@(Lot resource _)), balance) <- Map.toList stock, holder == key.holder, balance.control > 0, counts day lot, resource `Set.notMember` taken]
     weights <- traverse (traverse (fmap sum . traverse (weight stocks))) (Map.toList lotsOf)
     let total = sum (map snd weights)
     unless (total /= 0) (Left (maybe (NothingHeld key.holder lastDay) (\u -> NothingAmong key.holder u lastDay) key.among))

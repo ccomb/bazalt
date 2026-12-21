@@ -61,6 +61,8 @@ data Problem
       NothingHeld UUID Day
     | -- | a cost is split among the lots of something the journal does not hold
       AmongNothing UUID
+    | -- | that agent held that lot on that day, and no process took it: it would be left out of the split of a cost
+      HeldInNoProcess UUID UUID Day
     | -- | that agent held nothing of any process among the lots a cost is split among, on that day
       NothingAmong UUID UUID Day
     deriving (Eq, Show)
@@ -87,5 +89,6 @@ describe = \case
     MovedNothing u -> "The event " <> UUID.toText u <> " moved a quantity of zero, so a part of it has no meaning."
     SharedLot u -> "The resource " <> UUID.toText u <> " is taken by several processes, so nothing says how much of it each one holds: a cost cannot be split by it."
     AmongNothing u -> "The cost is split among the lots within " <> UUID.toText u <> ", which is not in the journal: no lot can be kept."
+    HeldInNoProcess holder u day -> "The agent " <> UUID.toText holder <> " held the resource " <> UUID.toText u <> " on " <> T.pack (show day) <> ", and no process took it: the split would leave it out and it would bear none of the cost. Take its purchase back and record it again for its process, or keep the split to lots it is not one of."
     NothingAmong holder u day -> "The agent " <> UUID.toText holder <> " held nothing of any process among the lots within " <> UUID.toText u <> " on " <> T.pack (show day) <> ", so there is nothing to split by: check what the lots are within on that day."
     NothingHeld u day -> "The agent " <> UUID.toText u <> " held nothing of any process on " <> T.pack (show day) <> ", so there is nothing to split by."
