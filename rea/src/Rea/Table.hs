@@ -42,13 +42,13 @@ import Data.Time.Calendar (Day, fromGregorian, toGregorian)
 import Data.Time.Calendar.Month (Month)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
-import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedBetween, stockedBy, unitOf)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedBetween, stockedBy, stockedWithin, unitOf)
 import Rea.Balance qualified as Balance (countedIn)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due (Way (..))
 import Rea.Exchange (FollowUp (..), known, leftToCall, leftToFulfil)
 import Rea.Exchange qualified as Exchange (followUps)
-import Rea.Hierarchy (groupLineage, groupsOn, isAscendantOf)
+import Rea.Hierarchy qualified as Hierarchy (within)
 import Rea.Position (Position (..), positions)
 import Rea.Position qualified as Position (balance)
 import Rea.Problem (Problem (KeptByNothing, OpensNothing, ReadWithNothing, ReadWithTooMuch), describe)
@@ -233,7 +233,7 @@ sheet s day agent given table = do
                 converted (what, balance) = case asked.countedIn of
                     Nothing -> Right (what, unitOf what, balance)
                     Just to -> bimap (what,) (what,to.unit,) (Balance.countedIn s day to what balance)
-                (unconverted, rows) = partitionEithers [converted (what, balance) | ((who, what), balance) <- Map.toList counted, who == agent, inStock balance, all (\above -> any (`within` above) (named what)) asked.resourceTypeWithin]
+                (unconverted, rows) = partitionEithers [converted (what, balance) | ((who, what), balance) <- Map.toList counted, who == agent, inStock balance, all (stockedWithin day s what) asked.resourceTypeWithin]
                 cell (what, unit, balance) = \case
                     Stock.Resource -> case what of
                         Lot lot _ -> Names (TType TType.Resource) lot
@@ -241,10 +241,6 @@ sheet s day agent given table = do
                     Stock.ResourceType -> Names (HType HType.ResourceType) (unitOf what)
                     Stock.Owns -> Counts balance.rights unit
                     Stock.Holds -> Counts balance.control unit
-                -- a lot is kept for what it is in as for what its resource type is in
-                named = \case
-                    Lot lot kind -> [lot, kind]
-                    Kind kind -> [kind]
             pure
                 Sheet
                     { name = table.name
@@ -391,7 +387,7 @@ sheet s day agent given table = do
             | otherwise -> (Nothing, [OpensNothing target])
     held u = unless (Map.member u s.index) (Left (KeptByNothing u))
     -- the item itself, a type above it, or a group it is in on that day, or a group above that one
-    within item above = isAscendantOf s item above || any (elem above . groupLineage s) (groupsOn day s item)
+    within = Hierarchy.within day s
     -- a process that sold nothing yet has no margin to show: only one whose margin cannot be worked out is named
     unsold = \case
         Process.NothingProvided -> False

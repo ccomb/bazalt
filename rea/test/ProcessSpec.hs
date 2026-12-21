@@ -9,9 +9,12 @@ import Data.Text qualified as T
 import Data.UUID (UUID)
 import Data.Word (Word32)
 import EventType.EventType (Transfer (RightsBack))
+import Group.Group (Group (Group))
+import Group.Link qualified as GroupLink
+import GroupType.GroupType (GroupType (GroupType))
 import Hierarchy.Type qualified as HType
 import Importer hiding (quantity)
-import Payload (Payload (Reconciled, RemovedEquivalence))
+import Payload (Payload (AddedGroupType, DefinedGroup, Grouped, Reconciled, RemovedEquivalence))
 import Process.Reconcile (Reconciliation (Reconciliation))
 import Rea.Balance (Stocked (..))
 import Rea.Problem (Problem (..))
@@ -19,17 +22,19 @@ import Rea.Process (At (..), Key (..), Margin (..), Piece (event), Sold (..), Su
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.State (State, apply)
 import ResourceType.Equivalence (Equivalence (Equivalence))
+import Scope (Scope (HasType))
 import Test.Hspec
+import Tree (TreeType (Flat))
 import Type (Type (..))
 import Typed.Type qualified as TType
 
 -- | By the weight the carrier had on board on the day of its invoice.
 byWeight :: Key
-byWeight = Key{holder = ocean, unit = kilo, roundedUp = False, at = OnDay (day 3 25)}
+byWeight = Key{holder = ocean, unit = kilo, roundedUp = False, at = OnDay (day 3 25), among = Nothing}
 
 -- | By the pallets the warehouse keeper holds, a started pallet being a pallet.
 byPallets :: At -> Key
-byPallets at = Key{holder = quai, unit = pallet, roundedUp = True, at}
+byPallets at = Key{holder = quai, unit = pallet, roundedUp = True, at, among = Nothing}
 
 line :: Word32 -> UUID
 line n = let (_, _, done) = storageLine n in done
@@ -79,6 +84,20 @@ spec = do
             split importer (byPallets (OnDay (day 3 25))) (line 0) `shouldBe` Left (NothingHeld quai (day 3 25))
         it "refuses to split by a lot that two deals take: what is held of it is not held for one of them" $
             split (importerWith [Reconciled (Reconciliation 6000 shipA d2)]) byWeight freightDone `shouldBe` Left (SharedLot lotA)
+
+        it "splits the freight of one container among its lots only, where the carrier has those of another on board the same day" $ do
+            let container = nth 9301
+                loaded since = importerWith [AddedGroupType (GroupType HType.GroupType (nth 9300) Nothing False Flat), DefinedGroup (Group TType.Group container (nth 9300) Nothing (HasType (TType TType.Resource))), Grouped (GroupLink.Link (TType TType.Resource) lotA container since)]
+                among u = byWeight{among = Just u}
+            split (loaded 0) (among container) freightDone `shouldBe` Right [Reconciliation 1 freightDone d1]
+            -- the lot itself, or its resource type, keeps the same lots as a group that holds it
+            split importer (among lotA) freightDone `shouldBe` Right [Reconciliation 1 freightDone d1]
+            split importer (among kesar) freightDone `shouldBe` Right [Reconciliation 1 freightDone d2]
+            -- a lot put in the group after the day counted is not in it on that day
+            split (loaded (instant 4 1)) (among container) freightDone `shouldBe` Left (NothingAmong ocean container (day 3 25))
+            split importer (among (nth 9399)) freightDone `shouldBe` Left (AmongNothing (nth 9399))
+            -- a lot two deals take refuses the split only when the split counts it
+            split (importerWith [Reconciled (Reconciliation 6000 shipA d2)]) (among kesar) freightDone `shouldBe` Right [Reconciliation 1 freightDone d2]
 
     describe "the deal D1 of the importer, in euros" $ do
         let deal1 = allSplit >>= \s -> summary s soleil euro d1

@@ -42,7 +42,10 @@ from a key chosen by the caller:
 - the highest such quantity over a period, for a cost invoiced on a peak;
 - expressed in a resource type the caller names (kg, pallet), through the
   equivalences between resource types, rounded up per lot if asked (a
-  started pallet is a pallet).
+  started pallet is a pallet);
+- kept, when the caller says so, to the lots of a group on the day
+  counted: the lots of one container for its freight, where the carrier
+  has those of other containers on board the same day.
 
 The summary of a process is a view, for an agent and in a currency: what
 came in and went out, the value of each piece, the cost per unit of what

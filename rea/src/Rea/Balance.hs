@@ -16,6 +16,7 @@ module Rea.Balance (
     Moved (..),
     movedBetween,
     stockedBy,
+    stockedWithin,
     unitOf,
 ) where
 
@@ -31,6 +32,7 @@ import Flow (Flow (..))
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
 import Rea.Exchange (counted, lookupEventType, moved)
+import Rea.Hierarchy (within)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
 import Resource.Resource (Resource (..))
@@ -48,6 +50,14 @@ unitOf :: Stocked -> UUID
 unitOf = \case
     Lot _ resourceType -> resourceType
     Kind resourceType -> resourceType
+
+{- | Whether what is counted is within that item on that day: a lot is kept
+for what it is in as for what its resource type is in.
+-}
+stockedWithin :: Day -> State -> Stocked -> UUID -> Bool
+stockedWithin day s stocked above = any (\item -> within day s item above) $ case stocked of
+    Lot resource resourceType -> [resource, resourceType]
+    Kind resourceType -> [resourceType]
 
 stockedBy :: Flow -> Stocked
 stockedBy = \case
