@@ -99,5 +99,5 @@ describe = \case
     NothingAmong holder u day -> "The agent " <> UUID.toText holder <> " held nothing of any process among the lots within " <> UUID.toText u <> " on " <> T.pack (show day) <> ", so there is nothing to split by: check what the lots are within on that day."
     NothingCounted name among day -> "No lot of any process" <> maybe "" (\u -> " among " <> UUID.toText u) among <> " carried a figure \"" <> name <> "\" above zero on " <> T.pack (show day) <> ", so there is nothing to split by."
     CountedInNoProcess name u day -> "The resource " <> UUID.toText u <> " carried the figure \"" <> name <> "\" on " <> T.pack (show day) <> ", and no process took it: the split would leave it out and it would bear none of the cost. Set its figure to 0 if it was not counted, record its purchase for a process, or keep the split to lots it is not one of."
-    NoFigure name u why -> "The figure \"" <> name <> "\" of the resource " <> UUID.toText u <> " cannot be computed. " <> Eval.describe why
+    NoFigure name u why -> "The figure \"" <> name <> "\" of the item " <> UUID.toText u <> " cannot be computed. " <> Eval.describe why
     NothingHeld u day -> "The agent " <> UUID.toText u <> " held nothing of any process on " <> T.pack (show day) <> ", so there is nothing to split by."
