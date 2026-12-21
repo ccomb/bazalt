@@ -133,7 +133,8 @@ that take something else have no table yet: how much of an event answers
 promises, the parts of events a process is made of (a row names its
 process, and no table is read with one), the share of one commitment that
 was called, the lines of an invoice with their net total (the schedule
-of a group of commitments), and the figures of an item.
+of a group of commitments), the figures of an item, and what an agent
+received that no group lists.
 
 A table of the schedule lists what an agent provides and what it receives,
 and totals one way at a time: none adds up both ways day by day, as the

@@ -21,6 +21,7 @@ import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.Either (partitionEithers)
 import Data.Foldable (for_, traverse_)
+import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, isNothing)
 import Data.Scientific (Scientific)
@@ -29,12 +30,13 @@ import Data.Text qualified as T
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
+import Event.Event qualified as Event (Event (..))
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, commitmentKind, found, processKind, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
 import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedOfEach, stockedBy, unitOf)
-import Rea.Balance qualified as Balance (countedIn)
+import Rea.Balance qualified as Balance (countedIn, unlisted)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
 import Rea.Eval (figuresOf)
@@ -57,7 +59,7 @@ import Typed.Type qualified as TType
 import Value.Value (Value (..))
 
 viewing :: [Operation State]
-viewing = [scheduleView, termProgress, agentSchedule, statementView, followUpView, followUpsView, eventFollowUp, stock, movements, figures, positionView, processSummary, processSummaries]
+viewing = [scheduleView, termProgress, agentSchedule, statementView, followUpView, followUpsView, eventFollowUp, stock, movements, figures, unlisted, positionView, processSummary, processSummaries]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group corrected since then counts as corrected. "
@@ -739,6 +741,73 @@ figures =
             let row (v, worth) = (\w -> FigureRow{name = v.name, value = shown w, since = if v.since == 0 then Nothing else Just (dayOf v.since)}) <$> first (NoFigure v.name i.item) worth
                 (unread, set) = partitionEithers (map row (figuresOf s (today context) i.item))
             pure FigureRows{rows = set, problems = told unread}
+        )
+
+-- ---------------------------------------------------------------------------
+-- What an agent received that no group lists
+-- ---------------------------------------------------------------------------
+
+data AskUnlisted = AskUnlisted
+    { agent :: UUID
+    , listedBy :: UUID
+    , resourceType :: Maybe UUID
+    , asOf :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskUnlisted
+
+data UnlistedRow = UnlistedRow
+    { event :: UUID
+    , on :: Day
+    , provider :: Ref
+    , resource :: Maybe Ref
+    , resourceType :: Ref
+    , quantity :: Maybe Scientific
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed UnlistedRow
+
+data UnlistedRows = UnlistedRows
+    { rows :: [UnlistedRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed UnlistedRows
+
+unlisted :: Operation State
+unlisted =
+    query
+        About
+            { name = "unlisted"
+            , title = "List what an agent received from a provider no group lists for it"
+            , description =
+                "A rule a business gives itself, such as buying an article only from a supplier approved for it, is said with groups: \
+                \one group per approval, of a group type of its own that lets an item be in several groups, holding the supplier and the article \
+                \it is approved for (put_in_group, with \"since\" for the day the approval starts, take_out_of_group for the day it ends). \
+                \This view lists, for one \"agent\", each event that handed it rights over something, when no group of the group type \"listed_by\", \
+                \or of a type below, names both its provider and what it moved on the day of the event. \
+                \A group names an item itself, or its type or a type above: an approval for a resource type holds for its lots and for the types below, \
+                \one for an agent type for every agent of that type, and one for a single lot for that lot alone. \
+                \A group always names both sides: a supplier approved for everything is in a group with the resource type above all it sells, \
+                \and the stock a journal opens with is covered the same way. \
+                \\"resource_type\" keeps the events of that resource type and of those below: the goods, without the services and the money. \
+                \Nothing is refused: an event listed here is in the journal and counts, the view only says no approval covers it. \
+                \An article that no group names, itself or by a type above, is listed with every event that moved it. \
+                \An event that hands rights back (a credit note) is not looked at. \
+                \A lot is read under the resource type the event moved it under. An event whose type cannot be read is reported in \"problems\"; \
+                \one whose quantity cannot be read stays listed without \"quantity\", with the reason in \"problems\". "
+                    <> asOfHelp
+            }
+        ( \_ now (i :: AskUnlisted) -> do
+            let s = seenOn i.asOf now
+            traverse_ (found "agent" s.agents) [i.agent]
+            traverse_ (found "group type" s.groupTypes) [i.listedBy]
+            traverse_ (found "resource type" s.resourceTypes) i.resourceType
+            let (unread, listed) = Balance.unlisted s i.listedBy i.agent
+                -- the quantity is only shown: an event whose quantity cannot be read stays listed
+                kept = [(e, what, Exchange.moved s e) | (e, what) <- listed, maybe True (isAscendantOf s (unitOf what)) i.resourceType]
+                row (e, what, quantity) = UnlistedRow{event = e.uuid, on = dayOf e.when, provider = ref s agentKind e.provider, resource = lotOf s what, resourceType = ref s resourceTypeKind (unitOf what), quantity = either (const Nothing) (Just . shown) quantity}
+            pure UnlistedRows{rows = sortOn (.on) (map row kept), problems = told (unread <> [problem | (_, _, Left problem) <- kept])}
         )
 
 -- ---------------------------------------------------------------------------

@@ -13,10 +13,12 @@ module Rea.Hierarchy (
     groupsOf,
     heldBy,
     groupsOn,
+    namedTogether,
     within,
 ) where
 
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (intersect)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Time.Calendar (Day, addDays)
@@ -73,6 +75,16 @@ heldBy s group = [item | item <- nubOrd [item | LinkKey item into _ <- Map.keys 
 -- | The groups an item is in on a day: those the latest link of that day or before puts it in.
 groupsOn :: Day -> State -> UUID -> [UUID]
 groupsOn day = standing (< startOf (addDays 1 day))
+
+{- | Whether, on a day, one group of a group type or of a type below names
+two things together: an approval that names a supplier and an article.
+Each is given by the items that name it: itself, its type, the types above.
+-}
+namedTogether :: Day -> State -> UUID -> [UUID] -> [UUID] -> Bool
+namedTogether day s kind one other = any ofKind (naming one `intersect` naming other)
+  where
+    naming = nubOrd . concatMap (groupsOn day s)
+    ofKind group = any (\g -> isAscendantOf s g.type_ kind) (Map.lookup group s.groups)
 
 standing :: (POSIXTime -> Bool) -> State -> UUID -> [UUID]
 standing counts s u =

@@ -91,8 +91,12 @@ falls due and the commitments they create.
 alert when a customer consumes more than its announced volume. Page 112.
 State: the rules capability refuses what breaks the rules of the ontology
 itself, the same for every client
-([ADR 0018](adr/0018-rules-capability.md)); a rule that a client
-configures is absent.
+([ADR 0018](adr/0018-rules-capability.md)). A rule a client configures
+about who may provide what (a supplier approved for an article) is a
+group that holds both, and the view `unlisted` lists what no such group
+covers, without refusing it
+([ADR 0036](adr/0036-a-rule-a-business-gives-itself-is-a-group-a-view-reads.md));
+a configured rule that refuses is absent.
 
 **Linkage**. The structure of resources, for example a bill of materials.
 Page 119. State: absent.

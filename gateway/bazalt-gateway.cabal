@@ -90,6 +90,7 @@ test-suite bazalt-gateway-test
         , DispatchSpec
         , EmptiedSpec
         , FiguresSpec
+        , UnlistedSpec
         , ImporterSpec
         , MembersSpec
         , NotInvoicedSpec
