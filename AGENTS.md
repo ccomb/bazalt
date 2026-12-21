@@ -116,7 +116,7 @@ default level.
 
 **Tool versions** are written once, in `versions.env`, and read from there by
 the scripts, the Docker build and CI. `update-hackage-index.sh` holds the
-Hackage index at the start of the current week, so that every build of the
+Hackage index at a Monday, the same from one Tuesday to the next, so that every build of the
 week resolves the same dependencies.
 
 **Continuous integration** (`.github/workflows/`) runs the checks above on
