@@ -85,6 +85,11 @@ suite =
                 Decode.decodeString Sheet.sheetDecoder (within """{"rows":[{"cells":[{}],"opens":{"table":"a999b732-ab5d-5fc9-84a6-d213af0e94f5"}}],"totals":[[]]}""")
                     |> Result.toMaybe
                     |> Expect.equal Nothing
+        , test "a row that waits for a yes says so, and a status the page does not know is not shown as an empty cell" <|
+            \_ ->
+                [ """{"rows":[{"cells":[{"status":"proposed"}]}],"totals":[[]]}""", """{"rows":[{"cells":[{"status":"signed"}]}],"totals":[[]]}""" ]
+                    |> List.map (\group -> Decode.decodeString Sheet.sheetDecoder (within group) |> Result.map (\sheet -> List.concatMap .rows sheet.groups |> List.concatMap .cells) |> Result.toMaybe)
+                    |> Expect.equal [ Just [ Stands Sheet.Proposed ], Nothing ]
         , test "the tables are listed" <|
             \_ ->
                 Decode.decodeString Sheet.listDecoder """{"tables":[{"id":"0ed58ae9-3cc5-5389-b118-832470853919","name":"Affaires","needs_contract":false}]}"""
@@ -126,6 +131,9 @@ amountOf cell =
             Nothing
 
         InMonth _ ->
+            Nothing
+
+        Stands _ ->
             Nothing
 
         Names _ ->

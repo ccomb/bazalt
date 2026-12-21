@@ -295,6 +295,22 @@ viewCell cell =
         Counts total ->
             counted total
 
+        Stands status ->
+            text
+                (case status of
+                    Sheet.Proposed ->
+                        "proposed"
+
+                    Sheet.Validated ->
+                        "validated"
+
+                    Sheet.Cancelled ->
+                        "cancelled"
+
+                    Sheet.Auto ->
+                        "auto"
+                )
+
 
 counted : Total -> Element Msg
 counted total =

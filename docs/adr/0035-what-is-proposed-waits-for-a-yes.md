@@ -77,6 +77,15 @@ An item that has none counts, as every item did before.
   and the event: validating the event validates the three, and their
   contract if it is proposed too. A yes to a volume does not carry the
   calls made within it. A contract is cancelled with its commitments.
+- **A table says whether it shows what waits for a yes.** The importer
+  has a signed order of 3,000 kg and the contract of the ice-cream maker,
+  5,000 kg, still proposed. The table of every day shows the order alone.
+  A table of follow-ups made to show what is proposed shows both rows,
+  the second said proposed, and its total is 3,000 kg. A row that waits
+  is computed as if it counted, alone: a delivery that is only proposed
+  shows as delivered on no row. Such a table must show the status of its
+  rows, which is the only thing that tells the two apart. What is
+  cancelled is in no table.
 - **Who only proposes changes nothing that counts.** A message entered as
   proposed is refused unless it enters an item, or names, figures, groups
   or fulfils with one that does not count. It cannot take back, correct
@@ -101,10 +110,6 @@ person, not the two stages in which every fact is checked
 
 ## Not decided here
 
-- **A table that shows what does not count.** The follow-up of the
-  contracts is to show the contract of the ice-cream maker with its
-  status, and must not add its 5,000 kg to a total. This needs a choice
-  in the table and a column, which are changes to its configuration.
 - **A yes that is not a signature.** One status says both "a person
   checked this line" and "the customer signed". A draft that a
   salesperson has reviewed and the customer has not signed stays
@@ -116,6 +121,11 @@ person, not the two stages in which every fact is checked
 
 ## Limits
 
+- **Only a table of follow-ups shows what waits.** The schedule, the
+  stock and the other views have no such choice yet, and no table shows
+  a proposed event. A call that waits within a volume that counts has no
+  row either: a call is counted in the row of its volume, which reads
+  what counts.
 - **A status has no day.** A table read as of last month counts what is
   validated today and no longer counts what was cancelled today.
 - **A resource, an agent or a process has no status.** A new lot or a new

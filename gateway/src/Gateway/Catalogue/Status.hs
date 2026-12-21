@@ -10,6 +10,8 @@ operation follow the statuses.
 -}
 module Gateway.Catalogue.Status (
     marking,
+    StatusShown,
+    statusShown,
 ) where
 
 import Commitment.Commitment (Commitment (contract, inReturnFor, uuid, within))

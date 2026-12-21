@@ -10,6 +10,7 @@ not exist. It shows at least one column.
 module Configuration.Table where
 
 import Configuration.Table.FollowUpColumn (FollowUpColumn)
+import Configuration.Table.FollowUpColumn qualified as FollowUpColumn
 import Configuration.Table.MovementColumn (MovementColumn)
 import Configuration.Table.PositionColumn (PositionColumn)
 import Configuration.Table.StatementColumn (StatementColumn)
@@ -116,6 +117,8 @@ data FollowUpRows = FollowUpRows
     , gatheredBy :: Maybe FollowUpColumn
     , opens :: Maybe UUID
     -- ^ The table a row opens, read with the contract of the row: one that follows the contract given when it is read.
+    , proposedToo :: Bool
+    -- ^ Also the commitments that wait for a yes (ADR 0035), which no total counts: the table then shows their status.
     }
     deriving (Generic, Data, Show, Eq, Ord)
 
@@ -222,6 +225,12 @@ someColumn shown
     | null shown = fail "a table shows at least one column"
     | otherwise = pure ()
 
+-- | A table that shows what waits for a yes says so on each row: nothing else tells such a row from one that counts.
+told :: FollowUpRows -> Parser ()
+told rows
+    | rows.proposedToo && FollowUpColumn.Status `notElem` map (.column) rows.shown = fail "a table that shows what is proposed shows the status of its rows"
+    | otherwise = pure ()
+
 instance FromJSON Table where parseJSON = genericParseJSON taggedOptions
 instance ToJSON Table where toJSON = genericToJSON taggedOptions
 instance FromJSON Rows where parseJSON = genericParseJSON taggedOptions
@@ -240,7 +249,7 @@ instance FromJSON ProcessShown where parseJSON = genericParseJSON taggedOptions
 instance ToJSON ProcessShown where toJSON = genericToJSON taggedOptions
 instance FromJSON ProcessColumn where parseJSON = genericParseJSON taggedOptions
 instance ToJSON ProcessColumn where toJSON = genericToJSON taggedOptions
-instance FromJSON FollowUpRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
+instance FromJSON FollowUpRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown <* told rows
 instance FromJSON StatementRows where parseJSON = genericParseJSON taggedOptions >=> \rows -> rows <$ someColumn rows.shown
 instance ToJSON FollowUpRows where toJSON = genericToJSON taggedOptions
 instance ToJSON StatementRows where toJSON = genericToJSON taggedOptions

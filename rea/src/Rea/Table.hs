@@ -2,6 +2,7 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TupleSections #-}
 
 {- | A table shown to a client (ADR 0034), computed: the rows of its view
 that it keeps, read for an agent, each as the cells of its columns, gathered
@@ -16,6 +17,7 @@ module Rea.Table (
     Sheet (..),
     sheet,
     readWithContract,
+    showsProposed,
     tableAt,
     tables,
 ) where
@@ -36,10 +38,12 @@ import Data.Either (partitionEithers)
 import Data.Foldable (toList, traverse_)
 import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, mapMaybe)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian, toGregorian)
 import Data.Time.Calendar.Month (Month)
+import Data.Traversable (for)
 import Data.UUID (UUID)
 import Hierarchy.Type qualified as HType
 import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedBetween, stockedBy, stockedWithin, unitOf)
@@ -58,6 +62,8 @@ import Rea.Schedule (Row (..), Schedule (..), contractOfRow)
 import Rea.Schedule qualified as Schedule (schedule)
 import Rea.State (ConfigKey (TableKey), State (..))
 import Rea.Statement qualified as Statement (Account (..), open, remaining, statement)
+import Rea.Status qualified as Status
+import Status (Answer (..), Born (..), Status (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -72,6 +78,8 @@ data Cell
       Counts Rational UUID
     | -- | a quantity of a resource type for one of something: it does not add up
       Rate Rational UUID
+    | -- | the status a row was given (ADR 0035)
+      Stands Status
     deriving (Eq, Ord, Show)
 
 {- | The rows that share what the table gathers by, and for each column its
@@ -85,10 +93,11 @@ data Gathered = Gathered
     }
     deriving (Eq, Show)
 
--- | A row: its cells, and the table it opens when it opens one.
+-- | A row: its cells, the table it opens when it opens one, and whether the totals count it.
 data Line = Line
     { cells :: [Cell]
     , opens :: Maybe Opened
+    , counted :: Bool
     }
     deriving (Eq, Show)
 
@@ -136,13 +145,25 @@ readWithContract table = case table.rows of
         Every -> False
         Fixed _ -> False
 
+-- | Whether a table also shows what waits for a yes.
+showsProposed :: Table -> Bool
+showsProposed table = case table.rows of
+    FromSchedule _ -> False
+    FromProcesses _ -> False
+    FromStatement _ -> False
+    FromStock _ -> False
+    FromPosition _ -> False
+    FromMovements _ -> False
+    FromFollowUps asked -> asked.proposedToo
+
 {- | A table read for an agent on a day, with the value its reader gives when
 it takes one: the day says which groups an item is in. Nothing is totalled in
 a table that keeps both what the agent provides and what it receives: the two
-do not add up.
+do not add up. The state is the whole journal: a table reads what counts
+(ADR 0035), and a row that waits for a yes only when it says it shows them.
 -}
 sheet :: State -> Day -> UUID -> Maybe UUID -> Table -> Either Problem Sheet
-sheet s day agent given table = do
+sheet whole day agent given table = do
     known s (TType TType.Agent) agent
     case table.rows of
         FromFollowUps asked -> do
@@ -153,15 +174,23 @@ sheet s day agent given table = do
                 (AtReading, Nothing) -> Left ReadWithNothing
                 (Every, Just _) -> Left ReadWithTooMuch
                 (Fixed _, Just _) -> Left ReadWithTooMuch
-            (failed, followed) <- Exchange.followUps s (Just agent) contract
+            let waits u = not (Status.countsIn whole u) && Answered Cancelled `notElem` mapMaybe (`Map.lookup` whole.statuses) (u : Status.needs whole u)
+            -- nothing counts yet in a contract that waits: its rows are all among those that wait
+            (failed, counting) <- if asked.proposedToo && any waits contract then Right ([], []) else Exchange.followUps s (Just agent) contract
+            -- a commitment that waits is followed as if it counted, alone: with its contract and what it is exchanged for, without what else waits
+            proposed <- for [u | asked.proposedToo, u <- Map.keys whole.commitments, waits u] $ \u ->
+                bimap (filter ((== u) . (.uuid) . fst)) (filter (\(c, _, _) -> c.uuid == u)) <$> Exchange.followUps (Status.countedBut (Set.singleton u) whole) (Just agent) contract
+            let followed = map (,True) counting <> map (,False) (concatMap snd proposed)
+                unfollowed = failed <> concatMap fst proposed
             let (opened, unopened) = opening asked.opens
             let provides c = c.provider == agent
                 -- a volume is followed for an agent that is party to one of its calls only: it has no way for that agent
                 party c = agent `elem` [c.provider, c.receiver]
-                kept (c, _, _) = all (\case Provides -> provides c; Receives -> c.receiver == agent) asked.side
-                aside = [c | isJust asked.side, (c, _, _) <- followed, not (party c)]
+                kept ((c, _, _), _) = all (\case Provides -> provides c; Receives -> c.receiver == agent) asked.side
+                aside = [c | isJust asked.side, ((c, _, _), _) <- followed, not (party c)]
                 unit c = unitOf (stockedBy c.flow)
-                cell (c, clauseOf, follow) = \case
+                cell ((c, clauseOf, follow), counts) = \case
+                    Follow.Status -> if counts then maybe Blank Stands (Map.lookup c.uuid whole.statuses) else Stands (Born Proposed)
                     Follow.Due -> OnDay (dayOf c.when)
                     Follow.Contract -> maybe Blank (Names (TType TType.Contract) . (.uuid)) clauseOf
                     Follow.Provider -> Names (TType TType.Agent) c.provider
@@ -187,11 +216,11 @@ sheet s day agent given table = do
                         gather
                             (isJust asked.side)
                             (\row -> cell row <$> asked.gatheredBy)
-                            (\row@(_, clauseOf, _) -> Line (map (cell row . (.column)) asked.shown) (Opened <$> opened <*> fmap (.uuid) clauseOf))
+                            (\row@((_, clauseOf, _), counts) -> Line (map (cell row . (.column)) asked.shown) (Opened <$> opened <*> fmap (.uuid) clauseOf) counts)
                             (filter kept followed)
                     , problems = unopened
                     , unread =
-                        [(TType TType.Commitment, c.uuid, describe problem) | (c, problem) <- failed]
+                        [(TType TType.Commitment, c.uuid, describe problem) | (c, problem) <- unfollowed]
                             <> [(TType TType.Commitment, c.uuid, "The agent is party to a call made within this commitment and not to the commitment itself: a table that keeps one way leaves it out.") | c <- aside]
                     }
         FromStatement asked -> do
@@ -220,7 +249,7 @@ sheet s day agent given table = do
                 Sheet
                     { name = table.name
                     , headings = map (.heading) asked.shown
-                    , gathered = gather (isJust asked.side) (\account -> cell account <$> asked.gatheredBy) (\account -> Line (map (cell account . (.column)) asked.shown) Nothing) (filter kept accounts)
+                    , gathered = gather (isJust asked.side) (\account -> cell account <$> asked.gatheredBy) (\account -> Line (map (cell account . (.column)) asked.shown) Nothing True) (filter kept accounts)
                     , problems
                     , unread = []
                     }
@@ -249,7 +278,7 @@ sheet s day agent given table = do
                         gather
                             True
                             (\row -> cell row <$> asked.gatheredBy)
-                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
+                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing True)
                             rows
                     , problems = uncounted
                     , unread =
@@ -277,7 +306,7 @@ sheet s day agent given table = do
                         gather
                             True
                             (\row -> cell row <$> asked.gatheredBy)
-                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
+                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing True)
                             (Map.toList standing)
                     , problems
                     , unread = []
@@ -303,7 +332,7 @@ sheet s day agent given table = do
                         gather
                             False
                             (const Nothing)
-                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing)
+                            (\row -> Line (map (cell row . (.column)) asked.shown) Nothing True)
                             [(unit, passed) | ((who, unit), passed) <- Map.toList moved, who == agent, all (within unit) asked.resourceTypeWithin]
                     , problems
                     , unread = []
@@ -339,7 +368,7 @@ sheet s day agent given table = do
                         gather
                             (isJust asked.side)
                             (\row -> cell row <$> asked.gatheredBy)
-                            (\row -> Line (map (cell row . (.column)) asked.shown) (Opened <$> opened <*> contractOfRow s row))
+                            (\row -> Line (map (cell row . (.column)) asked.shown) (Opened <$> opened <*> contractOfRow s row) True)
                             (filter kept book.rows)
                     , problems = book.problems <> unopened
                     , unread = []
@@ -370,7 +399,7 @@ sheet s day agent given table = do
                 Sheet
                     { name = table.name
                     , headings = map (.heading) asked.shown
-                    , gathered = gather True (\row -> cell row <$> asked.gatheredBy) (\row -> Line (map (cell row . (.column)) asked.shown) Nothing) summed
+                    , gathered = gather True (\row -> cell row <$> asked.gatheredBy) (\row -> Line (map (cell row . (.column)) asked.shown) Nothing True) summed
                     , problems = []
                     , unread =
                         [(TType TType.Process, process, describe problem) | (process, problem) <- failed]
@@ -385,6 +414,7 @@ sheet s day agent given table = do
         Just target
             | any readWithContract (tableAt s target) -> (Just target, [])
             | otherwise -> (Nothing, [OpensNothing target])
+    s = Status.counted whole
     held u = unless (Map.member u s.index) (Left (KeptByNothing u))
     -- the item itself, a type above it, or a group it is in on that day, or a group above that one
     within = Hierarchy.within day s
@@ -412,16 +442,18 @@ group in the order the view gives them.
 -}
 gather :: Bool -> (row -> Maybe Cell) -> (row -> Line) -> [row] -> [Gathered]
 gather adds by line rows =
-    [ Gathered{by = shared, rows = shown, totals = totalled (map (.cells) shown)}
+    [ Gathered{by = shared, rows = shown, totals = totalled shown}
     | shared <- nubOrd (map by rows)
     , let shown = [line row | row <- rows, by row == shared]
     ]
   where
-    totalled shown = map (Map.toList . Map.fromListWith (+) . concatMap counted) (columns shown)
-    counted cell = if adds then counts cell else []
+    -- a row that waits keeps its place in every column and adds nothing: a group of such rows has a total per column, each empty
+    totalled shown = map (Map.toList . Map.fromListWith (+) . concat) (columns [map (added row.counted) row.cells | row <- shown])
+    added counted cell = if adds && counted then counts cell else []
     counts = \case
         Counts quantity unit -> [(unit, quantity)]
         Rate _ _ -> []
+        Stands _ -> []
         Names _ _ -> []
         OnDay _ -> []
         InMonth _ -> []

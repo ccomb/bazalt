@@ -48,7 +48,7 @@ party = Just . Names (TType TType.Agent)
 promised :: Asked -> Table
 promised contract =
     Table (nth 9101) "Volumes" . FromFollowUps $
-        FollowUpRows contract (Just Provides) [FollowUpShown Follow.Partner "Client", FollowUpShown Follow.Promised "Promis", FollowUpShown Follow.LeftToCall "Reste à appeler"] Nothing Nothing
+        FollowUpRows contract (Just Provides) [FollowUpShown Follow.Partner "Client", FollowUpShown Follow.Promised "Promis", FollowUpShown Follow.LeftToCall "Reste à appeler"] Nothing Nothing False
 
 -- | The rows of a table read for the importer, with the value its reader gives.
 rowsOf :: Maybe UUID -> Table -> Either Problem [[Cell]]
@@ -73,7 +73,7 @@ spec = do
             rowsOf (Just euro) (promised AtReading) `shouldBe` Left (Missing (TType TType.Contract) euro)
         it "follows a volume for the party to one of its calls only: with no partner, and left out with its reason when one way is kept" $ do
             let s = importerWith [AddedCommitment (promise (nth 9200) call (soleil, glaces) "100" (of_ alphonso) (instant 5 1, instant 5 30)){within = Just givreVolume}]
-                read_ side = sheet s (day 6 30) glaces Nothing (Table (nth 9102) "Suivi" (FromFollowUps (FollowUpRows Every side [FollowUpShown Follow.Partner "Partie", FollowUpShown Follow.Promised "Promis"] Nothing Nothing)))
+                read_ side = sheet s (day 6 30) glaces Nothing (Table (nth 9102) "Suivi" (FromFollowUps (FollowUpRows Every side [FollowUpShown Follow.Partner "Partie", FollowUpShown Follow.Promised "Promis"] Nothing Nothing False)))
                 listed = elem [Blank, Counts 9000 alphonso] . concatMap (map (.cells) . (.rows)) . (.gathered)
                 named = map (\(_, u, _) -> u) . (.unread)
             (\computed -> (listed computed, named computed)) <$> read_ Nothing `shouldBe` Right (True, [])
@@ -87,9 +87,9 @@ spec = do
             opened withTarget `shouldSatisfy` either (const False) (all (maybe True (\o -> o.table == target.uuid && Map.member o.with withTarget.contracts)))
         it "opens, from where a commitment stands, the table that follows its contract" $ do
             let target = promised AtReading
-                every = Table (nth 9104) "Tout" (FromFollowUps (FollowUpRows Every Nothing [FollowUpShown Follow.Contract "Contrat"] Nothing (Just target.uuid)))
+                every = Table (nth 9104) "Tout" (FromFollowUps (FollowUpRows Every Nothing [FollowUpShown Follow.Contract "Contrat"] Nothing (Just target.uuid) False))
                 rows = concatMap (.rows) . (.gathered) <$> sheet (importerWith [Configured (TableDisplay target)]) (day 6 30) soleil Nothing every
-            rows `shouldSatisfy` either (const False) (elem (Line [Names (TType TType.Contract) saleContract] (Just (Opened target.uuid saleContract))))
+            rows `shouldSatisfy` either (const False) (elem (Line [Names (TType TType.Contract) saleContract] (Just (Opened target.uuid saleContract)) True))
             rows `shouldSatisfy` either (const False) (all (\row -> (row.cells == [Blank]) == isNothing row.opens))
         it "opens nothing, and says why, when the table to open is gone or is read without a contract" $ do
             let due target = Table (nth 9103) "Dû" (FromSchedule (ScheduleRows Nothing Nothing Nothing [ScheduleShown Due "Échéance"] Nothing (Just target)))

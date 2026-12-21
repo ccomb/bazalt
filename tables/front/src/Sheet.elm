@@ -1,4 +1,4 @@
-module Sheet exposing (Cell(..), Gathered, Listed, Opened, Ref, Row, Sheet, Total, errorDecoder, listDecoder, sheetDecoder)
+module Sheet exposing (Cell(..), Gathered, Listed, Opened, Ref, Row, Sheet, Status(..), Total, errorDecoder, listDecoder, sheetDecoder)
 
 {-| A table as the gateway answers `read_table`, and the list of `list_tables`.
 The page shows what it is given: it adds nothing up.
@@ -24,6 +24,16 @@ type Cell
     | InMonth String
     | Names Ref
     | Counts Total
+    | Stands Status
+
+
+{-| Whether a row counts: what is proposed waits for a yes, and no total counts it.
+-}
+type Status
+    = Proposed
+    | Validated
+    | Cancelled
+    | Auto
 
 
 type alias Total =
@@ -70,13 +80,37 @@ refDecoder =
     Decode.map2 Ref (Decode.field "id" Decode.string) (Decode.field "name" Decode.string)
 
 
+statusDecoder : Decoder Status
+statusDecoder =
+    Decode.string
+        |> Decode.andThen
+            (\status ->
+                case status of
+                    "proposed" ->
+                        Decode.succeed Proposed
+
+                    "validated" ->
+                        Decode.succeed Validated
+
+                    "cancelled" ->
+                        Decode.succeed Cancelled
+
+                    "auto" ->
+                        Decode.succeed Auto
+
+                    _ ->
+                        Decode.fail ("an unknown status: " ++ status)
+            )
+
+
 totalDecoder : Decoder Total
 totalDecoder =
     Decode.map2 Total (Decode.field "amount" Decode.float) (Decode.field "unit" refDecoder)
 
 
-{-| A day, a month, an item, or an amount with its unit. A cell with none of them is
-empty; an amount without its unit is not a cell.
+{-| A day, a month, an item, an amount with its unit, or a status. A cell with none
+of them is empty; an amount without its unit is not a cell, nor is a status the page
+does not know.
 -}
 cellDecoder : Decoder Cell
 cellDecoder =
@@ -85,6 +119,7 @@ cellDecoder =
         , Decode.map InMonth (Decode.field "month" Decode.string)
         , Decode.map Names (Decode.field "item" refDecoder)
         , Decode.map Counts totalDecoder
+        , Decode.map Stands (Decode.field "status" statusDecoder)
         , Decode.keyValuePairs Decode.value
             |> Decode.andThen
                 (\fields ->
@@ -92,7 +127,7 @@ cellDecoder =
                         Decode.succeed Blank
 
                     else
-                        Decode.fail "a cell holds a day, a month, an item, or an amount with its unit"
+                        Decode.fail "a cell holds a day, a month, an item, an amount with its unit, or a status"
                 )
         ]
 
