@@ -9,18 +9,20 @@ import Data.Text qualified as T
 import Data.UUID (UUID)
 import Data.Word (Word32)
 import EventType.EventType (Transfer (RightsBack))
+import Flow (Flow (ResourceFlow))
 import Group.Group (Group (Group))
 import Group.Link qualified as GroupLink
 import GroupType.GroupType (GroupType (GroupType))
 import Hierarchy.Type qualified as HType
 import Importer hiding (quantity)
-import Payload (Payload (AddedGroupType, DefinedGroup, Grouped, Reconciled, RemovedEquivalence))
+import Payload (Payload (AddedGroupType, AddedResource, DefinedGroup, Grouped, Reconciled, RemovedEquivalence))
 import Process.Reconcile (Reconciliation (Reconciliation))
 import Rea.Balance (Stocked (..))
 import Rea.Problem (Problem (..))
 import Rea.Process (At (..), Key (..), Margin (..), Piece (event), Sold (..), Summary (..), split, summaries, summary)
 import Rea.Schedule (Row (..), Schedule (..), schedule)
 import Rea.State (State, apply)
+import Resource.Resource (Resource (Resource))
 import ResourceType.Equivalence (Equivalence (Equivalence))
 import Scope (Scope (HasType))
 import Test.Hspec
@@ -98,6 +100,13 @@ spec = do
             split importer (among (nth 9399)) freightDone `shouldBe` Left (AmongNothing (nth 9399))
             -- a lot two deals take refuses the split only when the split counts it
             split (importerWith [Reconciled (Reconciliation 6000 shipA d2)]) (among kesar) freightDone `shouldBe` Right [Reconciliation 1 freightDone d2]
+
+        it "refuses to split by a lot the holder has and no process took, which would bear none of the cost" $ do
+            let stray = nth 9302
+                aboard = importerWith [AddedResource (Resource TType.Resource stray kesar 500), happened (nth 9303) goodsHandOver (ratna, ocean) "500" (ResourceFlow (Resource TType.Resource stray kesar 500)) (instant 3 20)]
+            split aboard byWeight freightDone `shouldBe` Left (HeldInNoProcess ocean stray (day 3 25))
+            -- split among lots it is not one of, the stray lot is not asked about
+            split aboard byWeight{among = Just lotA} freightDone `shouldBe` Right [Reconciliation 1 freightDone d1]
 
     describe "the deal D1 of the importer, in euros" $ do
         let deal1 = allSplit >>= \s -> summary s soleil euro d1
