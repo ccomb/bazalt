@@ -4,6 +4,7 @@
 
 ## version 20 -- 2026-12-10
 
+* The journal can say that an event, a commitment or a contract is proposed, validated, cancelled or auto: the studio keeps these facts and still counts every item
 * The configuration lists the tables shown to a client, each by its name, those that follow commitments included
 * A table can say which table its rows open: the studio keeps it and does not show it
 * A table can be made from the statement of an agent: the studio lists it by its name like the others

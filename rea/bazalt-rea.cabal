@@ -27,6 +27,7 @@ library
         , Rea.Hierarchy
         , Rea.Name
         , Rea.Past
+        , Rea.Status
         , Rea.Position
         , Rea.Problem
         , Rea.Process

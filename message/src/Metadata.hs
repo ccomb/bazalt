@@ -10,6 +10,7 @@ import GHC.Generics (Generic)
 import Json (taggedOptions)
 import MessageFlow
 import Service (Service)
+import Status (Born)
 
 data Metadata = Metadata
     { uuid :: UUID
@@ -18,6 +19,8 @@ data Metadata = Metadata
     , flow :: MessageFlow
     , author :: Maybe UUID
     -- ^ The REA agent that wrote the message, when its interface knows it (ADR 0020).
+    , status :: Maybe Born
+    -- ^ The status an event, a commitment or a contract is born with when this message enters it (ADR 0035): none when it simply counts.
     }
     deriving (Generic, Data, Show, Eq, Ord)
 

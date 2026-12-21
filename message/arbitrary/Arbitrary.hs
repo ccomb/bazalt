@@ -60,6 +60,7 @@ import ResourceType.Equivalence (Equivalence (Equivalence))
 import ResourceType.ResourceType (ResourceType)
 import Scope (Scope (..))
 import Service (Service)
+import Status (Answer, Born, Mark)
 import Test.QuickCheck hiding ((.&.))
 import Tree (TreeType)
 import Type (Type)
@@ -176,6 +177,9 @@ instance Arbitrary ProcessLink where arbitrary = genericArbitraryU
 instance Arbitrary ProcessType where arbitrary = genericArbitraryU
 instance Arbitrary ProcessTypeLink where arbitrary = genericArbitraryU
 instance Arbitrary Reconciliation where arbitrary = genericArbitraryU
+instance Arbitrary Born where arbitrary = genericArbitraryU
+instance Arbitrary Answer where arbitrary = genericArbitraryU
+instance Arbitrary Mark where arbitrary = genericArbitraryU
 instance Arbitrary Fulfilment where arbitrary = genericArbitraryU
 
 -- between two different types, for a factor above zero: the only ones that are read back

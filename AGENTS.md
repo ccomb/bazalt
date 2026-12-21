@@ -147,7 +147,8 @@ Each process boots by folding its whole file into an in-memory `State`.
 
 **Message model** (`message/src/`): `Message = Metadata + Payload`. `Metadata`
 carries `uuid`, `when`, `flow` (`Requested | Processed | Error`), `author`
-(the REA agent that wrote the fact, when the interface knows it) and `from`, a
+(the REA agent that wrote the fact, when the interface knows it), `status`
+(the status an event, a commitment or a contract is born with, `docs/adr/0035`) and `from`, a
 *visit trail* of services (creator = head, appended at each hop). Identity is `MessageId = (uuid, flow)`: the same uuid
 legitimately appears twice, once `Requested` and once `Processed`; every
 service deduplicates against its `Set MessageId`. `Payload` has one
@@ -226,7 +227,14 @@ types let a program build. Every request carries the token held in
 request, by its identifier, in the header `X-Bazalt-Agent`: it becomes the
 `author` of the facts written. Whoever reaches the gateway with the token can
 write as any agent, so it listens on localhost unless `--host` says
-otherwise. Adding an operation is writing one value and listing it in
+otherwise. The proxy can also say, in the header `X-Bazalt-Status`, that what
+this agent enters is `proposed` or `auto` (`docs/adr/0035`): each message
+of its request carries that status, and an event, a commitment or a
+contract it adds is born with it. Every query reads the state without what
+is proposed or cancelled (`Rea.Status.counted`); a command decides on that
+state and what its input names, with everything that waits for a yes when
+its caller enters as proposed, and `validate_item`, `cancel_item` and
+`list_statuses` read the whole state. Adding an operation is writing one value and listing it in
 `Gateway.Catalogue`: the MCP tool, the route, the OpenAPI document and the
 subcommand follow. The command line (`Gateway.Cli`) is the gateway's own
 program run for one call: `call <operation>` reads the journal from the
@@ -266,8 +274,14 @@ of the page after its `?`: a link to a table names only what follows the
 `#`, so the day stays from one table to the next.
 
 **What `rules` checks**: each fact against the state of the facts accepted
-before it, in the order the store received them. `docs/adr/0018` says what
-is checked; `Rea.Rules.check` has one case per kind of fact, and each reason
+before it, in the order the store received them, without the events, the
+commitments and the contracts that are proposed or cancelled, except those
+the fact names itself, and all that waits for a yes when the fact is
+entered as proposed (`docs/adr/0035`). A status that makes an item count
+is checked as the entry of that item, one that stops it counting as taking
+it back. A message entered as proposed is refused when its fact would
+change what counts. `docs/adr/0018` says what
+is checked; `Rea.Rules.judge` has one case per kind of fact, and each reason
 to refuse is a constructor of `Refusal` with its sentence. Taking an item
 back is a bare removal, in `remove_item` as in the studio: an event leaves
 with what it fulfils and the processes it belongs to, and a resource type
@@ -334,6 +348,16 @@ tax, so it can give one of them another rate than the two others, or
 remove one and leave the two others, where `add_tax` and `remove_term` keep
 the three together. `rules` still refuses what would undo a commitment an
 event fulfils, and nothing else of it.
+
+**Known gap**: the studio counts every item whatever its status
+(`docs/adr/0035`), and writes no status. A cost already split is not split
+again when an event that moved a lot is validated or cancelled afterwards.
+A status has no day: a table read as of a past day uses the status of
+today. The command line of the gateway cannot enter as proposed or auto. An
+agent whose entries are proposed can enter a resource, an agent or a
+process, which have no status and count at once, but cannot give one a
+figure or put it in a group, nor name the first item of a kind, which sets
+up how that kind is shown.
 
 **Known gap**: the gateway cannot write while the store is out of reach: it
 refuses, where the vision wants every interface to keep the fact and send it

@@ -437,7 +437,7 @@ initiateConnection uuid model =
         Task.map
             (\t ->
                 Message
-                    { uuid = uuid, when = t, from = [ Front ], flow = Requested, author = Nothing }
+                    { uuid = uuid, when = t, from = [ Front ], flow = Requested, author = Nothing, status = Nothing }
                     (InitiatedConnection
                         { lastMessageTime = model.state.lastMessageTime
                         , uuids = Dict.values model.state.uuids
@@ -461,7 +461,7 @@ dispatch model payload =
                         ( newUuid, _ ) =
                             Random.step Uuid.generator model.currentSeed
                     in
-                    List.singleton <| Message { uuid = newUuid, when = time, from = [ Front ], flow = Requested, author = Nothing } payload
+                    List.singleton <| Message { uuid = newUuid, when = time, from = [ Front ], flow = Requested, author = Nothing, status = Nothing } payload
                 )
                 Time.now
 
@@ -481,7 +481,7 @@ dispatchMany model payloads =
                     uuidMerger <|
                         List.reverse <|
                             List.foldl (uuidAggregator newSeed) [] <|
-                                List.indexedMap (\rank -> Message { uuid = newUuid, when = millisToPosix (posixToMillis time + rank), from = [ Front ], flow = Requested, author = Nothing }) payloads
+                                List.indexedMap (\rank -> Message { uuid = newUuid, when = millisToPosix (posixToMillis time + rank), from = [ Front ], flow = Requested, author = Nothing, status = Nothing }) payloads
                 )
                 Time.now
 

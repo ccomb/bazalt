@@ -28,13 +28,14 @@ import Contract.Contract (Contract (..))
 import ContractType.ContractType (ContractType (..))
 import ContractType.Term (Creation (..), Effect (..), Party (..), Term (..), Trigger (..))
 import Control.Applicative ((<|>))
-import Control.Monad (mfilter)
+import Control.Monad (foldM_, mfilter)
 import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrd)
-import Data.Foldable (find, for_, traverse_)
+import Data.Foldable (find, for_, toList, traverse_)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe, maybeToList)
+import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -61,14 +62,17 @@ import Rea.Hierarchy (groupsOn, isAscendantOf)
 import Rea.Problem (Problem)
 import Rea.Problem qualified as Problem
 import Rea.Scope (member)
-import Rea.State (Entry (..), State (..), apply)
+import Rea.State (Entry (..), State (..), apply, identifierKey, named)
+import Rea.Status (counted, countedBut, countsIn, needs, proposed)
 import Rea.Terms (Created (..), Outcome (..), addedTo, outcomes, outcomesWithDoubts)
 import Resource.Resource (Resource (..))
 import ResourceType.Equivalence (Equivalence (..))
 import ResourceType.ResourceType (ResourceType (..))
 import Scope (Scope (..))
+import Status (Answer (..), Born (..), Mark (..), Status (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
+import Value.Value qualified as Value (Value (..))
 
 -- | Why a fact is refused. Each reason carries the identifiers its sentence names.
 data Refusal
@@ -96,6 +100,22 @@ data Refusal
       Uncomputable Problem
     | -- | that commitment already has a partner: it is given in return for one, or one is given in return for it
       AlreadyPaired UUID
+    | -- | a status is said of that item, of a kind that has none
+      NoStatus UUID Type
+    | -- | a status is said of that item, which is not in the journal
+      MarkedUnknown UUID
+    | -- | that item cannot count, for the reason it could not be entered now
+      CannotCount UUID Refusal
+    | -- | that event fulfils that commitment, which is cancelled
+      FulfilsCancelled UUID UUID
+    | -- | a message that enters with a status says the status of an item
+      SaysAStatus
+    | -- | a message entered as proposed changes what counts
+      OnlyProposes
+    | -- | that commitment would count while its contract, named second, does not
+      NeedsWhatDoesNotCount UUID UUID
+    | -- | that item cannot stop counting, for the reason it could not be taken back
+      StillCounted UUID Refusal
     | -- | that commitment names itself as what it is given in return for
       InReturnForItself UUID
     | -- | that commitment would be made within itself, directly or not
@@ -130,6 +150,14 @@ describe = \case
     StillInUse kind u by -> "The " <> kindWords kind <> " " <> text u <> " cannot be removed: " <> text by <> " still names it. Remove or correct that item first."
     UndoesFulfilled c -> "This fact would undo the commitment " <> text c <> ", which a term created, or change who owes it, to whom or in what, while an event still fulfils it. Take that event back first."
     NotInGroup item group -> "The item " <> text item <> " is not in the group " <> text group <> " on the day this fact takes it out from: from the beginning, when it names no day. Name a day on which the item is in that group."
+    NoStatus u kind -> "The item " <> text u <> " is a " <> kindWords kind <> ": only an event, a commitment or a contract can be proposed, validated, cancelled or auto."
+    MarkedUnknown u -> "A status is said of the item " <> text u <> ", which is not in the journal."
+    CannotCount u reason -> "The item " <> text u <> " cannot count, for the reason it could not be entered now. " <> describe reason
+    FulfilsCancelled e c -> "The event " <> text e <> " fulfils the commitment " <> text c <> ", which is cancelled: it cannot count as done for it. Take that fulfilment back with unassign_event first, or validate the commitment."
+    SaysAStatus -> "What this agent enters is proposed or auto: it cannot say the status of an item itself. A person validates or cancels."
+    OnlyProposes -> "What this agent enters is only proposed, and this fact would change what counts at once. It may enter events, commitments, contracts, resources, agents and processes, and name, figure, group or fulfil with what is still proposed; a person does the rest."
+    NeedsWhatDoesNotCount c needed -> "The commitment " <> text c <> " cannot count while " <> text needed <> ", which it names as its contract, as what it is exchanged for or as what it is made within, is proposed or cancelled. Validate that one first."
+    StillCounted u reason -> "The item " <> text u <> " cannot stop counting, for the reason it cannot be taken back. " <> describe reason
     UnknownAuthor a -> "This message is written by the agent " <> text a <> ", who is not in the journal."
   where
     text = UUID.toText
@@ -145,19 +173,81 @@ kindWords =
 it, if it names one, is in the journal or is added by this very fact.
 -}
 checkMessage :: State -> Message -> Either Refusal ()
-checkMessage s m = checkFrom s (metadata m).author (payload m)
+checkMessage s m = checkFrom s (metadata m).author (metadata m).status (payload m)
 
 {- | The same for a fact not yet in a message: an interface checks what it is
 about to send, written by the agent it speaks for.
 -}
-checkFrom :: State -> Maybe UUID -> Payload -> Either Refusal ()
-checkFrom s author fact = traverse_ authored author *> check s fact
+checkFrom :: State -> Maybe UUID -> Maybe Born -> Payload -> Either Refusal ()
+checkFrom s author status fact = traverse_ authored author *> traverse_ entered status *> checkAmong (if status == Just Proposed then proposed s else Set.empty) s fact
   where
+    -- what is entered as proposed must not change what counts, and nobody who enters with a status says one
+    entered born = refuseIf (not (null [x | Marked x <- [fact]])) SaysAStatus *> refuseIf (born == Proposed && not (any waits (proposable fact) || firstName)) OnlyProposes
+    -- an item is named once by whoever enters it: its first identifier of a name changes no figure
+    firstName = not (null [i | AddedIdentifier i <- [fact], identifierKey i `Map.notMember` s.identifiers])
+    waits u = u `Map.notMember` s.index || not (countsIn s u)
     authored a = refuseIf (not (any (Map.member a . (.agents)) [s, apply fact s])) (UnknownAuthor a)
 
 -- | Whether a fact may enter the journal whose accepted facts make that state.
 check :: State -> Payload -> Either Refusal ()
-check s fact = case fact of
+check = checkAmong Set.empty
+
+{- | The same, with those items kept beside what counts and what the fact
+names: what is entered as proposed is judged with everything that waits for
+a yes, so that the payment an assistant proposes sees the delivery it
+proposed just before, and what a term adds to its price.
+-}
+checkAmong :: Set UUID -> State -> Payload -> Either Refusal ()
+checkAmong kept whole fact = case [x | Marked x <- [fact]] of
+    [] -> judge (countedBut (kept <> named fact) whole) fact
+    marks -> traverse_ (checkMark whole) marks
+
+{- | A status that makes an item count is checked as the entry of that item
+among what counts, with what it fulfils or what fulfils it; one that stops
+it counting, as taking it back (ADR 0035).
+-}
+checkMark :: State -> Mark -> Either Refusal ()
+checkMark s x = do
+    kind <- maybe (Left (MarkedUnknown x.item)) (Right . (.kind)) (Map.lookup x.item s.index)
+    removal <- maybe (Left (NoStatus x.item kind)) Right (takenBack kind x.item)
+    case (countsIn s x.item, x.status) of
+        (True, Cancelled) -> first (StillCounted x.item) (judge (counted s) removal)
+        (False, Validated) -> do
+            for_ [f.commitment | f <- Map.elems s.fulfilments, f.event == x.item, Map.lookup f.commitment s.statuses == Just (Answered Cancelled)] (Left . FulfilsCancelled x.item)
+            for_ (filter (not . countsIn s) (needs s x.item)) (Left . NeedsWhatDoesNotCount x.item)
+            first (CannotCount x.item) (foldM_ (\st entry -> apply entry st <$ judge st entry) (apply removal (countedBut (Set.singleton x.item) s)) (entries s x.item))
+        (True, Validated) -> Right ()
+        (False, Cancelled) -> Right ()
+
+-- | The facts that entered an item and linked it to what counts: itself, then each fulfilment whose other end counts.
+entries :: State -> UUID -> [Payload]
+entries s u =
+    [AddedEvent e | e <- toList (Map.lookup u s.events)]
+        <> [AddedCommitment c | c <- toList (Map.lookup u s.commitments)]
+        <> [AddedContract c | c <- toList (Map.lookup u s.contracts)]
+        <> [Fulfilled f | f <- Map.elems s.fulfilments, (f.event == u && countsIn s f.commitment) || (f.commitment == u && countsIn s f.event)]
+
+{- | The item a fact entered as proposed is about, when such a fact may be
+written at all: it enters an item, fulfils with an event or puts it in a
+process, names an item, gives it a figure or puts it in a group. Everything
+else changes what counts at once.
+-}
+proposable :: Payload -> [UUID]
+proposable fact =
+    [x.uuid | AddedEvent x <- [fact]]
+        <> [x.uuid | AddedCommitment x <- [fact]]
+        <> [x.uuid | AddedContract x <- [fact]]
+        <> [x.uuid | AddedResource x <- [fact]]
+        <> [x.uuid | AddedAgent x <- [fact]]
+        <> [x.uuid | AddedProcess x <- [fact]]
+        <> [f.event | Fulfilled f <- [fact]]
+        <> [r.event | Reconciled r <- [fact]]
+        <> [v.for | AddedValue v <- [fact]]
+        <> [l.groupable | Grouped l <- [fact]]
+
+-- | The same on a state where what does not count is already left out.
+judge :: State -> Payload -> Either Refusal ()
+judge s fact = case fact of
     InitiatedConnection _ -> accepted
     -- moved, it changes which equivalences convert what a term creates in another currency
     AddedResourceType x -> its (HType HType.ResourceType) x.uuid *> under HType.ResourceType x.parent *> movedFrom (.parent) x.parent (Map.lookup x.uuid s.resourceTypes)
@@ -227,6 +317,8 @@ check s fact = case fact of
     -- either way a commitment a term creates in another currency is no longer created
     DefinedEquivalence e -> traverse_ (known s (HType HType.ResourceType)) [e.from, e.to] *> keepsCreated s fact
     RemovedEquivalence _ -> keepsCreated s fact
+    -- a status is judged on the whole journal, before anything is left out
+    Marked _ -> accepted
   where
     -- an item entered again otherwise than it was changes what the terms create: the journal is read only then
     movedFrom place to before = if any ((/= to) . place) before then keepsCreated s fact else accepted
@@ -237,6 +329,18 @@ check s fact = case fact of
     gone kind u users = known s kind u *> unused kind u users
     under kind = traverse_ (known s (HType kind))
     l = links s
+
+-- | The fact that takes back an item of a kind that has a status (ADR 0035): an event, a commitment or a contract.
+takenBack :: Type -> UUID -> Maybe Payload
+takenBack kind u = case kind of
+    TType TType.Event -> Just (RemovedEvent u)
+    TType TType.Commitment -> Just (RemovedCommitment u)
+    TType TType.Contract -> Just (RemovedContract u)
+    TType TType.Resource -> Nothing
+    TType TType.Agent -> Nothing
+    TType TType.Process -> Nothing
+    TType TType.Group -> Nothing
+    HType _ -> Nothing
 
 -- | Refuse for that reason when what it says holds.
 refuseIf :: Bool -> Refusal -> Either Refusal ()

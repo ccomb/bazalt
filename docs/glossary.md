@@ -190,6 +190,12 @@ gathered by. It is a fact of configuration, read for an agent. It adds
 up its columns and computes nothing else. See
 [ADR 0034](adr/0034-a-table-is-configuration-over-a-view.md).
 
+**Status**. Whether an event, a commitment or a contract counts: proposed
+and cancelled do not, validated and auto do. It is said by a fact, so the
+journal keeps who said yes or no and when. An item no fact gives a status
+to counts. See
+[ADR 0035](adr/0035-what-is-proposed-waits-for-a-yes.md).
+
 **Business fact**. A journal entry validated by the ontology and the
 capabilities: "commitment made", "event occurred", "reservation
 released". See [ADR 0003](adr/0003-journal-of-business-facts.md).

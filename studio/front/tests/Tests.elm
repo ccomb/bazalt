@@ -32,7 +32,7 @@ fulfilments =
             Random.step (Random.list 3 Uuid.generator) (Random.initialSeed 1 [ 2, 3 ])
 
         after message payloads =
-            List.foldl (\load -> State.aggregate { meta = { uuid = message, when = Time.millisToPosix 0, from = [ Front ], flow = Processed, author = Nothing }, load = load }) State.empty payloads
+            List.foldl (\load -> State.aggregate { meta = { uuid = message, when = Time.millisToPosix 0, from = [ Front ], flow = Processed, author = Nothing, status = Nothing }, load = load }) State.empty payloads
                 |> .fulfilments
                 |> Dict.values
                 |> List.map .qty
@@ -197,7 +197,7 @@ refusals =
             Random.step (Random.list 2 Uuid.generator) (Random.initialSeed 1 [ 2, 3 ])
 
         message flow ( uuid, type_ ) =
-            { meta = { uuid = uuid, when = Time.millisToPosix 0, from = [ Front ], flow = flow, author = Nothing }
+            { meta = { uuid = uuid, when = Time.millisToPosix 0, from = [ Front ], flow = flow, author = Nothing, status = Nothing }
             , load = Payload.AddedResourceType { what = HType.ResourceType, uuid = type_, parent = Nothing }
             }
 

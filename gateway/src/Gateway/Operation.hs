@@ -18,6 +18,8 @@ module Gateway.Operation (
     About (..),
     query,
     command,
+    reading,
+    deciding,
     about,
     inputSchema,
     outputSchema,
@@ -34,6 +36,8 @@ module Gateway.Operation (
     Caller,
     callerNamed,
     callerId,
+    entering,
+    callerEnters,
     RequestId (..),
     derivedUuid,
     partOf,
@@ -88,13 +92,14 @@ import Data.UUID qualified as UUID
 import Data.UUID.V5 (generateNamed)
 import GHC.Generics (Generic, Rep)
 import Payload (Payload)
+import Status (Born)
 
 -- ---------------------------------------------------------------------------
 -- Describing an operation
 -- ---------------------------------------------------------------------------
 
 {- | One thing the engine can be asked, over a state @s@. Only 'query' and
-'command' build one, so its schemas always say what its function reads and
+'command' build one, and 'reading' and 'deciding' keep its schemas, so they always say what its function reads and
 writes.
 -}
 data Operation s = Operation About Value Value (Run s)
@@ -151,6 +156,18 @@ command described decide =
   where
     input :: Shape
     input = shapeOf (Proxy @i)
+
+-- | The same operation, whose answer is read from the state seen that way. A command is left as it is.
+reading :: (s -> s) -> Operation s -> Operation s
+reading seen (Operation described input output how) = Operation described input output $ case how of
+    Query answer -> Query (\context -> answer context . seen)
+    Command decide -> Command decide
+
+-- | The same operation, which decides on the state seen that way for its input. A query is left as it is.
+deciding :: (Context -> Value -> s -> s) -> Operation s -> Operation s
+deciding seen (Operation described input output how) = Operation described input output $ case how of
+    Query answer -> Query answer
+    Command decide -> Command (\context state given -> decide context (seen context given state) given)
 
 -- ---------------------------------------------------------------------------
 -- From a type to its schema and its reading
@@ -298,18 +315,27 @@ data Context = Context
 
 {- | The REA agent that makes a request, as the proxy in front of the engine
 names it: by its identifier. The facts the request writes name it as their
-author (ADR 0020). The gateway does not know the agents: whether this one
+author (ADR 0020). The proxy may also say that what this agent enters is
+only proposed, or counts without waiting for a person (ADR 0035). The gateway does not know the agents: whether this one
 exists is checked with the rest of the journal.
 -}
-newtype Caller = Caller UUID
+data Caller = Caller UUID (Maybe Born)
     deriving (Eq, Ord, Show)
 
--- | A caller, when the text is the identifier of an agent.
+-- | A caller, when the text is the identifier of an agent. What it enters counts as it is.
 callerNamed :: Text -> Maybe Caller
-callerNamed = fmap Caller . UUID.fromText . T.strip
+callerNamed = fmap (`Caller` Nothing) . UUID.fromText . T.strip
 
 callerId :: Caller -> UUID
-callerId (Caller agent) = agent
+callerId (Caller agent _) = agent
+
+-- | The same agent, whose events, commitments and contracts are entered at that status (ADR 0035).
+entering :: Born -> Caller -> Caller
+entering status (Caller agent _) = Caller agent (Just status)
+
+-- | The status at which what the caller enters is entered, when the proxy says one.
+callerEnters :: Caller -> Maybe Born
+callerEnters (Caller _ status) = status
 
 -- | The identifier of one request, drawn once when it arrives.
 newtype RequestId = RequestId UUID

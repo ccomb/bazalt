@@ -547,6 +547,10 @@ applied m p commonState state =
         RemovedEquivalence e ->
             { commonState | equivalences = Dict.remove (Equivalence.compare e) state.equivalences }
 
+        -- the studio does not read the statuses: it counts what is proposed or cancelled (ADR 0035)
+        Marked _ ->
+            commonState
+
 
 updatePending : Message -> Dict String Message -> Dict String Message
 updatePending msg ms =

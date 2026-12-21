@@ -1,0 +1,102 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+{- | What an assistant enters waits for a yes (ADR 0035): a fruit importer
+lets an assistant read the invoices of its carrier, and checks what it
+proposes before it counts.
+-}
+module StatusSpec (spec) where
+
+import Control.Monad (void)
+import Data.Aeson (Value, object, toJSON, (.=))
+import Data.List (sort)
+import Data.Traversable (for)
+import Desk
+import Status (Born (Auto, Proposed))
+import Test.Hspec
+
+spec :: Spec
+spec = describe "what an assistant enters" $ do
+    it "waits for a yes before the views count it, stays in the journal when the answer is no, and counts at once when it is entered as auto" $ do
+        d <- desk
+        company <- new d "add_type" ["kind" =: "agent_type", "name" =: "Company"]
+        [soleil, ocean, assistant] <- for ["Soleil Import", "Océan Transit", "Assistant"] $ \name -> new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= company]
+        [euro, freight] <- for ["Euro", "Sea freight"] $ \name -> new d "add_type" ["kind" =: "resource_type", "name" =: name]
+        carried <- new d "add_event_type" ["name" =: "Freight carried", "hands_over" =: "rights"]
+        paid <- new d "add_event_type" ["name" =: "Payment", "hands_over" =: "rights"]
+        [order, owed] <- for ["Order of a service", "Money owed"] $ \name -> new d "add_commitment_type" ["name" =: name]
+        plain <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
+        let proposing = by assistant (Just Proposed) d
+            toPay = (\answer -> sort [at ["amount"] line | line <- rowsAt ["rows"] answer, at ["receiver", "id"] line == toJSON ocean]) <$> ask d "schedule" ["agent" .= soleil]
+            marked = (\answer -> sort [(at ["status"] item, at ["kind"] item, at ["counts"] item) | item <- rowsAt ["items"] answer]) <$> ask d "list_statuses" []
+            exchange desk_ contract amount = news desk_ "agree_exchange" ["contract" .= contract, "agreed" =: "2026-03-20", "given" .= promise order (ocean, soleil) freight 1 "2026-03-25", "in_return" .= promise owed (soleil, ocean) euro amount "2026-04-24"]
+            row status kind counts = (toJSON (status :: String), toJSON (kind :: String), toJSON counts) :: (Value, Value, Value)
+        -- how a contract is named is configuration: a person entered one before the assistant does
+        february <- new d "add_item" ["kind" =: "contract", "name" =: "Freight of February", "type" .= plain]
+        -- the assistant reads an invoice of 2,000 € and enters its contract, its exchange and the freight carried: nothing is to pay yet
+        contract <- new proposing "add_item" ["kind" =: "contract", "name" =: "Freight of March", "type" .= plain]
+        [given, back] <- exchange proposing contract 2000
+        done <- new proposing "record_event" ["type" .= carried, "provider" .= ocean, "receiver" .= soleil, "resource" .= freight, "quantity" .= n 1, "on" =: "2026-03-25", "fulfils" .= [object ["commitment" .= given]]]
+        toPay `shouldReturn` []
+        marked `shouldReturn` [row "proposed" "commitment" False, row "proposed" "commitment" False, row "proposed" "contract" False, row "proposed" "event" False]
+        -- who only proposes cannot say yes, nor change what counts; and only an event, a commitment or a contract has a status
+        refused proposing "validate_item" ["id" .= contract] `shouldReturn` Just "unprocessable"
+        refused proposing "remove_item" ["kind" =: "contract", "id" .= february] `shouldReturn` Just "unprocessable"
+        refused d "validate_item" ["id" .= assistant] `shouldReturn` Just "unprocessable"
+        -- the accountant says yes to the line: its commitments and its contract follow
+        void $ write d "validate_item" ["id" .= done]
+        toPay `shouldReturn` [n 2000]
+        marked `shouldReturn` [row "validated" "commitment" True, row "validated" "commitment" True, row "validated" "contract" True, row "validated" "event" True]
+        -- the assistant proposes the payment it read on a bank line; reading the line again, it is told the debt is already paid by what waits
+        let payment = ["type" .= paid, "provider" .= soleil, "receiver" .= ocean, "resource" .= euro, "quantity" .= n 2000, "on" =: "2026-04-24", "fulfils" .= [object ["commitment" .= back]]]
+        twice <- new proposing "record_event" payment
+        refused proposing "record_event" payment `shouldReturn` Just "unprocessable"
+        -- the accountant enters the payment by hand: what is only proposed does not close the debt
+        void $ new d "record_event" payment
+        -- the proposal would now pay the debt a second time: it cannot count, and the accountant says no to it
+        refused d "validate_item" ["id" .= twice] `shouldReturn` Just "unprocessable"
+        void $ write d "cancel_item" ["id" .= twice]
+        marked >>= (`shouldContain` [row "cancelled" "event" False])
+        -- what counts and is fulfilled cannot be cancelled, as it could not be taken back
+        refused d "cancel_item" ["id" .= given] `shouldReturn` Just "unprocessable"
+        -- a contract that counts is cancelled with its exchange, when nothing was done yet
+        [_, later] <- exchange d february 500
+        toPay >>= (`shouldContain` [n 500])
+        void $ write d "cancel_item" ["id" .= february]
+        toPay >>= (`shouldNotContain` [n 500])
+        marked >>= (`shouldContain` [row "cancelled" "contract" False])
+        refused d "validate_item" ["id" .= later] `shouldReturn` Just "unprocessable"
+        -- once trusted, the assistant enters as auto: its entries count at once and are still told apart
+        [_, trusted] <- exchange (by assistant (Just Auto) d) contract 300
+        toPay >>= (`shouldContain` [n 300])
+        marked >>= (`shouldContain` [row "auto" "commitment" True])
+        void $ write d "validate_item" ["id" .= trusted]
+        toPay >>= (`shouldContain` [n 300])
+        -- a contract whose terms add a levy of 10 % to the freight: the assistant proposes it whole, and the 1,100 € of its payment fulfil the debt, levy included, since the freight it proposed fires the levy
+        levied <- new d "add_contract_type" ["name" =: "A levy of 10 %", "reach" =: "own_contracts"]
+        void $ write d "add_price_addition" ["contract_type" .= levied, "on" .= fires "fulfilled" carried, "ratio" .= n 0.1, "round_to" .= n 0.01]
+        may <- new proposing "add_item" ["kind" =: "contract", "name" =: "Freight of May", "type" .= levied]
+        [givenMay, backMay] <- exchange proposing may 1000
+        doneMay <- new proposing "record_event" ["type" .= carried, "provider" .= ocean, "receiver" .= soleil, "resource" .= freight, "quantity" .= n 1, "on" =: "2026-05-25", "fulfils" .= [object ["commitment" .= givenMay]]]
+        paidMay <- new proposing "record_event" ["type" .= paid, "provider" .= soleil, "receiver" .= ocean, "resource" .= euro, "quantity" .= n 1100, "on" =: "2026-06-24", "fulfils" .= [object ["commitment" .= backMay, "quantity" .= n 1100]]]
+        -- a yes to the payment alone is refused: while the freight only waits, the levy is not owed and 1,100 € are too much
+        refused d "validate_item" ["id" .= paidMay] `shouldReturn` Just "unprocessable"
+        -- one yes to the freight carries its order, the debt and their contract; the payment then counts in full
+        void $ write d "validate_item" ["id" .= doneMay]
+        marked >>= (`shouldNotContain` [row "proposed" "contract" False])
+        marked >>= (`shouldNotContain` [row "proposed" "commitment" False])
+        void $ write d "validate_item" ["id" .= paidMay]
+        marked >>= (`shouldNotContain` [row "proposed" "event" False])
+        -- the assistant proposes a volume and a call made within it: a yes to the volume does not carry the call, which nobody looked at
+        [volume, _] <- exchange proposing contract 900
+        called <- new proposing "add_call" ["within" .= volume, "type" .= order, "quantity" .= n 1, "agreed" =: "2026-03-21", "due" =: "2026-03-25"]
+        void $ write d "validate_item" ["id" .= volume]
+        marked >>= (`shouldContain` [row "proposed" "commitment" False])
+        void $ write d "validate_item" ["id" .= called]
+        marked >>= (`shouldNotContain` [row "proposed" "commitment" False])
+        -- a contract that counts is cancelled with its volume and the call made within it
+        july <- new d "add_item" ["kind" =: "contract", "name" =: "Freight of July", "type" .= plain]
+        [volumeJuly, _] <- exchange d july 700
+        void $ new d "add_call" ["within" .= volumeJuly, "type" .= order, "quantity" .= n 1, "agreed" =: "2026-03-21", "due" =: "2026-03-25"]
+        toPay >>= (`shouldContain` [n 700])
+        void $ write d "cancel_item" ["id" .= july]
+        toPay >>= (`shouldNotContain` [n 700])
