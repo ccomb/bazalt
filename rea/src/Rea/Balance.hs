@@ -15,6 +15,7 @@ module Rea.Balance (
     turned,
     Moved (..),
     movedBetween,
+    movedOfEach,
     stockedBy,
     stockedWithin,
     unitOf,
@@ -31,7 +32,7 @@ import EventType.EventType (EventType (..), Transfer (..))
 import Flow (Flow (..))
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
-import Rea.Exchange (counted, lookupEventType, moved)
+import Rea.Exchange (lookupEventType, moved)
 import Rea.Hierarchy (within)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
@@ -125,13 +126,19 @@ counts like any other, for the agent that hands them back and the one that
 gets them. Events that move the thing itself, not the rights, are left out.
 -}
 movedBetween :: State -> Day -> Day -> ([Problem], Map (UUID, UUID) Moved)
-movedBetween s from through = Map.fromListWith (<>) . concat <$> partitionEithers [movement e | e <- Map.elems s.events, dayOf e.when >= from, dayOf e.when <= through]
+movedBetween s from through = Map.mapKeysWith (<>) (fmap unitOf) <$> movedOfEach s from through
+
+{- | The same, with each resource followed on its own apart from the others
+of its type: what came in and what went out of one lot.
+-}
+movedOfEach :: State -> Day -> Day -> ([Problem], Map (UUID, Stocked) Moved)
+movedOfEach s from through = Map.fromListWith (<>) . concat <$> partitionEithers [movement e | e <- Map.elems s.events, dayOf e.when >= from, dayOf e.when <= through]
   where
-    movement :: Event -> Either Problem [((UUID, UUID), Moved)]
+    movement :: Event -> Either Problem [((UUID, Stocked), Moved)]
     movement e = do
         kind <- lookupEventType s e.type_
         quantity <- moved s e
-        let unit = counted e.flow
+        let unit = stockedBy e.flow
             both = [((e.receiver, unit), Moved quantity 0), ((e.provider, unit), Moved 0 quantity)]
         pure $ case kind.transfers of
             Rights -> both

@@ -1,10 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | A lot sold out and a lot that never came in both leave nothing in stock: the stock tells them apart when asked.
+{- | A lot sold out and a lot that never came in both leave nothing in stock:
+the stock tells them apart when asked, and the movements say what came in
+and what went out of each lot.
+-}
 module EmptiedSpec (spec) where
 
 import Control.Monad (void)
-import Data.Aeson ((.=))
+import Data.Aeson (Value (Null), (.=))
 import Data.List (sort)
 import Data.Traversable (for)
 import Desk
@@ -12,7 +15,7 @@ import Test.Hspec
 
 spec :: Spec
 spec = describe "a lot with nothing left" $ do
-    it "keeps a row at zero when it was received and sold out, and has none when it never came in" $ do
+    it "keeps a row at zero when it was received and sold out, has none when it never came in, and says what came in and went out of each lot" $ do
         d <- desk
         company <- new d "add_type" ["kind" =: "agent_type", "name" =: "Company"]
         [soleil, ratna, givre] <- for ["Soleil Import", "Ratna Orchards", "Glaces Givre"] $ \name -> new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= company]
@@ -28,3 +31,7 @@ spec = describe "a lot with nothing left" $ do
         moved (soleil, givre) half 400 "2026-04-10"
         stockOf [] `shouldReturn` [("B-01", n 600)]
         stockOf ["emptied" .= True] `shouldReturn` [("A-01", n 0), ("B-01", n 600)]
+        -- what came in and what went out of each lot, where the movements of the resource type add the lots up
+        let passed more = (\answer -> sort [(at ["resource", "name"] row, at ["received"] row, at ["provided"] row) | row <- rowsAt ["rows"] answer]) <$> ask d "movements" (["agent" .= soleil, "from" =: "2026-01-01", "through" =: "2026-12-31"] <> more)
+        passed [] `shouldReturn` [(Null, n 2000, n 1400)]
+        passed ["by_lot" .= True] `shouldReturn` [("A-01", n 1000, n 1000), ("B-01", n 1000, n 400)]
