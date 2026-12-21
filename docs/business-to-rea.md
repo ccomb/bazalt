@@ -27,6 +27,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 | delivery, receipt | Economic Event (outflow, inflow) | |
 | lot bought whole and sold unit by unit | Resource, named by the purchase and by each sale | the stock and the margin of its Process read it |
 | money received in a month, money paid in a year | Events that hand rights over, added up between two days | the view `movements`; the stock keeps only the difference, and a return counts as one more movement, not as less sold. A table shows it since the start of the month or of the year it is read in |
+| best-before day of a lot | a figure of the lot, "past its best-before day", worth 1 from the first day the lot is past it | `set_figure` with `since`; the view `figures` gives the day: the `since` of the first row of that name at 1. A day entered too late is corrected by 1 from the right day; one entered too early by 0 from it, then 1 from the right day. No table shows the day |
 | carriage of a lot | service Event received in the Process of the lot | it enters the cost per unit ([ADR 0025](adr/0025-deal-as-process-and-shared-costs.md)) |
 | freight, storage, insurance shared by several lots | service Event split between their Processes, in proportion to the goods held | same ADR; the split is computed, never typed |
 | stock of the week on the statement of a warehouse keeper | dated Value on each lot, which the split of the storage reads in place of the goods held | what the keeper counted is what it invoices on, and need not be what the Events say it holds |
@@ -62,6 +63,7 @@ Mappings marked "to be confirmed" have not yet been tested by a case.
 |---|---|
 | supplier certification | dated observation on the agent, checked by a Policy? |
 | laboratory analysis of a lot | dated observation on the resource? |
+| days left before the best-before day of a lot, lots with fewer than 30 days left | an expression that reads a day? Today the day is read from the view `figures` and the days are counted outside the engine |
 | margin by type of customer and product | view over duality, per Group? |
 | certificate a member must hold to use a machine | the same dated observation, on the agent, with a Policy that refuses the Event? |
 | price list applied by itself (6 hours at 12 € make 72 €) | a Commitment quantity that reads the quantity of the Commitment it pays for and an Equivalence? Today the price of an exchange is the ratio of its two quantities, both typed |
