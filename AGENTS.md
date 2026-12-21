@@ -255,8 +255,8 @@ them by what they do; the two invented cases are entered through them in
 `gateway/test/`. `write_facts` stays for what no operation says yet.
 
 **Reading service** (`tables/`): it shows the tables (`docs/adr/0034`) to
-whoever only reads. Its server answers three things: its page with its program, the list of
-the tables and one table. For the last two it calls `list_tables` and
+whoever only reads. Its server answers three things: its page with its program
+and its stylesheet, the list of the tables and one table. For the last two it calls `list_tables` and
 `read_table` of the gateway, with the token of `BAZALT_GATEWAY_TOKEN`, which
 never reaches the browser, and for the agent given at start-up with
 `--agent`: the browser names a table, the contract to read it with when
@@ -272,7 +272,18 @@ listens on localhost unless `--host` says otherwise. A table that follows
 the contract given when it is read (`needs_contract` in `list_tables`) is
 listed and is opened from a row of a table that says it opens it
 (`opens`), with the contract of that row: the address of the page then
-names the table and the contract.
+names the table and the contract, and the answer names the contract too: it
+is the title of the page.
+The page is written in `Html` with the classes of Bulma, kept in
+`tables/front/vendor/` with its licence; `build.sh` joins it to
+`src/style.css`, which only adds what Bulma lacks and takes every colour from
+Bulma's variables, so that the page follows the dark mode of the system. What
+the page draws from the values (the unit a column shares, the column that
+only repeats the title of its groups, the decimals that line amounts up, the
+rows searched and sorted) is in `Column.elm` and `Arrange.elm`, which know no
+column by its name. The first page shows every table at a glance: it reads
+them all at once. While a search leaves rows out, no total is shown, since
+the page adds nothing up.
 The day the tables are read as of, when it is not today, is in the address
 of the page after its `?`: a link to a table names only what follows the
 `#`, so the day stays from one table to the next.

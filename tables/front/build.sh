@@ -9,4 +9,11 @@ if [ "${1:-}" == "-o" ]; then
 else
     elm make --output ../build/static/app.js src/Main.elm
 fi
+# one stylesheet: Bulma, what the page adds to it, and the licence Bulma asks to be kept with it
+{
+    cat vendor/bulma-*.min.css src/style.css
+    echo "/*"
+    cat vendor/bulma-*.LICENSE.txt
+    echo "*/"
+} > ../build/static/style.css
 cp src/index.html ../build/index.html

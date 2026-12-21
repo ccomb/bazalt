@@ -1,22 +1,22 @@
 module Main exposing (main)
 
-{-| The page of the reading service: the tables of a journal, and one of them
-read for the agent the service was started for.
+{-| The page of the reading service: the tables of a journal at a glance, and
+one of them read for the agent the service was started for.
 -}
 
 import Address
+import Arrange exposing (Arrangement)
 import Browser
 import Browser.Navigation as Nav
-import Element exposing (Element, column, el, fill, link, padding, paddingXY, paragraph, rgb255, row, spacing, text, width)
-import Element.Background as Background
-import Element.Border as Border
-import Element.Font as Font
-import Html
-import Html.Attributes
-import Html.Events
+import Dict exposing (Dict)
+import Html exposing (Html, a, button, div, h1, h2, input, label, li, nav, p, span, text, ul)
+import Html.Attributes as Attr exposing (class, classList, href, type_, value)
+import Html.Events exposing (onClick, onInput)
+import Html.Keyed as Keyed
 import Http
 import Json.Decode as Decode exposing (Decoder)
-import Sheet exposing (Cell(..), Gathered, Listed, Row, Sheet, Total)
+import Look
+import Sheet exposing (Listed, Sheet)
 import Url exposing (Url)
 
 
@@ -26,18 +26,35 @@ type Remote a
     | Got a
 
 
+{-| What the address asks for is read again at each move, and nothing else is
+kept: a table is never shown older than its page.
+-}
 type alias Model =
     { key : Nav.Key
     , url : Url
     , tables : Remote (List Listed)
-    , sheet : Maybe ( String, Remote Sheet )
+    , sheets : Dict String (Remote Sheet)
+    , agent : Maybe String
+    , from : Maybe From
+    , arrangement : Arrangement
+    , menu : Bool
     }
+
+
+{-| The table whose row opened the one shown.
+-}
+type alias From =
+    { name : String, table : String }
 
 
 type Msg
     = Listed (Result String (List Listed))
     | Read String (Result String Sheet)
     | Picked String
+    | Searched String
+    | Sorted Int
+    | Unfolded
+    | Again
     | Clicked Browser.UrlRequest
     | Moved Url
 
@@ -45,47 +62,125 @@ type Msg
 main : Program () Model Msg
 main =
     Browser.application
-        { init = \_ url key -> open url { key = key, url = url, tables = Loading, sheet = Nothing } |> Tuple.mapSecond (\read -> Cmd.batch [ get "/api/tables" Sheet.listDecoder Listed, read ])
+        { init = \_ url key -> reload { key = key, url = url, tables = Loading, sheets = Dict.empty, agent = Nothing, from = Nothing, arrangement = Arrange.asGiven, menu = False }
         , update = update
-        , view = \model -> { title = "Tables", body = [ Element.layout [ padding 20, Font.size 16 ] (view model) ] }
+        , view = \model -> { title = titleOf model, body = [ view model ] }
         , subscriptions = \_ -> Sub.none
         , onUrlRequest = Clicked
         , onUrlChange = Moved
         }
 
 
-{-| The table the address names is read, as of the day the address says. What
-is asked for names the reading: an answer is shown only for the last one.
--}
-open : Url -> Model -> ( Model, Cmd Msg )
-open url model =
-    case Address.reading url of
-        Just asked ->
-            ( { model | url = url, sheet = Just ( asked, Loading ) }, get asked Sheet.sheetDecoder (Read asked) )
+reload : Model -> ( Model, Cmd Msg )
+reload model =
+    let
+        ( reading, read ) =
+            open { model | tables = Loading, sheets = Dict.empty }
+    in
+    ( reading, Cmd.batch [ get "/api/tables" Sheet.listDecoder Listed, read ] )
 
-        Nothing ->
-            ( { model | url = url, sheet = Nothing }, Cmd.none )
+
+{-| Read what the address asks for: one table, or each of them at a glance. An
+answer that nothing asks for any more is not kept.
+-}
+open : Model -> ( Model, Cmd Msg )
+open model =
+    let
+        asked =
+            case Address.reading model.url of
+                Just one ->
+                    [ one ]
+
+                Nothing ->
+                    glanced model |> List.map Tuple.second
+    in
+    ( { model | sheets = Dict.fromList (List.map (\one -> ( one, Loading )) asked) }
+    , Cmd.batch (List.map (\one -> get one Sheet.sheetDecoder (Read one)) asked)
+    )
+
+
+{-| The tables read with nothing but their agent, and what to ask for each. One
+that follows a contract is opened from a row of another.
+-}
+glanced : Model -> List ( Listed, String )
+glanced model =
+    let
+        url =
+            model.url
+    in
+    alone model |> List.filterMap (\table -> Address.reading { url | fragment = Just table.id } |> Maybe.map (Tuple.pair table))
+
+
+alone : Model -> List Listed
+alone model =
+    case model.tables of
+        Got tables ->
+            List.filter (not << .needsContract) tables
+
+        Loading ->
+            []
+
+        Failed _ ->
+            []
+
+
+shown : Model -> Maybe (Remote Sheet)
+shown model =
+    Address.reading model.url |> Maybe.map (\asked -> Dict.get asked model.sheets |> Maybe.withDefault Loading)
+
+
+titleOf : Model -> String
+titleOf model =
+    case shown model of
+        Just (Got sheet) ->
+            sheet.name
+
+        _ ->
+            "Tables"
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
         Listed result ->
-            ( { model | tables = remote result }, Cmd.none )
+            let
+                listed =
+                    { model | tables = remote result }
+            in
+            -- the glance waits for the list, a table named by the address does not
+            if Address.reading model.url == Nothing then
+                open listed
 
-        -- an answer that comes after the reader moved on to another table, or to another day, is not shown
+            else
+                ( listed, Cmd.none )
+
         Read asked result ->
-            ( if Maybe.map Tuple.first model.sheet == Just asked then
-                { model | sheet = Just ( asked, remote result ) }
-
-              else
-                model
+            ( { model
+                | sheets = Dict.update asked (Maybe.map (always (remote result))) model.sheets
+                , agent = Result.toMaybe result |> Maybe.map (Just << .name << .agent) |> Maybe.withDefault model.agent
+              }
             , Cmd.none
             )
 
         -- the day takes the place of the one before in the history of the browser: a day typed digit by digit leaves no trail of half-written years
         Picked day ->
             ( model, Nav.replaceUrl model.key (Address.onDay day model.url) )
+
+        Searched search ->
+            let
+                arrangement =
+                    model.arrangement
+            in
+            ( { model | arrangement = { arrangement | search = search } }, Cmd.none )
+
+        Sorted column ->
+            ( { model | arrangement = Arrange.sortedBy column model.arrangement }, Cmd.none )
+
+        Unfolded ->
+            ( { model | menu = not model.menu }, Cmd.none )
+
+        Again ->
+            reload model
 
         Clicked (Browser.Internal url) ->
             ( model, Nav.pushUrl model.key (Url.toString url) )
@@ -94,7 +189,28 @@ update msg model =
             ( model, Nav.load href )
 
         Moved url ->
-            open url model
+            if url.fragment == model.url.fragment then
+                -- another day of the same table: its reader keeps on looking for the same thing
+                open { model | url = url }
+
+            else
+                open { model | url = url, from = origin url model, arrangement = Arrange.asGiven, menu = False }
+
+
+{-| The table shown until now, when one of its rows opens what the address names.
+-}
+origin : Url -> Model -> Maybe From
+origin url model =
+    case ( model.url.fragment, shown model ) of
+        ( Just table, Just (Got sheet) ) ->
+            if List.any (\row -> Maybe.map Look.opening row.opens == Maybe.map ((++) "#") url.fragment) (List.concatMap .rows sheet.groups) then
+                Just { name = sheet.name, table = table }
+
+            else
+                Nothing
+
+        _ ->
+            Nothing
 
 
 remote : Result String a -> Remote a
@@ -135,183 +251,200 @@ get url decoder toMsg =
         }
 
 
-view : Model -> Element Msg
+view : Model -> Html Msg
 view model =
-    row [ spacing 40, width fill ]
-        [ column [ Element.alignTop, spacing 20 ] [ viewDay (Address.asOf model.url), remotely viewList model.tables ]
-        , el [ Element.alignTop, width fill ] (Maybe.withDefault Element.none (Maybe.map (Tuple.second >> remotely (viewSheet (Address.asOf model.url))) model.sheet))
+    div [ class "panes" ]
+        [ viewMenu model
+        , -- a page of its own per address, so that each one opens at its top
+          Keyed.node "main"
+            []
+            [ ( Maybe.withDefault "" model.url.fragment
+              , div []
+                    (case shown model of
+                        Nothing ->
+                            viewGlance model
+
+                        Just state ->
+                            viewOpened model state
+                    )
+              )
+            ]
         ]
 
 
-remotely : (a -> Element Msg) -> Remote a -> Element Msg
-remotely shown state =
-    case state of
+viewMenu : Model -> Html Msg
+viewMenu model =
+    let
+        entry address name =
+            li []
+                [ a
+                    (href address
+                        :: (if Maybe.withDefault "" model.url.fragment == String.dropLeft 1 address then
+                                [ class "is-active", Attr.attribute "aria-current" "page" ]
+
+                            else
+                                []
+                           )
+                    )
+                    [ text name ]
+                ]
+    in
+    nav [ class "menu", Attr.attribute "aria-label" "Tables" ]
+        [ div [ class "is-flex is-align-items-center is-justify-content-space-between" ]
+            [ p [ class "has-text-weight-bold px-3" ] [ text (Maybe.withDefault "Tables" model.agent) ]
+            , button [ class "button is-small is-hidden-tablet", type_ "button", onClick Unfolded, Attr.attribute "aria-expanded" (boolean model.menu) ] [ text "Menu" ]
+            ]
+        , ul [ class "menu-list mt-4", classList [ ( "is-hidden-mobile", not model.menu ) ] ]
+            (entry "#" "At a glance" :: List.map (\table -> entry ("#" ++ table.id) table.name) (alone model))
+        ]
+
+
+boolean : Bool -> String
+boolean yes =
+    if yes then
+        "true"
+
+    else
+        "false"
+
+
+viewGlance : Model -> List (Html Msg)
+viewGlance model =
+    div [ class "bar mb-5" ] [ h1 [ class "title is-4 mb-0 grows" ] [ text "At a glance" ], viewDay (Address.asOf model.url) ]
+        :: (case model.tables of
+                Loading ->
+                    [ Look.waiting ]
+
+                Failed why ->
+                    [ viewFailure why ]
+
+                Got [] ->
+                    [ p [] [ text "The journal holds no table." ] ]
+
+                Got _ ->
+                    [ div [ class "tiles" ]
+                        (List.map
+                            (\( table, asked ) ->
+                                a [ class "box mb-0", href ("#" ++ table.id) ]
+                                    [ h2 [ class "title is-6 mb-3" ] [ text table.name ]
+                                    , case Dict.get asked model.sheets |> Maybe.withDefault Loading of
+                                        Loading ->
+                                            Look.waiting
+
+                                        Failed why ->
+                                            p [ class "has-text-danger is-size-7" ] [ text why ]
+
+                                        Got sheet ->
+                                            Look.glance sheet
+                                    ]
+                            )
+                            (glanced model)
+                        )
+                    ]
+           )
+
+
+viewOpened : Model -> Remote Sheet -> List (Html Msg)
+viewOpened model state =
+    let
+        listed =
+            named model
+
+        -- the contract a table follows is what the page is about
+        ( title, kind ) =
+            case state of
+                Got sheet ->
+                    ( sheet.with |> Maybe.map .name |> Maybe.withDefault sheet.name, Maybe.map (always sheet.name) sheet.with )
+
+                Loading ->
+                    ( listed, Nothing )
+
+                Failed _ ->
+                    ( listed, Nothing )
+    in
+    [ case model.from of
+        Just from ->
+            nav [ class "breadcrumb is-small mb-2", Attr.attribute "aria-label" "breadcrumb" ]
+                [ ul []
+                    [ li [] [ a [ href ("#" ++ from.table) ] [ text from.name ] ]
+                    , li [] [ span [ class "px-3", Attr.attribute "aria-current" "page" ] [ text title ] ]
+                    ]
+                ]
+
+        Nothing ->
+            text ""
+    , div [ class "bar mb-4" ]
+        [ div [ class "grows" ]
+            [ h1 [ class "title is-4 mb-0" ] [ text title ]
+            , kind |> Maybe.map (\name -> p [ class "has-text-weak" ] [ text name ]) |> Maybe.withDefault (text "")
+            ]
+        , viewDay (Address.asOf model.url)
+        ]
+    ]
+        ++ (case state of
+                Loading ->
+                    [ Look.waiting ]
+
+                Failed why ->
+                    [ viewFailure why ]
+
+                Got sheet ->
+                    [ Look.problems sheet.problems
+                    , if List.isEmpty sheet.groups then
+                        p [ class "has-text-weak" ] [ text "This table keeps no row." ]
+
+                      else
+                        Look.table { search = Searched, sort = Sorted } model.arrangement sheet
+                    ]
+           )
+
+
+{-| The name the list gives the table of the address.
+-}
+named : Model -> String
+named model =
+    case model.tables of
+        Got tables ->
+            List.filter (\table -> Just table.id == Maybe.andThen (String.split "/" >> List.head) model.url.fragment) tables
+                |> List.head
+                |> Maybe.map .name
+                |> Maybe.withDefault "Table"
+
         Loading ->
-            text "…"
+            ""
 
-        Failed why ->
-            paragraph [ Font.color (rgb255 170 0 0) ] [ text why ]
+        Failed _ ->
+            "Table"
 
-        Got a ->
-            shown a
+
+viewFailure : String -> Html Msg
+viewFailure why =
+    div [ class "message is-danger" ]
+        [ div [ class "message-body" ]
+            [ p [ class "mb-3" ] [ text why ]
+            , button [ class "button is-small", type_ "button", onClick Again ] [ text "Try again" ]
+            ]
+        ]
 
 
 {-| The day the tables are read as of: none is today.
 -}
-viewDay : Maybe String -> Element Msg
+viewDay : Maybe String -> Html Msg
 viewDay day =
-    row [ spacing 10 ]
-        [ text "As of"
-        , el [] <|
-            Element.html
-                (Html.input
-                    [ Html.Attributes.type_ "date"
-                    , Html.Attributes.attribute "aria-label" "The day the tables are read as of"
-                    , Html.Attributes.value (Maybe.withDefault "" day)
-                    , Html.Events.on "change" (Decode.map Picked Html.Events.targetValue)
-                    ]
-                    []
-                )
-        ]
-
-
-viewList : List Listed -> Element Msg
-viewList tables =
-    if List.isEmpty tables then
-        text "The journal holds no table."
-
-    else
-        column [ spacing 10 ]
-            (List.map
-                (\t ->
-                    -- a table that follows the contract given when it is read is opened from a row of another table
-                    if t.needsContract then
-                        text t.name
-
-                    else
-                        link [ Font.underline ] { url = "#" ++ t.id, label = text t.name }
-                )
-                tables
-            )
-
-
-{-| One line of the table shown: what gathers a group, a row, or the totals of a group.
--}
-type Line
-    = Gathers Cell
-    | Line Row
-    | Totals (List (List Total))
-
-
-viewSheet : Maybe String -> Sheet -> Element Msg
-viewSheet day sheet =
-    column [ spacing 15, width fill ]
-        [ el [ Font.size 24, Font.bold ] (text sheet.name)
-        , text (sheet.agent.name ++ (day |> Maybe.map (\on -> ", as of " ++ on) |> Maybe.withDefault ""))
-        , if List.isEmpty sheet.groups then
-            text "This table keeps no row."
-
-          else
-            Element.table [ Border.widthEach { bottom = 1, top = 0, left = 0, right = 0 } ]
-                { data = List.concatMap lines sheet.groups
-                , columns = List.indexedMap viewColumn sheet.headings
-                }
-        , column [ spacing 5, Font.color (rgb255 170 0 0) ] (List.map (\problem -> paragraph [] [ text problem ]) sheet.problems)
-        ]
-
-
-lines : Gathered -> List Line
-lines group =
-    (group.by |> Maybe.map (Gathers >> List.singleton) |> Maybe.withDefault [])
-        ++ List.map Line group.rows
-        ++ (if List.all List.isEmpty group.totals then
+    div [ class "field has-addons mb-0" ]
+        [ div [ class "control" ] [ label [ class "button is-static is-small", Attr.for "day" ] [ text "As of" ] ]
+        , div [ class "control" ]
+            [ input
+                [ class "input is-small"
+                , classList [ ( "is-warning", day /= Nothing ) ]
+                , type_ "date"
+                , Attr.id "day"
+                , Attr.title "The day the tables are read as of"
+                , value (Maybe.withDefault "" day)
+                , Html.Events.on "change" (Decode.map Picked Html.Events.targetValue)
+                ]
                 []
-
-            else
-                [ Totals group.totals ]
-           )
-
-
-viewColumn : Int -> String -> Element.Column Line Msg
-viewColumn index heading =
-    { header = el [ Font.bold, paddingXY 10 6, Border.widthEach { bottom = 2, top = 0, left = 0, right = 0 } ] (text heading)
-    , width = fill
-    , view =
-        \line ->
-            case line of
-                Gathers by ->
-                    el [ Font.bold, paddingXY 10 6, Background.color (rgb255 235 235 235) ]
-                        (if index == 0 then
-                            viewCell by
-
-                         else
-                            text " "
-                        )
-
-                Line row ->
-                    let
-                        cell =
-                            at index row.cells |> Maybe.map viewCell |> Maybe.withDefault Element.none
-                    in
-                    case row.opens of
-                        Just opened ->
-                            link [ paddingXY 10 6, Element.mouseOver [ Background.color (rgb255 245 245 220) ] ] { url = "#" ++ opened.table ++ "/" ++ opened.with, label = cell }
-
-                        Nothing ->
-                            el [ paddingXY 10 6 ] cell
-
-                Totals totals ->
-                    column [ Font.bold, paddingXY 10 6, Border.widthEach { bottom = 0, top = 1, left = 0, right = 0 } ]
-                        (case at index totals |> Maybe.withDefault [] of
-                            [] ->
-                                [ text " " ]
-
-                            some ->
-                                List.map counted some
-                        )
-    }
-
-
-at : Int -> List a -> Maybe a
-at index =
-    List.drop index >> List.head
-
-
-viewCell : Cell -> Element Msg
-viewCell cell =
-    case cell of
-        Blank ->
-            Element.none
-
-        OnDay day ->
-            text day
-
-        InMonth month ->
-            text month
-
-        Names item ->
-            text item.name
-
-        Counts total ->
-            counted total
-
-        Stands status ->
-            text
-                (case status of
-                    Sheet.Proposed ->
-                        "proposed"
-
-                    Sheet.Validated ->
-                        "validated"
-
-                    Sheet.Cancelled ->
-                        "cancelled"
-
-                    Sheet.Auto ->
-                        "auto"
-                )
-
-
-counted : Total -> Element Msg
-counted total =
-    el [ Element.alignRight ] (text (String.fromFloat total.amount ++ " " ++ total.unit.name))
+            ]
+        , div [ class "control" ]
+            [ button [ class "button is-small", type_ "button", Attr.disabled (day == Nothing), onClick (Picked "") ] [ text "Today" ] ]
+        ]
