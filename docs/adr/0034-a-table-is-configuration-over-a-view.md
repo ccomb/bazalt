@@ -132,8 +132,8 @@ contract is the only value a row gives to open a table with. The views
 that take something else have no table yet: how much of an event answers
 promises, the parts of events a process is made of (a row names its
 process, and no table is read with one), the share of one commitment that
-was called, and the lines of an invoice with their net total (the schedule
-of a group of commitments).
+was called, the lines of an invoice with their net total (the schedule
+of a group of commitments), and the figures of an item.
 
 A table of the schedule lists what an agent provides and what it receives,
 and totals one way at a time: none adds up both ways day by day, as the

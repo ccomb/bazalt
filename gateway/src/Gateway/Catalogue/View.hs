@@ -5,7 +5,8 @@
 
 {- | The operations that read: what falls due, what is fulfilled, what each
 agent owns and holds, what two agents owe each other, and what a process cost
-and brought in. Each can be asked as of a past day, and each names what it
+and brought in. Each that reads events or commitments can be asked as of a
+past day, and each names what it
 could not compute instead of counting it as zero.
 -}
 module Gateway.Catalogue.View (
@@ -36,12 +37,13 @@ import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, m
 import Rea.Balance qualified as Balance (countedIn)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
+import Rea.Eval (figuresOf)
 import Rea.Exchange (FollowUp (..), assignedOf, followUps, links)
 import Rea.Exchange qualified as Exchange
 import Rea.Hierarchy (groupsOf, isAscendantOf)
 import Rea.Position (Position (..), positions)
 import Rea.Position qualified as Position (balance)
-import Rea.Problem (describe)
+import Rea.Problem (Problem (NoFigure), describe)
 import Rea.Process (Margin (..), Piece (..), Sold (..), Summary (..), summaries, summary, whyNoMargin)
 import Rea.Schedule (Row (..), Schedule (..), about, contractOfRow, gatheredBy, schedule)
 import Rea.Schedule qualified as Schedule (Origin (..), Progress (..), progress)
@@ -52,9 +54,10 @@ import Rea.Statement qualified as Statement (Account (..), open, remaining)
 import Rea.Terms (Created (..), Instalment (term), Outcome (..), outcomes)
 import Type (Type (TType))
 import Typed.Type qualified as TType
+import Value.Value (Value (..))
 
 viewing :: [Operation State]
-viewing = [scheduleView, termProgress, agentSchedule, statementView, followUpView, followUpsView, eventFollowUp, stock, movements, positionView, processSummary, processSummaries]
+viewing = [scheduleView, termProgress, agentSchedule, statementView, followUpView, followUpsView, eventFollowUp, stock, movements, figures, positionView, processSummary, processSummaries]
 
 asOfHelp :: Text
 asOfHelp = "\"as_of\" is a past day: the answer then leaves out the events that occurred after that day and the commitments agreed after it. A commitment agreed before and due later stays. Nothing else goes back in time: the rest of the journal is read as it is today, so a figure or a group corrected since then counts as corrected. "
@@ -690,6 +693,52 @@ movements =
                     { rows = [MovementRow{resource = lotOf s what, resourceType = ref s resourceTypeKind (unitOf what), received = shown m.received, provided = shown m.provided} | ((who, what), m) <- Map.toList (Map.mapKeysWith (<>) (fmap apart) moved), who == i.agent]
                     , problems = told uncounted
                     }
+        )
+
+-- ---------------------------------------------------------------------------
+-- The figures of an item
+-- ---------------------------------------------------------------------------
+
+newtype AskFigures = AskFigures
+    { item :: UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskFigures
+
+data FigureRow = FigureRow
+    { name :: Text
+    , value :: Scientific
+    , since :: Maybe Day
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed FigureRow
+
+data FigureRows = FigureRows
+    { rows :: [FigureRow]
+    , problems :: [Text]
+    }
+    deriving stock (Generic)
+    deriving (ToJSON, ToSchema) via Closed FigureRows
+
+figures :: Operation State
+figures =
+    query
+        About
+            { name = "figures"
+            , title = "Read the figures of an item, each with the day it holds from"
+            , description =
+                "What set_figure gave one \"item\": each figure by its \"name\", its \"value\" and the day it holds from in \"since\", \
+                \which is absent when it holds from the beginning. A figure set from several days has a row per day, oldest first: \
+                \the index of a step before and after 1 January. A figure also says a day: a lot whose figure \"Past its best-before day\" \
+                \becomes 1 on 1 March is to be sold before that day, which is the \"since\" of the first row of that name at 1. \
+                \The figures are those of today: no past day is asked, since a figure corrected is read as corrected. \
+                \A figure that cannot be computed is reported in \"problems\"."
+            }
+        ( \context s (i :: AskFigures) -> do
+            traverse_ (found "item" s.index) [i.item]
+            let row (v, worth) = (\w -> FigureRow{name = v.name, value = shown w, since = if v.since == 0 then Nothing else Just (dayOf v.since)}) <$> first (NoFigure v.name i.item) worth
+                (unread, set) = partitionEithers (map row (figuresOf s (today context) i.item))
+            pure FigureRows{rows = set, problems = told unread}
         )
 
 -- ---------------------------------------------------------------------------

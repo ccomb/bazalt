@@ -89,6 +89,7 @@ test-suite bazalt-gateway-test
         , Desk
         , DispatchSpec
         , EmptiedSpec
+        , FiguresSpec
         , ImporterSpec
         , MembersSpec
         , NotInvoicedSpec

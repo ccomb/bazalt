@@ -10,6 +10,7 @@ module Rea.Eval (
     EvalError (..),
     eval,
     heldOn,
+    figuresOf,
     describe,
     number,
     fraction,
@@ -42,7 +43,7 @@ import Expression.Unary qualified as U
 import Expression.ValueSelection (ValueSelection (..))
 import Flow (Flow (..))
 import Numeric (floatToDigits)
-import Rea.Calendar (startOf)
+import Rea.Calendar (dayOf, startOf)
 import Rea.Hierarchy (groupsOn, parentOf, userTypeOf)
 import Rea.Scope (kindOf, member)
 import Rea.State (FieldKey (..), State (..), ValueKey (..))
@@ -178,6 +179,13 @@ heldOn day s field = case Map.lookupLT (ValueKey field (startOf (addDays 1 day))
     Just (ValueKey found _, v) | found == field -> Just v
     Just _ -> Nothing
     Nothing -> Nothing
+
+{- | Every value given to an item, by name then oldest first, each with what
+it is worth: on the day it holds from, or on the day given when it holds
+from the beginning.
+-}
+figuresOf :: State -> Day -> UUID -> [(Value.Value, Either EvalError Rational)]
+figuresOf s day item = [(v, eval s (if v.since == 0 then day else dayOf v.since) item v.expr) | v <- Map.elems s.values, v.for == item]
 
 {- | Every kind an identifier or a value can be filed under. Each is filed
 under the kind it was written with, which the studio does not hold to the kind
