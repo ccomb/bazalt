@@ -80,13 +80,16 @@ refuse status code message = json status (encode (object ["error" .= object ["co
 app :: Options -> Gateway -> Wai.Application
 app o gateway request respond =
     respond =<< case asked (Wai.requestMethod request) (Wai.pathInfo request) (queryToQueryText (Wai.queryString request)) of
-        Right Page -> pure (Wai.responseFile status200 [(hContentType, "text/html")] (o.dir <> "/index.html") Nothing)
-        Right Script -> pure (Wai.responseFile status200 [(hContentType, "text/javascript")] (o.dir <> "/static/app.js") Nothing)
+        Right Page -> file "text/html" "/index.html"
+        Right Script -> file "text/javascript" "/static/app.js"
+        Right Style -> file "text/css; charset=utf-8" "/static/style.css"
         Right (Reading reading) -> uncurry (call gateway) (operation o.agent reading)
         Left refused -> pure $ case refused of
             NoSuchAddress -> refuse status404 "not_found" (sentence refused)
             NotAnIdentifier _ -> refuse status400 "invalid_input" (sentence refused)
             NotADay _ -> refuse status400 "invalid_input" (sentence refused)
+  where
+    file kind path = pure (Wai.responseFile status200 [(hContentType, kind)] (o.dir <> path) Nothing)
 
 nonBlank :: Text -> Maybe Text
 nonBlank text = if T.null text then Nothing else Just text

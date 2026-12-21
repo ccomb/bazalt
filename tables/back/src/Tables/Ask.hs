@@ -32,6 +32,8 @@ data Asked
       Page
     | -- | the program of the page
       Script
+    | -- | the stylesheet of the page
+      Style
     | -- | what the gateway is asked for
       Reading Reading
     deriving (Eq, Show)
@@ -57,6 +59,7 @@ asked :: Method -> [Text] -> QueryText -> Either Refused Asked
 asked method path query = case (method, path) of
     ("GET", []) -> Right Page
     ("GET", ["static", "app.js"]) -> Right Script
+    ("GET", ["static", "style.css"]) -> Right Style
     ("GET", ["api", "tables"]) -> Right (Reading ListTables)
     ("GET", ["api", "tables", table]) -> fmap Reading (ReadTable <$> identifier table <*> traverse identifier (given "with") <*> traverse day (given "as_of"))
     _ -> Left NoSuchAddress

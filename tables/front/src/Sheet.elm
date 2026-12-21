@@ -61,9 +61,12 @@ type alias Gathered =
     }
 
 
+{-| A table that follows a contract names it.
+-}
 type alias Sheet =
     { name : String
     , agent : Ref
+    , with : Maybe Ref
     , headings : List String
     , groups : List Gathered
     , problems : List String
@@ -186,9 +189,10 @@ sheetDecoder =
     Decode.field "headings" (Decode.list Decode.string)
         |> Decode.andThen
             (\headings ->
-                Decode.map4 (\name agent groups problems -> Sheet name agent headings groups problems)
+                Decode.map5 (\name agent with groups problems -> Sheet name agent with headings groups problems)
                     (Decode.field "name" Decode.string)
                     (Decode.field "agent" refDecoder)
+                    (optional "with" refDecoder)
                     (Decode.field "groups" (Decode.list (gatheredDecoder (List.length headings))))
                     (Decode.field "problems" (Decode.list Decode.string))
             )

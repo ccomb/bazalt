@@ -28,6 +28,13 @@ vat =
     """{"agent":{"id":"53e2e712-4799-57e7-b853-f504ef6be5c5","name":"Soleil Import"},"groups":[{"rows":[{"cells":[{"month":"2026-05"},{"amount":910.8,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":0,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":-910.8,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}]},{"cells":[{"month":"2026-06"},{"amount":181.5,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":249.9,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}},{"amount":68.4,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}]}],"totals":[[],[{"amount":1092.3,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}],[{"amount":249.9,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}],[{"amount":-842.4,"unit":{"id":"465c473a-5499-5a70-a58e-d3478814cbd9","name":"Euro"}}]]}],"headings":["Mois","Collectée","Déductible","Solde"],"name":"TVA","problems":[]}"""
 
 
+{-| What read\_table answers for a table read with a contract, which it names.
+-}
+volumes : String
+volumes =
+    """{"agent":{"id":"17f6a75f-0a98-5187-99b5-5103fec582a6","name":"Soleil Import"},"groups":[{"rows":[{"cells":[{"item":{"id":"3646d7a6-6179-5aa1-8623-db606c983127","name":"Glaces du Léman"}},{"amount":1000,"unit":{"id":"b7c20f2d-1eaf-5aff-8f35-935f153aab7b","name":"Apricot purée"}},{"amount":1000,"unit":{"id":"b7c20f2d-1eaf-5aff-8f35-935f153aab7b","name":"Apricot purée"}}]}],"totals":[[],[{"amount":1000,"unit":{"id":"b7c20f2d-1eaf-5aff-8f35-935f153aab7b","name":"Apricot purée"}}],[{"amount":1000,"unit":{"id":"b7c20f2d-1eaf-5aff-8f35-935f153aab7b","name":"Apricot purée"}}]]}],"headings":["Client","Promis","Reste à appeler"],"name":"Volumes","problems":[],"with":{"id":"bb7a8a9a-601e-58af-85d6-b1ea2f21779c","name":"Sale to Glaces du Léman"}}"""
+
+
 suite : Test
 suite =
     describe "what the gateway answers"
@@ -65,6 +72,11 @@ suite =
                 Decode.decodeString Sheet.sheetDecoder vat
                     |> Result.map (\sheet -> List.concatMap .rows sheet.groups |> List.map (\row -> ( List.head row.cells, List.filterMap amountOf row.cells )))
                     |> Expect.equal (Ok [ ( Just (InMonth "2026-05"), [ 910.8, 0, -910.8 ] ), ( Just (InMonth "2026-06"), [ 181.5, 249.9, 68.4 ] ) ])
+        , test "a table read with a contract names it, and another names none" <|
+            \_ ->
+                [ volumes, vat ]
+                    |> List.map (Decode.decodeString Sheet.sheetDecoder >> Result.map (.with >> Maybe.map .name))
+                    |> Expect.equal [ Ok (Just "Sale to Glaces du Léman"), Ok Nothing ]
         , test "a table that keeps no row has no group" <|
             \_ ->
                 Decode.decodeString Sheet.sheetDecoder """{"agent":{"id":"a","name":"Soleil Import"},"groups":[],"headings":["Affaire"],"name":"Affaires","problems":[]}"""

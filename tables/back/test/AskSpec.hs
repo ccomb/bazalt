@@ -45,8 +45,9 @@ spec = describe "what a browser may ask" $ do
     it "passes no other operation on to the gateway" $ do
         asked_ "GET" ["api", "v1", "write_facts"] `shouldBe` Left NoSuchAddress
         asked_ "POST" ["api", "tables"] `shouldBe` Left NoSuchAddress
-    it "serves its page and the program of the page, and no other file" $ do
+    it "serves its page, the program and the stylesheet of the page, and no other file" $ do
         asked_ "GET" [] `shouldBe` Right Page
         asked_ "GET" ["static", "app.js"] `shouldBe` Right Script
+        asked_ "GET" ["static", "style.css"] `shouldBe` Right Style
         asked_ "GET" ["static", "index.html"] `shouldBe` Left NoSuchAddress
         asked_ "GET" ["static", "../index.html"] `shouldBe` Left NoSuchAddress
