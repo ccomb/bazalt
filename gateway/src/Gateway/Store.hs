@@ -40,7 +40,7 @@ import Data.Traversable (mapAccumM)
 import Data.UUID (UUID)
 import Data.UUID.V4 (nextRandom)
 import Gateway.Engine (Engine (..))
-import Gateway.Operation (Context (..), Outcome (..), callerId, derivedUuid)
+import Gateway.Operation (Context (..), Outcome (..), callerEnters, callerId, derivedUuid)
 import Message (Message (Message), Pending, getFlow, messageId, metadata, oldestFirst, payload, setFlow, trackPending)
 import MessageFlow qualified as Flow
 import MessageId (MessageId)
@@ -150,7 +150,7 @@ handshake held = do
     now <- getPOSIXTime
     pure $
         Message
-            Metadata{uuid = fresh, when = now, from = [Gateway], flow = Flow.Requested, author = Nothing}
+            Metadata{uuid = fresh, when = now, from = [Gateway], flow = Flow.Requested, author = Nothing, status = Nothing}
             (InitiatedConnection Connection{lastMessageTime = 0, uuids = held, role = Interface})
 
 send :: WS.Connection -> Message -> IO ()
@@ -230,4 +230,5 @@ requestFor context position =
             , from = [Gateway]
             , flow = Flow.Requested
             , author = callerId <$> caller context
+            , status = callerEnters =<< caller context
             }

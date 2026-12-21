@@ -68,6 +68,7 @@ import Resource.Resource (Resource)
 import ResourceType.Equivalence qualified as Equivalence
 import ResourceType.ResourceType (ResourceType)
 import Scope (Scope (..))
+import Status (Status)
 import Type (Type (..))
 import Value.Value qualified as Value
 import Value.ValueType qualified as ValueType
@@ -104,6 +105,8 @@ data State = State
     , reconciliations :: Map ReconciliationKey Reconcile.Reconciliation
     , fulfilments :: Map FulfilmentKey Fulfilment.Fulfilment
     , equivalences :: Map EquivalenceKey Equivalence.Equivalence
+    , statuses :: Map UUID Status
+    -- ^ the status of the items a fact gave one to (ADR 0035); an item that is not here counts
     , backward :: Backward
     -- ^ what the commitments and the fulfilments above say, read from the other end
     }
@@ -237,6 +240,7 @@ empty =
         , reconciliations = Map.empty
         , fulfilments = Map.empty
         , equivalences = Map.empty
+        , statuses = Map.empty
         , backward = Backward Map.empty Map.empty Map.empty Map.empty
         }
 

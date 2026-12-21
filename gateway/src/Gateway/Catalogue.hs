@@ -1,5 +1,6 @@
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -13,27 +14,33 @@ module Gateway.Catalogue (
 
 import Configuration.Zone (Zone (SmallcardZone))
 import ContractType.ContractType qualified as ContractType
-import Data.Aeson (FromJSON, Object, ToJSON, Value (Object), parseJSON, toJSON)
+import Data.Aeson (FromJSON, Object, ToJSON, Value (..), parseJSON, toJSON)
 import Data.Aeson.Types (parseEither, parseMaybe)
 import Data.Bifunctor (first)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (mapMaybe)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.UUID (UUID)
+import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Kind, kindType)
 import Gateway.Catalogue.Configure (configuring)
 import Gateway.Catalogue.Group (grouping)
 import Gateway.Catalogue.Number (Numbered, numberingOperations, numbersOf)
 import Gateway.Catalogue.Record (recording)
+import Gateway.Catalogue.Status (marking)
 import Gateway.Catalogue.Table (tabling)
 import Gateway.Catalogue.View (viewing)
-import Gateway.Operation (About (..), Closed (..), Context (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, callerId, command, query, registry)
+import Gateway.Operation (About (..), Closed (..), Context (..), Operation, Refusal (..), Registry, RegistryError, ToSchema, callerEnters, callerId, command, deciding, query, reading, registry)
 import Payload (Payload)
 import Rea.Name (display)
 import Rea.Rules qualified as Rules
-import Rea.State (Entry (..), State (..), apply)
+import Rea.State (Entry (..), State (..), applyAs)
+import Rea.Status (counted, countedBut, proposed)
+import Status (Born (Proposed))
 
 {- | What a fact written by who asks would make of the journal, or why the
 rules refuse it. The gateway checks every fact of a command with it before it
@@ -41,11 +48,32 @@ sends the first one, each against what the ones before it make: a command the
 rules would refuse is refused whole, and writes nothing.
 -}
 ruled :: Context -> State -> Payload -> Either Text State
-ruled context s fact = apply fact s <$ first Rules.describe (Rules.checkFrom s (callerId <$> context.caller) fact)
+ruled context s fact = applyAs born fact s <$ first Rules.describe (Rules.checkFrom s (callerId <$> context.caller) born fact)
+  where
+    born = callerEnters =<< context.caller
 
--- | Every operation of Bazalt.
+{- | Every operation of Bazalt. A query reads what counts, and a command
+decides on what counts and what its input names, as the rules judge a fact
+(ADR 0035); the operations of the statuses themselves read everything.
+-}
 catalogue :: Either RegistryError (Registry State)
-catalogue = registry ([listItems] <> configuring <> grouping <> numberingOperations <> recording <> viewing <> tabling <> [writeFacts])
+catalogue = registry (map (reading counted . deciding among) ([listItems] <> configuring <> grouping <> numberingOperations <> recording <> viewing <> tabling <> [writeFacts]) <> marking)
+
+{- | What a command decides on: what counts, what its input names and, for
+an agent whose entries are proposed, everything that waits for a yes.
+-}
+among :: Context -> Value -> State -> State
+among context input s = countedBut (identifiersIn input <> (if (callerEnters =<< context.caller) == Just Proposed then proposed s else Set.empty)) s
+
+-- | Every identifier an input holds: the items it names.
+identifiersIn :: Value -> Set UUID
+identifiersIn = \case
+    String text -> foldMap Set.singleton (UUID.fromText text)
+    Object fields -> foldMap identifiersIn fields
+    Array items -> foldMap identifiersIn items
+    Number _ -> Set.empty
+    Bool _ -> Set.empty
+    Null -> Set.empty
 
 newtype ListItems = ListItems {kind :: Kind}
     deriving stock (Generic)

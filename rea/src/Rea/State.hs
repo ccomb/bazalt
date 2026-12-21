@@ -18,6 +18,9 @@ module Rea.State (
     FulfilmentKey (..),
     Backward (..),
     readBackwards,
+    applyAs,
+    hasStatus,
+    named,
     EquivalenceKey (..),
     empty,
     apply,
@@ -42,6 +45,7 @@ import Commitment.Fulfilment qualified as Fulfilment
 import CommitmentType.CommitmentType qualified as CommitmentType
 import Contract.Contract qualified as Contract
 import ContractType.ContractType qualified as ContractType
+import Data.Data (Data, cast, gmapQ)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (maybeToList)
@@ -55,8 +59,9 @@ import GroupType.GroupType qualified as GroupType
 import Hierarchy.Type qualified as HType
 import Ident.Identifier qualified as Identifier
 import Ident.IdentifierType qualified as IdentifierType
-import Message (Message, getFlow, payload)
+import Message (Message, getFlow, metadata, payload)
 import MessageFlow (MessageFlow (..))
+import Metadata (Metadata (status))
 import Payload (Payload (..))
 import Process.Process qualified as Process
 import Process.Reconcile qualified as Reconcile
@@ -66,6 +71,7 @@ import Rea.State.Types
 import Resource.Resource qualified as Resource
 import ResourceType.Equivalence qualified as Equivalence
 import ResourceType.ResourceType qualified as ResourceType
+import Status (Born (..), Mark (..), Status (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
 import Value.Value qualified as Value
@@ -84,8 +90,29 @@ one was refused, so neither counts.
 record :: Message -> State -> State
 record m = case getFlow m of
     Requested -> id
-    Processed -> apply (payload m)
+    Processed -> applyAs (metadata m).status (payload m)
     Error _ -> id
+
+{- | What one fact changes when its message gives a status (ADR 0035): an
+event, a commitment or a contract that was not in the journal is born with
+it. Said again, an item keeps the status it has.
+-}
+applyAs :: Maybe Born -> Payload -> State -> State
+applyAs born fact s = after{statuses = foldr (`Map.insert` status) after.statuses new}
+  where
+    after = apply fact s
+    (status, new) = maybe (Born Auto, []) (\b -> (Born b, [u | u <- Set.toList (named fact), u `Map.notMember` s.index, hasStatus after u])) born
+
+-- | Whether that item is of a kind that has a status: an event, a commitment or a contract.
+hasStatus :: State -> UUID -> Bool
+hasStatus s u = Map.member u s.events || Map.member u s.commitments || Map.member u s.contracts
+
+-- | Every identifier a fact holds: the items it names.
+named :: Payload -> Set UUID
+named = Set.fromList . identifiers
+  where
+    identifiers :: (Data a) => a -> [UUID]
+    identifiers x = maybe (concat (gmapQ identifiers x)) pure (cast x)
 
 -- | What one fact changes.
 apply :: Payload -> State -> State
@@ -184,6 +211,7 @@ apply = \case
     Unfulfilled f -> unfulfil (fulfilmentKey f)
     DefinedEquivalence e -> \s -> s{equivalences = Map.insert (equivalenceKey e) e s.equivalences}
     RemovedEquivalence e -> \s -> s{equivalences = Map.delete (equivalenceKey e) s.equivalences}
+    Marked x -> \s -> s{statuses = Map.insert x.item (Answered x.status) s.statuses}
 
 -- | Take one fulfilment out, and what is read backwards from it.
 unfulfil :: FulfilmentKey -> State -> State
@@ -225,7 +253,7 @@ enter t u above s = s{index = Map.insert u (Entry t above) s.index}
 
 -- | Forget the kind of an item.
 leave :: UUID -> State -> State
-leave u s = s{index = Map.delete u s.index}
+leave u s = s{index = Map.delete u s.index, statuses = Map.delete u s.statuses}
 
 {- | Change every element, then file each one under its new key. When two
 elements end up under one key, the last one in the former order stays.

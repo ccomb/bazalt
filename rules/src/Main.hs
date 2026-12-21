@@ -88,7 +88,7 @@ clientApp msgPath stateMV conn = do
     state <- readMVar stateMV
     send conn $
         Message
-            (Metadata{uuid = newUuid, Metadata.when = currentTime, Metadata.from = [myself], Metadata.flow = Requested, author = Nothing})
+            (Metadata{uuid = newUuid, Metadata.when = currentTime, Metadata.from = [myself], Metadata.flow = Requested, author = Nothing, status = Nothing})
             (InitiatedConnection (Connection{lastMessageTime = 0, Payload.uuids = Main.uuids state, role = Processor handled}))
     -- The store first sends what this service lacks, each past request before
     -- its answer: nothing is answered until all of it is there.

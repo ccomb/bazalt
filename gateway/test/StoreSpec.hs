@@ -107,7 +107,7 @@ number = UUID.fromWords64 0 . fromIntegral
 
 -- | The removal of an agent, as the journal holds it under a flow.
 fact :: Flow.MessageFlow -> Int -> Message
-fact flow n = Message Metadata{uuid = number n, when = fromIntegral n, from = [Service.Front], flow, author = Nothing} (RemovedAgent (number n))
+fact flow n = Message Metadata{uuid = number n, when = fromIntegral n, from = [Service.Front], flow, author = Nothing, status = Nothing} (RemovedAgent (number n))
 
 -- | The state of these tests: what was taken in, in order.
 hold :: Message -> [MessageId] -> [MessageId]

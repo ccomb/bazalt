@@ -36,6 +36,7 @@ import Ontology.ProcessType.ProcessType
 import Ontology.Resource.Resource
 import Ontology.ResourceType.Equivalence
 import Ontology.ResourceType.ResourceType
+import Ontology.Status
 import Ontology.Value.Value
 import Ontology.Value.ValueType
 import Prng.Uuid
@@ -93,6 +94,7 @@ type Payload
     | Unfulfilled Ontology.Commitment.Fulfilment.Fulfilment
     | DefinedEquivalence Ontology.ResourceType.Equivalence.Equivalence
     | RemovedEquivalence Ontology.ResourceType.Equivalence.Equivalence
+    | Marked Ontology.Status.Mark
 
 
 payloadEncoder : Payload -> Json.Encode.Value
@@ -386,6 +388,12 @@ payloadEncoder a =
                 , ( "load", Ontology.ResourceType.Equivalence.equivalenceEncoder b )
                 ]
 
+        Marked b ->
+            Json.Encode.object
+                [ ( "what", Json.Encode.string "Marked" )
+                , ( "load", Ontology.Status.markEncoder b )
+                ]
+
 
 payloadDecoder : Json.Decode.Decoder Payload
 payloadDecoder =
@@ -591,6 +599,10 @@ payloadDecoder =
                     "RemovedEquivalence" ->
                         Json.Decode.succeed RemovedEquivalence
                             |> Json.Decode.Pipeline.required "load" Ontology.ResourceType.Equivalence.equivalenceDecoder
+
+                    "Marked" ->
+                        Json.Decode.succeed Marked
+                            |> Json.Decode.Pipeline.required "load" Ontology.Status.markDecoder
 
                     _ ->
                         Json.Decode.fail "No matching constructor"

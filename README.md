@@ -74,6 +74,10 @@ agent in it. From there the client can be told a business in plain words:
 who the parties are, what is agreed, what happens, and what one wants to
 know.
 
+Add the header `"X-Bazalt-Status": "proposed"` and what the client enters
+waits for a yes: the views do not count it until a person validates it
+([ADR 0035](docs/adr/0035-what-is-proposed-waits-for-a-yes.md)).
+
 Every tool is also an HTTP route: `POST /api/v1/<operation>` with the same
 JSON input, and `GET /api/v1/openapi.json` describes them all. The tests of
 the gateway enter the two invented cases of [`docs/cases/`](docs/cases/)

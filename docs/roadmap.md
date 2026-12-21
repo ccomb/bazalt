@@ -57,8 +57,14 @@ importer first, a members' association second.
     a row that opens the table that follows its contract, read as of the day
     its reader picks. What the tables still lack is listed in the ADR.
 
-Then, in no fixed order: the life cycle of an entity (proposed, validated,
-cancelled; [ADR 0020](adr/0020-ai-agents-write-facts.md)), rights of each
+14. The status of an event, a commitment or a contract: proposed,
+    validated, cancelled or auto
+    ([ADR 0035](adr/0035-what-is-proposed-waits-for-a-yes.md)). Done: the
+    fact, the views that read only what counts, the operations that say
+    yes or no and list what waits. To come: a table that shows what does
+    not count, with its status.
+
+Then, in no fixed order: rights of each
 user ([ADR 0012](adr/0012-users-as-agents.md)), connectors to the outside
 ([ADR 0014](adr/0014-external-data-and-views.md)), facts entered from
 documents, proposed and then validated, questions asked in a conversation, studio pages for the

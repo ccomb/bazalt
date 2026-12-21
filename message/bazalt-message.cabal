@@ -67,6 +67,7 @@ library
         , Payload
         , Process.Process
         , Process.Reconcile
+        , Status
         , ProcessType.ProcessType
         , Resource.Resource
         , ResourceType.Equivalence

@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Who may call the gateway, and for whom.
@@ -27,9 +28,10 @@ import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8', encodeUtf8)
-import Gateway.Operation (Caller, callerNamed)
+import Gateway.Operation (Caller, callerNamed, entering)
 import Network.HTTP.Types (HeaderName, RequestHeaders, hAuthorization, hContentType, status401)
 import Network.Wai (Middleware, pathInfo, requestHeaders, responseLBS)
+import Status (Born (..))
 
 -- | The secret the proxy shares with the gateway.
 newtype Token = Token ByteString
@@ -76,12 +78,26 @@ that is not the identifier of an agent is said, not taken for none: the
 request would be written down as nobody's.
 -}
 callerOf :: RequestHeaders -> Either Text (Maybe Caller)
-callerOf = traverse named . lookup callerHeader
+callerOf hdrs = case (lookup callerHeader hdrs, lookup statusHeader hdrs) of
+    (agent, Nothing) -> traverse named agent
+    (Just agent, Just status) -> fmap Just (entering <$> marked status <*> named agent)
+    (Nothing, Just _) -> Left "The header X-Bazalt-Status is given without X-Bazalt-Agent. What is proposed is proposed by an agent: the proxy must name it."
   where
+    marked :: ByteString -> Either Text Born
+    marked = \case
+        "proposed" -> Right Proposed
+        "auto" -> Right Auto
+        _ -> Left "The header X-Bazalt-Status is neither \"proposed\" nor \"auto\". The proxy in front of the gateway must put one of the two there, or leave the header out."
     named :: ByteString -> Either Text Caller
     named = maybe (Left unreadable) Right . (callerNamed <=< either (const Nothing) Just . decodeUtf8')
     unreadable :: Text
     unreadable = "The header X-Bazalt-Agent does not hold the identifier of an agent. The proxy in front of the gateway must put there the identifier of the agent that makes the request, or leave the header out."
+
+{- | The header in which the proxy says that what the agent enters is only
+proposed, or counts without waiting for a person (ADR 0035).
+-}
+statusHeader :: HeaderName
+statusHeader = "X-Bazalt-Status"
 
 -- | The kinds of refusal over HTTP, each under its own status.
 data ErrorCode = InvalidInputCode | NotFoundCode | RefusedCode | UnauthorizedCode

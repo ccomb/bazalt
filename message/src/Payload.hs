@@ -46,6 +46,7 @@ import ProcessType.ProcessType (ProcessType)
 import Resource.Resource (Resource)
 import ResourceType.Equivalence (Equivalence)
 import ResourceType.ResourceType (ResourceType)
+import Status (Mark)
 import Value.Value (Value)
 import Value.ValueType (ValueType)
 
@@ -97,6 +98,7 @@ data Payload
     | Unfulfilled Fulfilment
     | DefinedEquivalence Equivalence
     | RemovedEquivalence Equivalence
+    | Marked Mark
     deriving (Generic, Data, Show, Eq, Ord)
 
 instance FromJSON Payload where

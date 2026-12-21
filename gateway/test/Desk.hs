@@ -6,6 +6,7 @@
 module Desk (
     Desk,
     desk,
+    by,
     write,
     news,
     new,
@@ -37,23 +38,31 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Traversable (mapAccumL)
 import Data.UUID (UUID)
+import Data.UUID qualified as UUID
 import Gateway.Catalogue (catalogue, ruled)
 import Gateway.Engine (Answer (..), Engine (..), execute, inMemoryEngine, newContext)
-import Gateway.Operation (Outcome (..), Refusal (..), Registry, findOperation)
+import Gateway.Operation (Caller, Outcome (..), Refusal (..), Registry, callerNamed, entering, findOperation)
 import Ident.Identifier qualified as Identifier
 import Ident.Numbering (given, number)
 import Payload (Payload (AddedIdentifier))
 import Rea.State (State (..))
 import Rea.State qualified as State
+import Status (Born)
 
 -- | An engine in memory, with the operations of Bazalt.
 data Desk = Desk
     { engine :: Engine State
     , book :: Registry State
+    , caller :: Maybe Caller
+    -- ^ who asks, when the proxy names an agent
     }
 
+-- | The same desk, asked by that agent, whose entries are entered at that status when one is given.
+by :: UUID -> Maybe Born -> Desk -> Desk
+by agent status d = d{caller = maybe id entering status <$> callerNamed (UUID.toText agent)}
+
 desk :: IO Desk
-desk = Desk . (\engine -> engine{accepts = ruled}) <$> inMemoryEngine (\context s -> ruled context s . numbered s) State.empty <*> either (fail . show) pure catalogue
+desk = (\engine book -> Desk{engine = engine{accepts = ruled}, book = book, caller = Nothing}) <$> inMemoryEngine (\context s -> ruled context s . numbered s) State.empty <*> either (fail . show) pure catalogue
 
 {- | What the capability that numbers answers to a fact: an identifier gets
 the next number of each of its sequences, by the rule that capability applies.
@@ -69,7 +78,7 @@ numbered s = \case
 run :: Desk -> Text -> [Pair] -> IO (Either Refusal Answer)
 run d name fields = do
     operation <- maybe (fail ("There is no operation " <> T.unpack name)) pure (findOperation name d.book)
-    asked <- newContext Nothing
+    asked <- newContext d.caller
     execute d.engine asked operation (object fields)
 
 -- | Run a command that must be processed, and give the facts it wrote.

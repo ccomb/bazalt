@@ -23,6 +23,7 @@ library
         , Gateway.Catalogue.Group
         , Gateway.Catalogue.Number
         , Gateway.Catalogue.Record
+        , Gateway.Catalogue.Status
         , Gateway.Catalogue.FollowUpColumn
         , Gateway.Catalogue.MovementColumn
         , Gateway.Catalogue.PositionColumn
@@ -93,6 +94,7 @@ test-suite bazalt-gateway-test
         , PrivateBuyerSpec
         , TermBackSpec
         , ProtocolSpec
+        , StatusSpec
         , RegistrySpec
         , SchemaSpec
         , StoreSpec

@@ -78,6 +78,7 @@ import ResourceType.Equivalence qualified
 import ResourceType.ResourceType qualified
 import Scope qualified
 import Service qualified
+import Status qualified
 import Tree qualified
 import Type qualified
 import Typed.Type qualified
@@ -167,6 +168,9 @@ definitions =
             , jsonDefinitions @Payload.Role
             , jsonDefinitions @Process.Process.Process
             , jsonDefinitions @Process.Reconcile.Reconciliation
+            , jsonDefinitions @Status.Born
+            , jsonDefinitions @Status.Answer
+            , jsonDefinitions @Status.Mark
             , jsonDefinitions @ProcessType.ProcessType.ProcessType
             , jsonDefinitions @Resource.Resource.Resource
             , jsonDefinitions @ResourceType.ResourceType.ResourceType
@@ -431,6 +435,12 @@ deriving anyclass instance SOP.Generic Process.Process.Process
 deriving anyclass instance SOP.HasDatatypeInfo Process.Process.Process
 deriving anyclass instance SOP.Generic Process.Reconcile.Reconciliation
 deriving anyclass instance SOP.HasDatatypeInfo Process.Reconcile.Reconciliation
+deriving anyclass instance SOP.Generic Status.Born
+deriving anyclass instance SOP.Generic Status.Answer
+deriving anyclass instance SOP.HasDatatypeInfo Status.Born
+deriving anyclass instance SOP.HasDatatypeInfo Status.Answer
+deriving anyclass instance SOP.Generic Status.Mark
+deriving anyclass instance SOP.HasDatatypeInfo Status.Mark
 deriving anyclass instance SOP.Generic ProcessType.ProcessType.ProcessType
 deriving anyclass instance SOP.HasDatatypeInfo ProcessType.ProcessType.ProcessType
 deriving anyclass instance SOP.Generic Resource.Resource.Resource
@@ -711,6 +721,15 @@ deriving via Tagged Process.Process.Process instance HasElmEncoder Aeson.Value P
 deriving via Tagged Process.Reconcile.Reconciliation instance HasElmType Process.Reconcile.Reconciliation
 deriving via Tagged Process.Reconcile.Reconciliation instance HasElmDecoder Aeson.Value Process.Reconcile.Reconciliation
 deriving via Tagged Process.Reconcile.Reconciliation instance HasElmEncoder Aeson.Value Process.Reconcile.Reconciliation
+deriving via Tagged Status.Born instance HasElmType Status.Born
+deriving via Tagged Status.Answer instance HasElmType Status.Answer
+deriving via Tagged Status.Born instance HasElmDecoder Aeson.Value Status.Born
+deriving via Tagged Status.Answer instance HasElmDecoder Aeson.Value Status.Answer
+deriving via Tagged Status.Born instance HasElmEncoder Aeson.Value Status.Born
+deriving via Tagged Status.Answer instance HasElmEncoder Aeson.Value Status.Answer
+deriving via Tagged Status.Mark instance HasElmType Status.Mark
+deriving via Tagged Status.Mark instance HasElmDecoder Aeson.Value Status.Mark
+deriving via Tagged Status.Mark instance HasElmEncoder Aeson.Value Status.Mark
 deriving via Tagged ProcessType.ProcessType.ProcessType instance HasElmType ProcessType.ProcessType.ProcessType
 deriving via Tagged ProcessType.ProcessType.ProcessType instance HasElmDecoder Aeson.Value ProcessType.ProcessType.ProcessType
 deriving via Tagged ProcessType.ProcessType.ProcessType instance HasElmEncoder Aeson.Value ProcessType.ProcessType.ProcessType

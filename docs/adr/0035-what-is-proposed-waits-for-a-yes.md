@@ -35,6 +35,9 @@ An event, a commitment or a contract can have a **status**:
 | cancelled | a person, afterwards | no |
 | auto | the message that enters the item | yes |
 
+No message can say an item is born validated or cancelled, and no later
+fact can say it is proposed or auto.
+
 An item that has none counts, as every item did before.
 
 - **The status an item is born with is in its message**, beside its
@@ -49,25 +52,31 @@ An item that has none counts, as every item did before.
   name it: the commitment of the proposed contract names that contract.
   The views read the journal without it, as if it had been taken back:
   the schedule does not show the 2,000 €, and the 5,000 kg are not
-  reserved. A commitment counts only if its contract does.
+  reserved. A commitment counts only if what it names does: its contract, the
+  commitment it is exchanged for, the volume it is made within.
 - **A fact is checked against what counts and what it names itself.**
-  The assistant proposes twice the payment of one debt, having read the
-  same bank line twice: each is accepted, since neither counts for the
-  other. The accountant cancels one and enters the payment by hand: it is
-  accepted, since what is cancelled or only proposed does not close a
-  debt. The operations decide on the same state: "all that is left to
-  pay" ignores a proposed payment, and a cost is split by what counts.
+  The assistant proposes the payment of a debt. The accountant enters
+  the same payment by hand: it is accepted, since what is only proposed,
+  or cancelled, does not close a debt. The operations decide on the same
+  state: "all that is left to pay" ignores a proposed payment, and a cost
+  is split by what counts.
+- **What is entered as proposed is checked with everything that waits
+  for a yes.** The assistant proposes a delivery, then its payment: the
+  payment covers the tax the delivery adds to the price, though neither
+  counts yet. Reading the same bank line twice, it is told at the second
+  proposal that the debt is already paid by what waits.
 - **A status that makes an item count is checked as the entry of that
-  item**, with what it fulfils and what fulfils it. The second proposed
-  payment above can no longer be validated: it would pay the debt twice.
+  item**, with what it fulfils and what fulfils it. The proposed
+  payment above can no longer be validated once the accountant entered
+  it by hand: it would pay the debt twice.
   **A status that stops an item counting is checked as taking it back**:
   cancelling a sale is refused once the tax it created is paid, as taking
   the sale back would be ([ADR 0023](0023-terms-create-commitments.md)).
 - **One yes carries what the item needs to count** and is still proposed.
   The freight above is three items, the two commitments of its exchange
   and the event: validating the event validates the three, and their
-  contract if it is proposed too. A contract is cancelled with its
-  commitments.
+  contract if it is proposed too. A yes to a volume does not carry the
+  calls made within it. A contract is cancelled with its commitments.
 - **Who only proposes changes nothing that counts.** A message entered as
   proposed is refused unless it enters an item, or names, figures, groups
   or fulfils with one that does not count. It cannot take back, correct
