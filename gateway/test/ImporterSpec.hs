@@ -462,6 +462,17 @@ spec = beforeAll (desk >>= \d -> (,) d <$> story d) . describe "the fruit import
         answer <- ask d "process_summary" ["process" .= told.d2, "agent" .= told.soleil, "valued_in" .= told.euro]
         (at ["cost"] answer, at ["margin"] answer, at ["no_margin"] answer /= Null) `shouldBe` (n 2954, Null, True)
 
+    it "follows each part of a purchase: what its term was to make due, what it made due, what is to come" $ \(d, _) -> do
+        let called kind name = filter ((== name) . at ["name"]) . rowsAt ["items"] <$> ask d "list_items" ["kind" =: (kind :: Text)]
+        [contract] <- called "contract" "Purchase from Ratna Orchards"
+        [dollar] <- called "resource_type" "US dollar"
+        let parts day = do
+                answer <- ask d "term_progress" (["contract" .= at ["id"] contract, "resource_type" .= at ["id"] dollar] <> ["as_of" .= (day :: Text) | day /= ""])
+                pure (sort [(at ["ratio"] row, at ["planned"] row, at ["made"] row, at ["to_come"] row, at ["due"] row, at ["left"] row) | row <- rowsAt ["terms"] answer])
+        -- once ordered and before shipment: the 30 % are due, and paid that day, the 70 % wait for what fires them
+        parts "2026-03-05" `shouldReturn` [(n 0.3, n 7380, n 7380, n 0, n 7380, n 0), (n 0.7, n 17220, n 0, n 17220, n 0, n 0)]
+        (map (\(_, planned, _, _, _, _) -> planned) <$> parts "") `shouldReturn` [n 7380, n 17220]
+
     it "tells the two parts of a purchase apart: each instalment names the payment term that made it" $ \(d, told) -> do
         rows <- rowsAt ["rows"] <$> ask d "schedule" ["agent" .= told.soleil]
         let parts = Map.toList (Map.fromListWith (+) [(at ["term"] row, amount) | row <- rows, at ["why"] row == "by_term", at ["contract", "name"] row == "Purchase from Ratna Orchards", Just amount <- [parseMaybe parseJSON (at ["amount"] row) :: Maybe Scientific]])
