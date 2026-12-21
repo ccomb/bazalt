@@ -138,3 +138,8 @@ spec = describe "what an assistant enters" $ do
         -- a table of one contract reads the draft itself
         ofDraft <- table "Suivi de juillet" ["proposed_too" .= True, "contract" .= draft]
         (rows <$> ask d "read_table" ["table" .= ofDraft, "agent" .= soleil]) `shouldReturn` [("Order of July", "proposed", n 5000, n 0)]
+        -- another draft, and an order proposed under the signed contract, change nothing to it
+        other <- new proposing "add_item" ["kind" =: "contract", "name" =: "Order of August", "type" .= plain]
+        void $ sells proposing other 2000
+        void $ sells proposing signed 400
+        (rows <$> ask d "read_table" ["table" .= ofDraft, "agent" .= soleil]) `shouldReturn` [("Order of July", "proposed", n 5000, n 0)]
