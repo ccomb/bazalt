@@ -40,7 +40,7 @@ import Payload (Payload (AddedGroupType, AddedValue, AddedValueType, DefinedGrou
 import Rea.Calendar (dayOf)
 import Rea.Hierarchy (groupsOn)
 import Rea.State (Entry (..), LinkKey (..), Standing (..), State (..))
-import Scope (Scope (HasType, HasUserType))
+import Scope (Scope (Anything, HasType, HasUserType))
 import Tree qualified
 import Type (Type (..))
 import Typed.Type qualified as TType
@@ -77,7 +77,7 @@ addGroupType =
 data AddGroup = AddGroup
     { name :: Text
     , type_ :: UUID
-    , holds :: Kind
+    , holds :: Maybe Kind
     , ofType :: Maybe UUID
     }
     deriving stock (Generic)
@@ -92,14 +92,19 @@ addGroup =
             , description =
                 "Add one group of a group type: the step 7 of the scale, the full-time employment, the family of tropical fruits. \
                 \\"holds\" is the kind of items it sorts (agent, resource_type, ...), and \"of_type\" narrows it to the items of one type of that kind: \
-                \a group of agents of the type Person. This says what the group may hold; put_in_group says which items are in it. \
+                \a group of agents of the type Person. Without \"holds\" the group may hold items of any kind: the approval that names a supplier and \
+                \the article it is approved for. This says what the group may hold; put_in_group says which items are in it. \
                 \A group can carry figures (set_figure), which the quantity of a commitment type can read. \
                 \The identifier of the new group is the \"uuid\" of the first fact written."
             }
-        ( \context s (i :: AddGroup) ->
+        ( \context s (i :: AddGroup) -> do
             let u = derivedUuid context "group"
-                held = kindType i.holds
-             in DefinedGroup (Group.Group TType.Group u i.type_ Nothing (maybe (HasType held) (HasUserType held) i.ofType)) `namedBy` naming s (TType TType.Group) u i.name
+            scope <- case (kindType <$> i.holds, i.ofType) of
+                (Nothing, Nothing) -> Right Anything
+                (Nothing, Just _) -> Left (InvalidInput "\"of_type\" narrows the kind given in \"holds\": give \"holds\" too, or leave \"of_type\" out.")
+                (Just held, Nothing) -> Right (HasType held)
+                (Just held, Just kind) -> Right (HasUserType held kind)
+            DefinedGroup (Group.Group TType.Group u i.type_ Nothing scope) `namedBy` naming s (TType TType.Group) u i.name
         )
 
 data PutInGroup = PutInGroup
