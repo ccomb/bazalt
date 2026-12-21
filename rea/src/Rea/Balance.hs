@@ -17,24 +17,30 @@ module Rea.Balance (
     movedBetween,
     movedOfEach,
     unlisted,
+    Sale (..),
+    classOf,
     stockedBy,
     stockedWithin,
     unitOf,
 ) where
 
 import Configuration.Table (Counted (..))
+import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
+import Data.List (elemIndex, sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Event.Event (Event (..))
 import EventType.EventType (EventType (..), Transfer (..))
 import Flow (Flow (..))
+import Group.Group (Group (..))
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
 import Rea.Exchange (lookupEventType, moved)
-import Rea.Hierarchy (lineage, namedTogether, within)
+import Rea.Hierarchy (heldOn, isAscendantOf, lineage, namedTogether, within)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
 import Resource.Resource (Resource (..))
@@ -166,3 +172,58 @@ unlisted s kind agent = concat <$> partitionEithers [received e | e <- Map.elems
             Rights -> [(e, what) | apart]
             RightsBack -> []
             Control -> []
+
+-- | A sale whose event type a table is asked for: the type above the classes, and who hands what to whom, on which day.
+data Sale = Sale
+    { above :: UUID
+    , provider :: UUID
+    , receiver :: UUID
+    , what :: Stocked
+    , on :: Day
+    }
+
+{- | The event type a sale of a lot is of, as a table says it: a table of
+taxes that reads where the goods are kept and where the buyer is. A row is a
+group of the table's type. It fits when, on the day, it holds something
+that names the lot (the lot, its type or a type above), something that
+names the receiver and something that names each keeper of the lot: the
+agent, a type above it, a group it is in. A keeper held some of the lot at
+the end of the day before without owning any of it, as a warehouse does,
+or is the seller itself; a buyer that took delivery of a part owns it and
+is no keeper, and the receiver is never one. A lot is the same lot
+whatever the type it was entered again under. Of the rows that fit, those
+that name the lot most closely decide, an article before its family, and
+give the one event type they hold below the type given. Nothing is
+guessed: no lot, no keeper, no row or two answers are each a problem.
+-}
+classOf :: State -> UUID -> Sale -> Either Problem UUID
+classOf s table sale = case sale.what of
+    Kind unit -> Left (ClassOfNoLot unit)
+    Lot resource unit -> do
+        kind <- lookupEventType s sale.above
+        case kind.transfers of
+            Rights -> Right ()
+            RightsBack -> Left (ClassOfNoSale sale.above)
+            Control -> Left (ClassOfNoSale sale.above)
+        held <- case balances s{events = Map.filter (\e -> ofLot resource (stockedBy e.flow) && dayOf e.when < sale.on) s.events} of
+            ([], each) -> Right (Map.toList (Map.mapKeysWith (<>) fst each))
+            (problem : _, _) -> Left problem
+        let keepers = [agent | (agent, balance) <- held, balance.control > 0, agent /= sale.receiver, balance.rights <= 0 || agent == sale.provider]
+            fitting row = do
+                let names = heldOn sale.on s row.uuid
+                near <- listToMaybe (sort (mapMaybe (`elemIndex` (resource : lineage s unit)) names))
+                if all (\agent -> any (within sale.on s agent) names) (sale.receiver : keepers)
+                    then Just (near, row.uuid, [t | t <- names, t /= sale.above, t `Map.member` s.eventTypes, isAscendantOf s t sale.above])
+                    else Nothing
+            fits = sortOn (\(near, _, _) -> near) (mapMaybe fitting [row | row <- Map.elems s.groups, isAscendantOf s row.type_ table])
+        if null keepers then Left (KeptByNoOne resource sale.on) else Right ()
+        nearest <- case fits of
+            [] -> Left (NoRowFits table resource sale.receiver keepers sale.on)
+            (near, _, _) : _ -> traverse (\(_, row, classes) -> case classes of [one] -> Right one; _ -> Left (RowWithoutClass row sale.above)) (takeWhile (\(n, _, _) -> n == near) fits)
+        case nubOrd nearest of
+            [one] -> Right one
+            several -> Left (SeveralRowsFit table resource several)
+  where
+    ofLot resource = \case
+        Lot u _ -> u == resource
+        Kind _ -> False

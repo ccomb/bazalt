@@ -32,6 +32,7 @@ import Gateway.Catalogue.Common qualified as Kind (Kind (..))
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, derivedUuid)
 import Payload (Payload (..))
 import Process.Reconcile (Reconciliation (..))
+import Rea.Balance qualified as Balance (Sale (..), classOf, stockedBy)
 import Rea.Exchange qualified as Exchange (Links (..), links, moved)
 import Rea.Process (At (..), By (..), Key (..), split)
 import Rea.Rules qualified as Rules
@@ -207,6 +208,7 @@ data RecordEvent = RecordEvent
     , on :: Day
     , fulfils :: Maybe [Part]
     , process :: Maybe UUID
+    , classFrom :: Maybe UUID
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed RecordEvent
@@ -231,16 +233,22 @@ recordEvent =
                 \When terms cut a commitment into instalments, they all carry its identifier, and what fulfils it settles the instalment due first, then the next. An event is worth what was promised in return for the part it fulfils, so an event that fulfils \
                 \nothing has no value. \"process\" is the process (the deal, the project) the whole event belongs to: its purchases and its sales. \
                 \A payment and a movement of goods belong to no process: the first is not a revenue, the second fulfils nothing. \
-                \A cost shared between several processes is left out here and split with allocate_cost. The \"uuid\" of the first fact written is the event's identifier."
+                \A cost shared between several processes is left out here and split with allocate_cost. The \"uuid\" of the first fact written is the event's identifier. \
+                \\"class_from\" is for a sale whose tax follows where the goods are kept and where the buyer is: it names a group type, the table, and \"type\" is then the event type above the classes, \"sale of goods\" above \"sold in France\" and \"sold to another country\". \
+                \Each group of that type is a row: it holds what it is for (an article or a family, the buyers by a group or a type, the keepers of the goods by a group or a type) and the one event type its sales are of. \
+                \The event is written under the event type of the row that names, on the day, the lot, the receiver and each keeper of the lot at the end of the day before: whoever held some of it without owning it, a warehouse, or the seller itself. A buyer that already took delivery of a part is no keeper. A row for an article goes before the row of its family. \
+                \It is refused when the resource is no lot, when no keeper held the lot, when no row fits or when two rows as close give two event types: give the \"type\" itself then, without \"class_from\". \
+                \The event keeps the type found: a table or a group corrected later does not move it."
             }
         ( \context s (i :: RecordEvent) -> do
             flow <- flowOf s i.resource
+            type_ <- maybe (Right i.type_) (\table -> found "group type" s.groupTypes table *> first unprocessable (Balance.classOf s table Balance.Sale{above = i.type_, provider = i.provider, receiver = i.receiver, what = Balance.stockedBy flow, on = i.on})) i.classFrom
             let u = derivedUuid context "event"
                 parts = fromMaybe [] i.fulfils
             quantity <- maybe (allLeft s parts) Right i.quantity
             fulfilled <- fulfilling s u (Right (exact quantity)) parts
             pure $
-                AddedEvent Event{what = TType.Event, uuid = u, when = instant i.on, qty = constant quantity, type_ = i.type_, provider = i.provider, receiver = i.receiver, flow}
+                AddedEvent Event{what = TType.Event, uuid = u, when = instant i.on, qty = constant quantity, type_, provider = i.provider, receiver = i.receiver, flow}
                     : fulfilled
                         <> [Reconciled Reconciliation{qty = exact quantity, event = u, process} | process <- toList i.process]
         )

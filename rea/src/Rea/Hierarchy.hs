@@ -12,6 +12,7 @@ module Rea.Hierarchy (
     groupLineage,
     groupsOf,
     heldBy,
+    heldOn,
     groupsOn,
     namedTogether,
     within,
@@ -70,7 +71,14 @@ The link of an item taken back stays in the state: only an item still in
 the journal is held.
 -}
 heldBy :: State -> UUID -> [UUID]
-heldBy s group = [item | item <- nubOrd [item | LinkKey item into _ <- Map.keys s.grouped, into == group], item `Map.member` s.index, group `elem` groupsOf s item]
+heldBy s = holding (groupsOf s) s
+
+-- | The items a group holds on a day.
+heldOn :: Day -> State -> UUID -> [UUID]
+heldOn day s = holding (groupsOn day s) s
+
+holding :: (UUID -> [UUID]) -> State -> UUID -> [UUID]
+holding groups s group = [item | item <- nubOrd [item | LinkKey item into _ <- Map.keys s.grouped, into == group], item `Map.member` s.index, group `elem` groups item]
 
 -- | The groups an item is in on a day: those the latest link of that day or before puts it in.
 groupsOn :: Day -> State -> UUID -> [UUID]

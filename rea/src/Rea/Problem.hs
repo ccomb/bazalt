@@ -71,6 +71,18 @@ data Problem
       CountedInNoProcess Text UUID Day
     | -- | the figure of that name that this lot carries cannot be computed, so a cost cannot be split by it
       NoFigure Text UUID EvalError
+    | -- | that event type does not hand rights over, so no table says which type below it an event is of
+      ClassOfNoSale UUID
+    | -- | what is handed over is no lot, so nobody keeps it and no table says which event type hands it over
+      ClassOfNoLot UUID
+    | -- | nobody held that lot at the end of the day before that one, so no table says which event type hands it over
+      KeptByNoOne UUID Day
+    | -- | that row of a table fits what is handed over, and holds no event type below that one, or several
+      RowWithoutClass UUID UUID
+    | -- | no row of that table names together that lot, that receiver and those keepers of the lot, on that day
+      NoRowFits UUID UUID UUID [UUID] Day
+    | -- | rows of that table that name that lot as closely give these event types
+      SeveralRowsFit UUID UUID [UUID]
     deriving (Eq, Show)
 
 describe :: Problem -> Text
@@ -100,4 +112,10 @@ describe = \case
     NothingCounted name among day -> "No lot of any process" <> maybe "" (\u -> " among " <> UUID.toText u) among <> " carried a figure \"" <> name <> "\" above zero on " <> T.pack (show day) <> ", so there is nothing to split by."
     CountedInNoProcess name u day -> "The resource " <> UUID.toText u <> " carried the figure \"" <> name <> "\" on " <> T.pack (show day) <> ", and no process took it: the split would leave it out and it would bear none of the cost. Set its figure to 0 if it was not counted, record its purchase for a process, or keep the split to lots it is not one of."
     NoFigure name u why -> "The figure \"" <> name <> "\" of the item " <> UUID.toText u <> " cannot be computed. " <> Eval.describe why
+    ClassOfNoSale u -> "The event type " <> UUID.toText u <> " does not hand rights over to the one who receives: only a sale has its event type found in a table. Give the event type itself, without the table."
+    ClassOfNoLot u -> "What is handed over is the resource type " <> UUID.toText u <> " and no lot of it, so nobody keeps it and the table cannot be read: name the lot, or give the event type itself, without the table."
+    KeptByNoOne u day -> "No keeper held the resource " <> UUID.toText u <> " at the end of the day before " <> T.pack (show day) <> " (a warehouse that holds it without owning it, or the seller itself), so nothing says where it was kept and the table cannot be read: record the event that handed it to its keeper first, or give the event type itself, without the table."
+    RowWithoutClass row above -> "The group " <> UUID.toText row <> " fits what is handed over and does not hold exactly one event type below " <> UUID.toText above <> ": put in it the one its events are of."
+    NoRowFits table u receiver keepers day -> "No group of the type " <> UUID.toText table <> " names together, on " <> T.pack (show day) <> ", the resource " <> UUID.toText u <> " or a type above it, the receiver " <> UUID.toText receiver <> " and each keeper of the resource the day before (" <> T.intercalate ", " (map UUID.toText keepers) <> "): add the row, or give the event type itself, without the table."
+    SeveralRowsFit table u classes -> "Groups of the type " <> UUID.toText table <> " that name the resource " <> UUID.toText u <> " as closely give several event types (" <> T.intercalate ", " (map UUID.toText classes) <> "): correct the rows, or give the event type itself, without the table."
     NothingHeld u day -> "The agent " <> UUID.toText u <> " held nothing of any process on " <> T.pack (show day) <> ", so there is nothing to split by."
