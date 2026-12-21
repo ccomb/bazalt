@@ -168,7 +168,9 @@ story d = do
     -- the freight
     (freightOrder, freightOwed) <- exchange freightContract "2026-03-20" (promise serviceOrder (ocean, soleil) seaFreight 1 "2026-03-25") (promise moneyOwed (soleil, ocean) euro 2000 "2026-04-24")
     freightDone <- event freightCarried (ocean, soleil) seaFreight 1 "2026-03-25" [(freightOrder, 1)] Nothing
-    void $ write d "allocate_cost" ["event" .= freightDone, "held_by" .= ocean, "counted_in" .= kilo, "round_up" .= False, "on" =: "2026-03-25"]
+    -- among lots the carrier has none of, there is nothing to split by: nothing is written
+    refused d "allocate_cost" ["event" .= freightDone, "held_by" .= ocean, "counted_in" .= kilo, "round_up" .= False, "on" =: "2026-03-25", "lots_within" .= euro] `shouldReturn` Just "unprocessable"
+    void $ write d "allocate_cost" ["event" .= freightDone, "held_by" .= ocean, "counted_in" .= kilo, "round_up" .= False, "on" =: "2026-03-25", "lots_within" .= purées]
     void $ event payment (soleil, ocean) euro 2000 "2026-04-24" [(freightOwed, 2000)] Nothing
     move (ocean, quai) lotA 18000 "2026-04-30"
     move (ocean, quai) lotK 2000 "2026-04-30"

@@ -12,6 +12,7 @@ module Rea.Hierarchy (
     groupLineage,
     groupsOf,
     groupsOn,
+    within,
 ) where
 
 import Data.Map.Strict qualified as Map
@@ -71,3 +72,9 @@ standing counts s u =
   where
     -- the keys sort by item first: the links of one item are one stretch of the map
     ofItem = Map.takeWhileAntitone (\(LinkKey item _ _) -> item == u) (Map.dropWhileAntitone (\(LinkKey item _ _) -> item < u) s.grouped)
+
+{- | Whether an item is that one, is of a type below it, or is on that day in
+that group or in a group below it.
+-}
+within :: Day -> State -> UUID -> UUID -> Bool
+within day s item above = isAscendantOf s item above || any (elem above . groupLineage s) (groupsOn day s item)

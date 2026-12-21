@@ -36,7 +36,7 @@ import Event.Event (Event (..))
 import EventType.EventType (EventType (..), Transfer (..))
 import Hierarchy.Type qualified as HType
 import Process.Reconcile (Reconciliation (..))
-import Rea.Balance (Balance (..), Stocked (..), balances, stockedBy, turned)
+import Rea.Balance (Balance (..), Stocked (..), balances, stockedBy, stockedWithin, turned)
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
 import Rea.Exchange (Links (..), known, links, lookupEvent, lookupEventType, moved, valueOf)
@@ -207,6 +207,8 @@ data Key = Key
     , roundedUp :: Bool
     -- ^ Count each lot in whole units: a started pallet is a pallet.
     , at :: At
+    , among :: Maybe UUID
+    -- ^ Only the lots that are this one, of this resource type, or in this group on the day counted: the lots of one container.
     }
     deriving (Eq, Show)
 
@@ -227,11 +229,13 @@ split s key eventId = do
     e <- lookupEvent s eventId
     whole <- moved s e
     lotsOf <- Map.fromListWith (\new old -> nubOrd (old <> new)) . concat <$> traverse lots (Map.elems s.reconciliations)
-    mapM_ (Left . SharedLot) [resource | (Lot resource _, _ : _ : _) <- Map.toList (Map.fromListWith (<>) [(lot, [process]) | (process, held) <- Map.toList lotsOf, lot <- held])]
+    traverse_ (\u -> unless (Map.member u s.index) (Left (AmongNothing u))) key.among
     stocks <- traverse stockOn days
+    -- a lot the key leaves out is not asked which process holds it
+    mapM_ (Left . SharedLot) [resource | (lot@(Lot resource _), _ : _ : _) <- Map.toList (Map.fromListWith (<>) [(lot, [process]) | (process, held) <- Map.toList lotsOf, lot <- held]), any (\(day, _) -> counts day lot) stocks]
     weights <- traverse (traverse (fmap sum . traverse (weight stocks))) (Map.toList lotsOf)
     let total = sum (map snd weights)
-    unless (total /= 0) (Left (NothingHeld key.holder lastDay))
+    unless (total /= 0) (Left (maybe (NothingHeld key.holder lastDay) (\u -> NothingAmong key.holder u lastDay) key.among))
     pure [Reconciliation{qty = whole * w / total, event = eventId, process} | (process, w) <- weights, w > 0]
   where
     (days, lastDay) = case key.at of
@@ -246,10 +250,11 @@ split s key eventId = do
     stockOn day = case balances (asOf day s) of
         ([], stock) -> Right (day, stock)
         (problem : _, _) -> Left problem
+    counts day lot = all (stockedWithin day s lot) key.among
     -- the highest count of a lot over the days of the key
     weight stocks lot = foldr max 0 <$> traverse (count lot) stocks
     -- a lot the holder has nothing of weighs nothing, whatever it is counted in: only what is held needs a unit
     count lot (day, stock) = case maybe 0 (.control) (Map.lookup (key.holder, lot) stock) of
         held
-            | held <= 0 -> pure 0
+            | held <= 0 || not (counts day lot) -> pure 0
             | otherwise -> turned s day (Counted key.unit key.roundedUp) lot held
