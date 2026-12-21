@@ -16,6 +16,7 @@ module Rea.Process (
     summaries,
     whyNoMargin,
     Key (..),
+    By (..),
     At (..),
     split,
 ) where
@@ -23,10 +24,10 @@ module Rea.Process (
 import Commitment.Fulfilment (Fulfilment (..))
 import Configuration.Table (Counted (..))
 import Control.Monad (unless)
-import Data.Bifunctor (bimap)
+import Data.Bifunctor (bimap, first)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
-import Data.Foldable (traverse_)
+import Data.Foldable (for_, traverse_)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -39,14 +40,17 @@ import Process.Reconcile (Reconciliation (..))
 import Rea.Balance (Balance (..), Stocked (..), balances, stockedBy, stockedWithin, turned)
 import Rea.Calendar (dayOf)
 import Rea.Equivalence (convert)
+import Rea.Eval (eval, heldOn)
 import Rea.Exchange (Links (..), known, links, lookupEvent, lookupEventType, moved, valueOf)
 import Rea.Hierarchy (isAscendantOf)
 import Rea.Past (asOf)
 import Rea.Problem (Problem (..))
-import Rea.State (State (..))
+import Rea.State (FieldKey (..), State (..))
 import Rea.Terms (Created (..), Outcome (..), outcomes)
+import Resource.Resource (Resource (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
+import Value.Value (Value (expr))
 
 -- | The part of an event that a process takes, and what it is worth.
 data Piece = Piece
@@ -199,9 +203,9 @@ trade stayed out cost revenue = case Map.toList out of
         Lot _ _ -> True
         Kind _ -> False
 
--- | What a shared cost is split by: what an agent holds of each process's lots.
+-- | What a shared cost is split by: what the lots of each process count for.
 data Key = Key
-    { holder :: UUID
+    { by :: By
     , unit :: UUID
     -- ^ The resource type the lots are counted in: kilos, pallets.
     , roundedUp :: Bool
@@ -210,6 +214,18 @@ data Key = Key
     , among :: Maybe UUID
     -- ^ Only the lots that are this one, of this resource type, or in this group on the day counted: the lots of one container.
     }
+    deriving (Eq, Show)
+
+-- | What each lot counts for.
+data By
+    = -- | what that agent has of it in its hands
+      HeldBy UUID
+    | {- | the figure of that name the lot carries on the day, counted in the
+      resource type of the lot: what a warehouse keeper wrote on its statement
+      of the week, which is not what the events say it holds. A lot with no
+      such figure on the day counts for nothing.
+      -}
+      Figure Text
     deriving (Eq, Show)
 
 data At
@@ -230,17 +246,23 @@ split s key eventId = do
     whole <- moved s e
     lotsOf <- Map.fromListWith (\new old -> nubOrd (old <> new)) . concat <$> traverse lots (Map.elems s.reconciliations)
     traverse_ (\u -> unless (Map.member u s.index) (Left (AmongNothing u))) key.among
-    stocks <- traverse stockOn days
+    -- a figure is not what the events say: a split by a figure reads no stock, and no event can refuse it
+    stocks <- case key.by of
+        HeldBy _ -> traverse stockOn days
+        Figure _ -> pure [(day, Map.empty) | day <- days]
     -- a lot the key leaves out is not asked which process holds it
     let takenBy = Map.fromListWith (<>) [(lot, [process]) | (process, held) <- Map.toList lotsOf, lot <- held]
         -- a resource entered again under another type is still the lot a process took
         taken = Set.fromList [resource | Lot resource _ <- Map.keys takenBy]
     mapM_ (Left . SharedLot) [resource | (lot@(Lot resource _), _ : _ : _) <- Map.toList takenBy, any (\(day, _) -> counts day lot) stocks]
-    -- a lot the holder has, that the key keeps and that no process took would be left out without a word
-    mapM_ Left [HeldInNoProcess key.holder resource day | (day, stock) <- stocks, ((holder, lot@(Lot resource _)), balance) <- Map.toList stock, holder == key.holder, balance.control > 0, counts day lot, resource `Set.notMember` taken]
+    -- a lot that counts, that the key keeps and that no process took would be left out without a word
+    traverse_ (stray taken) stocks
     weights <- traverse (traverse (fmap sum . traverse (weight stocks))) (Map.toList lotsOf)
     let total = sum (map snd weights)
-    unless (total /= 0) (Left (maybe (NothingHeld key.holder lastDay) (\u -> NothingAmong key.holder u lastDay) key.among))
+    unless (total /= 0) . Left $ case (key.by, key.among) of
+        (HeldBy holder, Nothing) -> NothingHeld holder lastDay
+        (HeldBy holder, Just u) -> NothingAmong holder u lastDay
+        (Figure name, among) -> NothingCounted name among lastDay
     pure [Reconciliation{qty = whole * w / total, event = eventId, process} | (process, w) <- weights, w > 0]
   where
     (days, lastDay) = case key.at of
@@ -248,18 +270,34 @@ split s key eventId = do
         PeakBetween from to -> ([from .. to], to)
     lots r = do
         e <- lookupEvent s r.event
-        pure [(r.process, [lot]) | lot <- onlyLot (stockedBy e.flow)]
+        pure [(r.process, [normal lot]) | lot <- onlyLot (stockedBy e.flow)]
     onlyLot = \case
         lot@(Lot _ _) -> [lot]
         Kind _ -> []
+    -- a figure is carried by the resource, whatever type an event knew it under: it is counted once, under the type it has now
+    normal = \case
+        Lot resource entered -> case key.by of
+            HeldBy _ -> Lot resource entered
+            Figure _ -> Lot resource (maybe entered (.type_) (Map.lookup resource s.resources))
+        Kind kind -> Kind kind
     stockOn day = case balances (asOf day s) of
         ([], stock) -> Right (day, stock)
         (problem : _, _) -> Left problem
     counts day lot = all (stockedWithin day s lot) key.among
     -- the highest count of a lot over the days of the key
     weight stocks lot = foldr max 0 <$> traverse (count lot) stocks
-    -- a lot the holder has nothing of weighs nothing, whatever it is counted in: only what is held needs a unit
-    count lot (day, stock) = case maybe 0 (.control) (Map.lookup (key.holder, lot) stock) of
-        held
-            | held <= 0 || not (counts day lot) -> pure 0
-            | otherwise -> turned s day (Counted key.unit key.roundedUp) lot held
+    -- a lot that counts for nothing weighs nothing, whatever it is counted in: only what counts needs a unit
+    count lot (day, stock)
+        | not (counts day lot) = pure 0
+        | otherwise = had day stock lot >>= \held -> if held <= 0 then pure 0 else turned s day (Counted key.unit key.roundedUp) lot held
+    had day stock lot = case (key.by, lot) of
+        (HeldBy holder, _) -> pure (maybe 0 (.control) (Map.lookup (holder, lot) stock))
+        (Figure name, Lot resource _) -> figure name day resource
+        (Figure _, Kind _) -> pure 0
+    figure name day resource =
+        maybe (pure 0) (first (NoFigure name resource) . eval s day resource . (.expr)) (heldOn day s (FieldKey (TType TType.Resource) resource name))
+    stray taken (day, stock) = case key.by of
+        HeldBy holder -> mapM_ Left [HeldInNoProcess holder resource day | ((h, lot@(Lot resource _)), balance) <- Map.toList stock, h == holder, balance.control > 0, counts day lot, resource `Set.notMember` taken]
+        Figure name -> for_ [r | r <- Map.elems s.resources, r.uuid `Set.notMember` taken, counts day (Lot r.uuid r.type_)] $ \r -> do
+            counted <- figure name day r.uuid
+            unless (counted <= 0) (Left (CountedInNoProcess name r.uuid day))
