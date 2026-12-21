@@ -67,6 +67,7 @@ data Instalment = Instalment
     { of_ :: UUID
     , amount :: Rational
     , due :: Day
+    , term :: UUID
     , source :: Source
     }
     deriving (Eq, Show)
@@ -211,7 +212,7 @@ apply s h terms = do
         AddsToPrice _ -> Right mempty
         Schedules part -> do
             amount <- rounded term part.share (portion base part)
-            pure mempty{instalments = [Instalment{of_ = h.owed.uuid, amount, due = dueDay part.due day, source = h.source}]}
+            pure mempty{instalments = [Instalment{of_ = h.owed.uuid, amount, due = dueDay part.due day, term = term.uuid, source = h.source}]}
         Creates creation | not (all (\agent -> member s (TType TType.Agent) agent creation.among) (taken creation)) -> Right mempty
         Creates creation -> do
             let resourceType = fromMaybe unit creation.expressedIn

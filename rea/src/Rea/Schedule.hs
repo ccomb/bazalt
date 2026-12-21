@@ -43,8 +43,8 @@ data Row = Row
 
 -- | Where the due date of a row comes from.
 data Origin
-    = -- | a term gave this part of an entered commitment its due date
-      ByTerm Source
+    = -- | that term gave this part of an entered commitment its due date
+      ByTerm UUID Source
     | -- | what no term gave a due date to falls due on the commitment's own date
       OnItsDate
     | -- | a commitment created by that term
@@ -58,7 +58,7 @@ volume, which several calls share.
 -}
 gatheredBy :: Row -> [UUID]
 gatheredBy row = case row.origin of
-    ByTerm source -> fired source
+    ByTerm _ source -> fired source
     OnItsDate -> [row.commitment]
     CreatedBy _ source -> fired source
   where
@@ -76,7 +76,7 @@ contractOfRow :: State -> Row -> Maybe UUID
 contractOfRow s row = either (const Nothing) (fmap (.uuid)) . contractOf s =<< Map.lookup followed s.commitments
   where
     followed = case row.origin of
-        ByTerm source -> committed source
+        ByTerm _ source -> committed source
         OnItsDate -> row.commitment
         CreatedBy _ source -> committed source
     committed source = case source of
@@ -121,7 +121,7 @@ schedule s =
         done <- fulfilledOf s l c.uuid
         let row day amount origin =
                 Row{due = day, provider = c.provider, receiver = c.receiver, resourceType = counted c.flow, amount, settled = 0, commitment = c.uuid, origin}
-            byTerms = [row i.due i.amount (ByTerm i.source) | i <- sortOn (.due) (Map.findWithDefault [] c.uuid instalmentsOf)]
+            byTerms = [row i.due i.amount (ByTerm i.term i.source) | i <- sortOn (.due) (Map.findWithDefault [] c.uuid instalmentsOf)]
             rest = quantity + Map.findWithDefault 0 c.uuid additionsTo - sum (map (.amount) byTerms) - within
             (excess, rows) = settle done (sortOn (.due) (byTerms <> [row (dayOf c.when) rest OnItsDate | rest > 0]))
         pure ([Overdrawn c.uuid (negate rest) | rest < 0] <> [Overfulfilled c.uuid excess | excess > 0], rows)
