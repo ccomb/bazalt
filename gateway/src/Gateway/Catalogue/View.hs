@@ -32,7 +32,7 @@ import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Ref (..), agentKind, commitmentKind, found, processKind, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
-import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedBetween, stockedBy, unitOf)
+import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedOfEach, stockedBy, unitOf)
 import Rea.Balance qualified as Balance (countedIn)
 import Rea.Calendar (dayOf)
 import Rea.Due qualified as Due
@@ -643,12 +643,14 @@ data AskMovements = AskMovements
     { agent :: UUID
     , from :: Day
     , through :: Day
+    , byLot :: Maybe Bool
     }
     deriving stock (Generic)
     deriving (FromJSON, ToSchema) via Closed AskMovements
 
 data MovementRow = MovementRow
-    { resourceType :: Ref
+    { resource :: Maybe Ref
+    , resourceType :: Ref
     , received :: Scientific
     , provided :: Scientific
     }
@@ -674,16 +676,18 @@ movements =
                 \stock gives only the difference between the two since the beginning: an association that received 440 € of fees and paid 90 € of rent \
                 \owns 350 € more, and this view says 440 received and 90 provided. \
                 \Only the events that hand rights over are counted, not those that move goods from one keeper to another, and the lots of one resource type \
-                \are added up together. An event that hands rights back (a credit note, goods returned) counts as provided by the one who hands back \
+                \are added up together, unless \"by_lot\" is true: a resource followed on its own then has its own row, with \"resource\": what came in of one lot and what went out of it. \
+                \A row without \"resource\" is then only what moved with no lot named, not the total of its resource type, and a lot entered again under another type has a row per type. An event that hands rights back (a credit note, goods returned) counts as provided by the one who hands back \
                 \and received by the other: it is not taken off what was received before, so what was sold once returns are taken off is read in process_summary, not here. An event that cannot be counted is reported in \"problems\"."
             }
         ( \_ s (i :: AskMovements) -> do
             traverse_ (found "agent" s.agents) [i.agent]
             when (i.through < i.from) $ Left (InvalidInput "\"through\" is a day before \"from\": give the first day, then the last.")
-            let (uncounted, moved) = movedBetween s i.from i.through
+            let (uncounted, moved) = movedOfEach s i.from i.through
+                apart what = if i.byLot == Just True then what else Kind (unitOf what)
             pure
                 MovementRows
-                    { rows = [MovementRow{resourceType = ref s resourceTypeKind unit, received = shown m.received, provided = shown m.provided} | ((who, unit), m) <- Map.toList moved, who == i.agent]
+                    { rows = [MovementRow{resource = lotOf s what, resourceType = ref s resourceTypeKind (unitOf what), received = shown m.received, provided = shown m.provided} | ((who, what), m) <- Map.toList (Map.mapKeysWith (<>) (fmap apart) moved), who == i.agent]
                     , problems = told uncounted
                     }
         )

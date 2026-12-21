@@ -145,7 +145,8 @@ Work this decision asks for, beyond the table itself:
 - the follow-up refuses a commitment a term created: a tax line of the
   schedule opens the table of the contract of the sale it is owed on,
   where the tax itself has no row;
-- no view gives the movements of one lot, changes of keeper included;
+- no table gives the movements of one lot, and no view its changes of
+  keeper: `movements` gives what came in and went out of each lot;
 - a line of a statement gathers several commitments and names none;
 - a line of what an agent owns and holds does not say who holds what it
   owns.
