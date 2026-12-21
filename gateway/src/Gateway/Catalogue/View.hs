@@ -564,6 +564,7 @@ data AskStock = AskStock
     { agent :: Maybe UUID
     , countedIn :: Maybe UUID
     , roundUp :: Maybe Bool
+    , emptied :: Maybe Bool
     , asOf :: Maybe Day
     }
     deriving stock (Generic)
@@ -598,7 +599,9 @@ stock =
                 \(the things that came into its hands minus those that left). Goods in a warehouse are owned by one agent and held by another. \
                 \A resource followed on its own, such as a lot, has its own row with \"resource\"; what is only counted has a row per resource type. \
                 \Money shows the same way: what an agent received minus what it paid. \
-                \A service received shows as owned too, since no fact says it was used up. Rows where both figures are zero are left out. \
+                \A service received shows as owned too, since no fact says it was used up. Rows where both figures are zero are left out, unless \"emptied\" is true: \
+                \whatever an event moved to or from the agent then keeps its row at zero, a lot as a resource type or money, where what no event ever moved for it has no row. \
+                \A row at zero says the agent had some and has none left, not why: a lot sold out, handed on by a carrier, or sent back. No row says nothing came to this agent, not that something is on its way. \
                 \With \"agent\", only the rows of that agent. With \"counted_in\", the figures are converted into that resource type through the equivalences \
                 \of the day (kilos into pallets); \"round_up\" then counts a started unit as a whole one, below zero as above, and is refused without \"counted_in\". A row that cannot be converted is reported in \"problems\" \
                 \and left out, never shown as zero. "
@@ -608,7 +611,7 @@ stock =
             let s = seenOn i.asOf now
                 day = fromMaybe (today context) i.asOf
                 (uncounted, held) = balances s
-                wanted ((who, _), balance) = maybe True (== who) i.agent && inStock balance
+                wanted ((who, _), balance) = maybe True (== who) i.agent && (i.emptied == Just True || inStock balance)
                 row ((who, what), balance) = do
                     counted <- maybe (Right balance) (\unit -> Balance.countedIn s day (Counted unit (i.roundUp == Just True)) what balance) i.countedIn
                     pure
