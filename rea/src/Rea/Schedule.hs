@@ -1,4 +1,5 @@
 {-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE TupleSections #-}
 
@@ -11,15 +12,19 @@ module Rea.Schedule (
     Schedule (..),
     schedule,
     gatheredBy,
+    about,
     contractOfRow,
     Progress (..),
     progress,
 ) where
 
 import Commitment.Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (event))
 import Contract.Contract (Contract (uuid))
 import ContractType.Term (Amount (..), Effect (..), Share (..), Term (..), Trigger (..))
+import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
+import Data.Foldable (toList)
 import Data.List (mapAccumL, nub, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isNothing, listToMaybe)
@@ -55,6 +60,28 @@ data Origin
     | -- | a commitment created by that term
       CreatedBy UUID Source
     deriving (Eq, Show)
+
+{- | What a group holds when it is about a row, read more widely than
+'gatheredBy': what made the row, the commitment that one is exchanged for
+and, when no event made the row, the events that fulfil either side. A
+document read from a delivery is thus about the price of a sale no term
+dated. A row an event made keeps to that event: the instalment of one
+delivery is not that of another delivery of the same order. Only the pair
+an exchange was agreed as is read, not what is made within it: the money
+owed for a volume is not that of one of its calls.
+-}
+about :: State -> Row -> [UUID]
+about s row = nubOrd $ case row.origin of
+    ByTerm i -> made i.source
+    OnItsDate -> agreed row.commitment
+    CreatedBy _ source -> made source
+  where
+    l = links s
+    made = \case
+        Agreed commitment -> agreed commitment
+        Fulfilling event commitment -> event : pair commitment
+    agreed commitment = pair commitment <> concatMap (map (.event) . l.fulfilling) (pair commitment)
+    pair commitment = commitment : foldMap (toList . (.inReturnFor)) (Map.lookup commitment s.commitments) <> map (.uuid) (l.givenFor commitment)
 
 {- | What puts a row in a group such as an invoice: what fired the term that
 made it, or the commitment itself for what no term dated. An instalment thus

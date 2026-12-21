@@ -90,6 +90,7 @@ test-suite bazalt-gateway-test
         , DispatchSpec
         , ImporterSpec
         , MembersSpec
+        , NotInvoicedSpec
         , OpenApiSpec
         , PrivateBuyerSpec
         , TermBackSpec
