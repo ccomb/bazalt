@@ -20,7 +20,6 @@ module Rea.State (
     Backward (..),
     readBackwards,
     applyAs,
-    hasStatus,
     named,
     EquivalenceKey (..),
     empty,
@@ -73,6 +72,7 @@ import Resource.Resource qualified as Resource
 import ResourceType.Equivalence qualified as Equivalence
 import ResourceType.ResourceType qualified as ResourceType
 import Status (Born, Mark (..), Status (..))
+import Status qualified
 import Type (Type (..))
 import Typed.Type qualified as TType
 import Value.Value qualified as Value
@@ -94,19 +94,28 @@ record m = case getFlow m of
     Processed -> let from = metadata m in applyAs (Entered from.author from.when) from.status (payload m)
     Error _ -> id
 
-{- | What one fact changes when its message gives a status (ADR 0035): an
-event, a commitment or a contract that was not in the journal is born with
-it, and who entered it is kept. Said again, an item keeps both.
+{- | What one fact changes when its message gives a status (ADR 0035): the
+event, the commitment or the contract it enters or changes takes that status,
+and who wrote it is kept. The answer of a person holds for what they saw: an
+item written again otherwise takes the status of the message that writes it,
+unless that would change whether it counts, which only a person does.
 -}
 applyAs :: Entered -> Maybe Born -> Payload -> State -> State
 applyAs entered = maybe apply $ \born fact s ->
     let after = apply fact s
-        new = Set.filter (\u -> u `Map.notMember` s.index && hasStatus after u) (named fact)
-     in after{statuses = Map.fromSet (const (Born born)) new <> after.statuses, entered = Map.fromSet (const entered) new <> after.entered}
+        written = Set.filter (writtenBetween s after) (named fact)
+        standing u = case Map.lookup u s.statuses of
+            held | u `Map.notMember` s.index || Status.counts (Born born) == maybe True Status.counts held -> Just (Born born)
+            held -> held
+        given = Map.mapMaybe id (Map.fromSet standing written)
+     in after{statuses = given <> after.statuses, entered = (entered <$ given) <> after.entered}
 
--- | Whether that item is of a kind that has a status: an event, a commitment or a contract.
-hasStatus :: State -> UUID -> Bool
-hasStatus s u = Map.member u s.events || Map.member u s.commitments || Map.member u s.contracts
+-- | Whether an item that can have a status, an event, a commitment or a contract, is in the second state and is not the same in the first.
+writtenBetween :: State -> State -> UUID -> Bool
+writtenBetween before after u = differs (.events) || differs (.commitments) || differs (.contracts)
+  where
+    differs :: (Eq a) => (State -> Map UUID a) -> Bool
+    differs kept = any ((/= Map.lookup u (kept before)) . Just) (Map.lookup u (kept after))
 
 -- | Every identifier a fact holds: the items it names.
 named :: Payload -> Set UUID

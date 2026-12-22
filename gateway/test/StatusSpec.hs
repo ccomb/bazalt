@@ -17,7 +17,7 @@ import Data.UUID qualified as UUID
 import Desk
 import Event.Event qualified as Event (Event (..))
 import Expression (Expression (Leaf))
-import Expression.Observable (Observable (Variable))
+import Expression.Observable (Observable (Constant, Variable))
 import Group.Group (Group (Group))
 import Payload (Payload (AddedCommitment, AddedEvent, DefinedGroup))
 import Scope (Scope (HasType))
@@ -182,6 +182,13 @@ spec = describe "what an assistant enters" $ do
         void $ write d "cancel_item" ["id" .= july]
         (map (\(type_, contracts, _) -> (type_, contracts)) . said <$> toCheck ["agent" .= soleil]) `shouldReturn` sort [("Delivery", []), ("Payment", ["Order of June", "Order of May"]), ("Payment", ["Order of May"])]
         (length . rowsAt ["items"] <$> ask d "list_statuses" []) `shouldReturn` 11
+        -- a person says yes to a payment of 200 €: written again at 2,000 €, it is to check again
+        [small] <- (\facts -> [e | AddedEvent e <- facts]) <$> write trusted "record_event" ["type" .= paid, "provider" .= soleil, "receiver" .= ocean, "resource" .= euro, "quantity" .= n 200, "on" =: "2026-06-11"]
+        let toCheckOf item = (\answer -> [at ["moves", "quantity"] i | i <- rowsAt ["items"] answer, at ["id"] i == toJSON (Event.uuid item)]) <$> toCheck []
+        void $ write d "validate_item" ["id" .= Event.uuid small]
+        toCheckOf small `shouldReturn` []
+        void $ write trusted "write_facts" ["facts" .= [AddedEvent small{Event.qty = Leaf (Constant "2000")}]]
+        toCheckOf small `shouldReturn` [n 2000]
         -- the money owed for August was wrong: it is cancelled and agreed again, and the VAT of August, paid since, still belongs to its contract
         august <- contractOf d "Order of August"
         [sold, wrong] <- (\facts -> [c | AddedCommitment c <- facts]) <$> write d "agree_exchange" (sale august (soleil, givre) 100)

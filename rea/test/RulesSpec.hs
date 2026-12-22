@@ -42,7 +42,7 @@ import Rea.Problem (Problem (NoQuantity, NoReturn))
 import Rea.Rules (Refusal (..), check, checkMessage)
 import Rea.Rules qualified as Rules
 import Rea.State (apply, empty, record)
-import Rea.State qualified as Journal (FulfilmentKey (..), State (..))
+import Rea.State qualified as Journal (Entered (..), FulfilmentKey (..), State (..))
 import Rea.Status (counted)
 import Rea.Terms (Created (amount, provider, receiver, source, uuid), Outcome (..), Source (..), outcomes)
 import Resource.Resource (Resource (Resource))
@@ -474,6 +474,19 @@ spec = do
             Map.lookup extra (record (entering paidAgain) importer).statuses `shouldBe` Just (Born Proposed)
             Map.lookup payGivre (record (entering (happened payGivre payment (givre, soleil) "10919.25" (of_ euro) (instant 6 12))) importer).statuses `shouldBe` Nothing
             Rules.checkFrom importer Nothing (Just Auto) (status shipA Cancelled) `shouldBe` Left SaysAStatus
+        it "is asked again when an item is said again, unless that would change whether it counts" $ do
+            let saidAgain born = record (Message (Metadata UUID.nil 9 [] Processed (Just soleil) (Just born)) (happened payGivre payment (givre, soleil) "2000" (of_ euro) (instant 6 12)))
+                standing born answers = Map.lookup payGivre (saidAgain born (importerWith answers)).statuses
+                validated = [status payGivre Validated]
+                cancelled = [status payGivre Cancelled]
+            standing Auto validated `shouldBe` Just (Born Auto)
+            standing Auto [] `shouldBe` Just (Born Auto)
+            standing Auto cancelled `shouldBe` Just (Answered Cancelled)
+            standing Proposed validated `shouldBe` Just (Answered Validated)
+            standing Proposed cancelled `shouldBe` Just (Born Proposed)
+            Map.lookup payGivre (saidAgain Auto (waiting payGivre importer)).statuses `shouldBe` Just (Born Proposed)
+            Map.lookup payGivre (record (Message (Metadata UUID.nil 9 [] Processed (Just soleil) (Just Auto)) (happened payGivre payment (givre, soleil) "10919.25" (of_ euro) (instant 6 12))) (importerWith validated)).statuses `shouldBe` Just (Answered Validated)
+            Map.lookup payGivre (saidAgain Auto (importerWith validated)).entered `shouldBe` Just (Journal.Entered (Just soleil) 9)
         it "refuses what a message entered as proposed would change in what counts" $ do
             let proposing = Rules.checkFrom importer Nothing (Just Proposed)
             proposing (happened extra payment (givre, soleil) "5" (of_ euro) (instant 6 13)) `shouldBe` Right ()
