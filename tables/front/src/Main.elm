@@ -113,15 +113,7 @@ glanced model =
 
 alone : Model -> List Listed
 alone model =
-    case model.tables of
-        Got tables ->
-            List.filter (not << .needsContract) tables
-
-        Loading ->
-            []
-
-        Failed _ ->
-            []
+    got model.tables |> Maybe.withDefault [] |> List.filter (not << .needsContract)
 
 
 shown : Model -> Maybe (Remote Sheet)
@@ -131,12 +123,20 @@ shown model =
 
 titleOf : Model -> String
 titleOf model =
-    case shown model of
-        Just (Got sheet) ->
-            sheet.name
+    shown model |> Maybe.andThen got |> Maybe.map .name |> Maybe.withDefault "Tables"
 
-        _ ->
-            "Tables"
+
+got : Remote a -> Maybe a
+got state =
+    case state of
+        Got a ->
+            Just a
+
+        Loading ->
+            Nothing
+
+        Failed _ ->
+            Nothing
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -201,16 +201,18 @@ update msg model =
 -}
 origin : Url -> Model -> Maybe From
 origin url model =
-    case ( model.url.fragment, shown model ) of
-        ( Just table, Just (Got sheet) ) ->
-            if List.any (\row -> Maybe.map Look.opening row.opens == Maybe.map ((++) "#") url.fragment) (List.concatMap .rows sheet.groups) then
+    let
+        opened row =
+            row.opens /= Nothing && Maybe.map Look.opening row.opens == Maybe.map ((++) "#") url.fragment
+
+        from table sheet =
+            if List.any opened (List.concatMap .rows sheet.groups) then
                 Just { name = sheet.name, table = table }
 
             else
                 Nothing
-
-        _ ->
-            Nothing
+    in
+    Maybe.map2 from model.url.fragment (Maybe.andThen got (shown model)) |> Maybe.andThen identity
 
 
 remote : Result String a -> Remote a
@@ -292,20 +294,11 @@ viewMenu model =
     nav [ class "menu", Attr.attribute "aria-label" "Tables" ]
         [ div [ class "is-flex is-align-items-center is-justify-content-space-between" ]
             [ p [ class "has-text-weight-bold px-3" ] [ text (Maybe.withDefault "Tables" model.agent) ]
-            , button [ class "button is-small is-hidden-tablet", type_ "button", onClick Unfolded, Attr.attribute "aria-expanded" (boolean model.menu) ] [ text "Menu" ]
+            , button [ class "button is-small is-hidden-tablet", type_ "button", onClick Unfolded, Attr.attribute "aria-expanded" (Look.boolean model.menu) ] [ text "Menu" ]
             ]
         , ul [ class "menu-list mt-4", classList [ ( "is-hidden-mobile", not model.menu ) ] ]
             (entry "#" "At a glance" :: List.map (\table -> entry ("#" ++ table.id) table.name) (alone model))
         ]
-
-
-boolean : Bool -> String
-boolean yes =
-    if yes then
-        "true"
-
-    else
-        "false"
 
 
 viewGlance : Model -> List (Html Msg)
@@ -321,26 +314,30 @@ viewGlance model =
                 Got [] ->
                     [ p [] [ text "The journal holds no table." ] ]
 
-                Got _ ->
-                    [ div [ class "tiles" ]
-                        (List.map
-                            (\( table, asked ) ->
-                                a [ class "box mb-0", href ("#" ++ table.id) ]
-                                    [ h2 [ class "title is-6 mb-3" ] [ text table.name ]
-                                    , case Dict.get asked model.sheets |> Maybe.withDefault Loading of
-                                        Loading ->
-                                            Look.waiting
+                Got tables ->
+                    if List.all .needsContract tables then
+                        [ p [] [ text "Every table of this journal follows one contract, and none lists the contracts to open it from." ] ]
 
-                                        Failed why ->
-                                            p [ class "has-text-danger is-size-7" ] [ text why ]
+                    else
+                        [ div [ class "tiles" ]
+                            (List.map
+                                (\( table, asked ) ->
+                                    a [ class "box mb-0", href ("#" ++ table.id) ]
+                                        [ h2 [ class "title is-6 mb-3" ] [ text table.name ]
+                                        , case Dict.get asked model.sheets |> Maybe.withDefault Loading of
+                                            Loading ->
+                                                Look.waiting
 
-                                        Got sheet ->
-                                            Look.glance sheet
-                                    ]
+                                            Failed why ->
+                                                p [ class "has-text-danger is-size-7" ] [ text why ]
+
+                                            Got sheet ->
+                                                Look.glance sheet
+                                        ]
+                                )
+                                (glanced model)
                             )
-                            (glanced model)
-                        )
-                    ]
+                        ]
            )
 
 
@@ -376,7 +373,7 @@ viewOpened model state =
     , div [ class "bar mb-4" ]
         [ div [ class "grows" ]
             [ h1 [ class "title is-4 mb-0" ] [ text title ]
-            , kind |> Maybe.map (\name -> p [ class "has-text-weak" ] [ text name ]) |> Maybe.withDefault (text "")
+            , kind |> Maybe.map (\name -> p [ class "quiet" ] [ text name ]) |> Maybe.withDefault (text "")
             ]
         , viewDay (Address.asOf model.url)
         ]
@@ -391,7 +388,7 @@ viewOpened model state =
                 Got sheet ->
                     [ Look.problems sheet.problems
                     , if List.isEmpty sheet.groups then
-                        p [ class "has-text-weak" ] [ text "This table keeps no row." ]
+                        p [ class "quiet" ] [ text "This table keeps no row." ]
 
                       else
                         Look.table { search = Searched, sort = Sorted } model.arrangement sheet

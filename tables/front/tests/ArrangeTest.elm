@@ -38,6 +38,15 @@ suite =
                 [ "MAY", " 569.25 ", "storage" ]
                     |> List.map (\search -> Arrange.arrange { asGiven | search = search } groups |> names)
                     |> Expect.equal [ [ [ "May" ], [ "Storage of May" ] ], [ [ "May" ] ], [ [ "Storage of May" ] ] ]
+        , test "an amount is found as it is shown, its digits in threes and its decimals lined up" <|
+            \_ ->
+                [ "7.20", "21 600", "21\u{202F}600", "−21 600.00", "7.21" ]
+                    |> List.map
+                        (\search ->
+                            Arrange.arrange { asGiven | search = search } [ { by = Nothing, rows = [ row "July" (euros 7.2), row "August" (euros -21600) ], totals = [ [], [] ] } ]
+                                |> names
+                        )
+                    |> Expect.equal [ [ [ "July" ] ], [ [ "August" ] ], [ [ "August" ] ], [ [ "August" ] ], [] ]
         , test "a group searched by its name keeps all its rows" <|
             \_ -> Arrange.arrange { asGiven | search = "french" } groups |> names |> Expect.equal [ [ "May", "June", "July" ] ]
         , test "a column is sorted within each group, upward, then downward, then as given, its empty cells last" <|

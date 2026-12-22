@@ -270,7 +270,7 @@ gave: an agent that changes the answer of `read_table` or of `list_tables`
 changes them too. Whoever reaches the service reads every table of its agent, so it
 listens on localhost unless `--host` says otherwise. A table that follows
 the contract given when it is read (`needs_contract` in `list_tables`) is
-listed and is opened from a row of a table that says it opens it
+in no menu: it is opened from a row of a table that says it opens it
 (`opens`), with the contract of that row: the address of the page then
 names the table and the contract, and the answer names the contract too: it
 is the title of the page.

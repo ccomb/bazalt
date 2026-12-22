@@ -1,4 +1,4 @@
-module Look exposing (glance, opening, problems, table, waiting)
+module Look exposing (boolean, glance, opening, problems, table, waiting)
 
 {-| How a table looks: in full, and at a glance. Bulma gives the look, and the
 gateway every figure.
@@ -49,10 +49,10 @@ glance sheet =
                         |> List.map (\column -> line column.name (amounts column only))
 
                 ( groups, last :: _ ) ->
-                    p [ class "has-text-weak is-size-7 mb-1" ] [ text last.name ]
+                    p [ class "quiet is-size-7 mb-1" ] [ text last.name ]
                         :: List.map (\group -> line (Maybe.map Arrange.words group.by |> Maybe.withDefault "") (amounts last group)) (List.take few groups)
                         ++ (if List.length groups > few then
-                                [ p [ class "has-text-weak is-size-7" ] [ text ("and " ++ String.fromInt (List.length groups - few) ++ " more") ] ]
+                                [ p [ class "quiet is-size-7" ] [ text ("and " ++ String.fromInt (List.length groups - few) ++ " more") ] ]
 
                             else
                                 []
@@ -92,8 +92,17 @@ few =
 
 
 totalsOf : Column -> Gathered -> List Total
-totalsOf column group =
-    List.drop column.index group.totals |> List.head |> Maybe.withDefault []
+totalsOf column =
+    Column.totalsOf column.index
+
+
+boolean : Bool -> String
+boolean yes =
+    if yes then
+        "true"
+
+    else
+        "false"
 
 
 {-| So many of something, in the plural when there is not one of them.
@@ -161,18 +170,11 @@ table { search, sort } arrangement sheet =
 
             else
                 word
-
-        pressed yes =
-            if yes then
-                "true"
-
-            else
-                "false"
     in
     div []
         [ div [ class "bar mb-3" ]
             ([ input [ class "input is-small", Attr.style "max-width" "20rem", type_ "search", Attr.placeholder "Search in this table", Attr.attribute "aria-label" "Search in this table", value arrangement.search, onInput search ] []
-             , span [ class "has-text-weak is-size-7", Attr.attribute "role" "status" ]
+             , span [ class "quiet is-size-7", Attr.attribute "role" "status" ]
                 [ text
                     (if whole then
                         count (size sheet.groups) "row"
@@ -183,7 +185,7 @@ table { search, sort } arrangement sheet =
                 ]
              ]
                 ++ (if proposed > 0 then
-                        [ button [ class "tag is-warning", type_ "button", Attr.attribute "aria-pressed" (pressed (arrangement.search == waits)), onClick (search (toggled waits)) ] [ text (String.fromInt proposed ++ " to approve") ] ]
+                        [ button [ class "tag is-warning", type_ "button", Attr.attribute "aria-pressed" (boolean (arrangement.search == waits)), onClick (search (toggled waits)) ] [ text (String.fromInt proposed ++ " to approve") ] ]
 
                     else
                         []
@@ -321,13 +323,25 @@ heading sort arrangement column =
         ]
 
 
-{-| A group: what gathers it, on a line that also gives its totals, then its rows.
+{-| A group: what gathers it, on a line that also gives its totals, then its
+rows. When the first column already counts, the totals take the next line:
+the title would stand in the place of its own.
 -}
 gathered : Bool -> Layout -> Gathered -> Html msg
 gathered whole layout group =
     let
         spanned =
-            max 1 (leading layout.columns)
+            leading layout.columns
+
+        width =
+            if spanned > 0 then
+                spanned
+
+            else if layout.unitApart then
+                List.length layout.columns + 1
+
+            else
+                List.length layout.columns
 
         ifWhole said =
             if whole then
@@ -337,7 +351,7 @@ gathered whole layout group =
                 []
 
         title =
-            th [ colspan spanned, Attr.attribute "scope" "rowgroup" ]
+            th [ colspan width, Attr.attribute "scope" "rowgroup" ]
                 ((case layout.title of
                     Just name ->
                         [ span [ class "unit ml-0 mr-2" ] [ text name ] ]
@@ -351,15 +365,19 @@ gathered whole layout group =
         -- the title stands for the columns it spans, the unit is the first after it
         after =
             { layout | columns = List.drop spanned layout.columns }
+
+        totals =
+            withUnit after (td [ class "kept is-hidden-mobile" ] (ifWhole (unitsUnder group))) (\column -> td [ class "counted", headed column ] (ifWhole (stacked layout column group)))
     in
     tbody []
         ((if group.by == Nothing then
             []
 
+          else if spanned > 0 then
+            [ tr [ class "gathers" ] (title :: totals) ]
+
           else
-            [ tr [ class "gathers" ]
-                (title :: withUnit after (td [ class "kept is-hidden-mobile" ] (ifWhole (unitsUnder group))) (\column -> td [ class "counted", headed column ] (ifWhole (stacked layout column group))))
-            ]
+            [ tr [ class "gathers" ] [ title ], tr [ class "gathers" ] totals ]
          )
             ++ List.map (row_ layout) group.rows
         )
@@ -372,7 +390,7 @@ row_ : Layout -> Row -> Html msg
 row_ layout row =
     let
         cellOf column =
-            List.drop column.index row.cells |> List.head |> Maybe.withDefault Blank
+            Column.at column.index row |> Maybe.withDefault Blank
 
         linked =
             List.filter (cellOf >> (/=) Blank) layout.columns |> List.head |> Maybe.map .index
@@ -386,11 +404,15 @@ row_ layout row =
                         view layout column row (cellOf column)
                 in
                 td [ class kind, headed column ]
-                    (case ( row.opens, linked == Just column.index ) of
-                        ( Just opened, True ) ->
-                            [ a [ href (opening opened) ] said ]
+                    (case row.opens of
+                        Just opened ->
+                            if linked == Just column.index then
+                                [ a [ href (opening opened) ] said ]
 
-                        _ ->
+                            else
+                                said
+
+                        Nothing ->
                             said
                     )
             )
@@ -489,7 +511,7 @@ counted place column total =
         unit more =
             [ span [ class ("unit" ++ more) ] [ text total.unit.name ] ]
     in
-    span [ classList [ ( "has-text-danger", total.amount < 0 ), ( "settled", total.amount == 0 ) ] ]
+    span [ classList [ ( "has-text-danger", total.amount < 0 ), ( "quiet", total.amount == 0 ) ] ]
         (text (Column.digits (Column.decimals column total.unit) total.amount)
             :: (case place of
                     Beside ->
