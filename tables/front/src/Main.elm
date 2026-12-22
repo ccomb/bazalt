@@ -68,6 +68,7 @@ type Msg
     | Read String (Result Failure Sheet)
     | Picked String
     | Searched String
+    | Waited
     | Sorted Int
     | Unfolded
     | Again
@@ -196,6 +197,13 @@ update msg model =
             in
             ( { model | arrangement = { arrangement | search = search } }, Cmd.none )
 
+        Waited ->
+            let
+                arrangement =
+                    model.arrangement
+            in
+            ( { model | arrangement = { arrangement | waiting = not arrangement.waiting } }, Cmd.none )
+
         Sorted column ->
             ( { model | arrangement = Arrange.sortedBy column model.arrangement }, Cmd.none )
 
@@ -212,21 +220,20 @@ update msg model =
             ( model, Nav.load href )
 
         Moved url ->
-            if url.fragment == model.url.fragment then
-                -- another day of the same table: its reader keeps on looking for the same thing, unless it is looked for in other words
-                open
-                    { model
-                        | url = url
-                        , arrangement =
-                            if Address.language url == Address.language model.url then
-                                model.arrangement
+            let
+                arrangement =
+                    model.arrangement
+            in
+            if url.fragment /= model.url.fragment then
+                open { model | url = url, from = origin url model, arrangement = Arrange.asGiven, menu = False }
 
-                            else
-                                Arrange.asGiven
-                    }
+            else if Address.language url /= Address.language model.url then
+                -- the same table in other words: those that were searched may not be in it any more
+                open { model | url = url, arrangement = { arrangement | search = "" }, menu = False }
 
             else
-                open { model | url = url, from = origin url model, arrangement = Arrange.asGiven, menu = False }
+                -- another day of the same table: its reader keeps on looking for the same thing
+                open { model | url = url }
 
 
 {-| The table shown until now, when one of its rows opens what the address names.
@@ -453,7 +460,7 @@ viewOpened words model state =
                         p [ class "quiet" ] [ text words.noRow ]
 
                       else
-                        Look.table words { search = Searched, sort = Sorted } model.arrangement sheet
+                        Look.table words { search = Searched, wait = Waited, sort = Sorted } model.arrangement sheet
                     ]
            )
 

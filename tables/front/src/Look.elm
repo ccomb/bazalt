@@ -108,7 +108,7 @@ boolean yes =
 
 waitingRows : Sheet -> Int
 waitingRows sheet =
-    List.concatMap .rows sheet.groups |> List.filter (.cells >> List.member (Stands Proposed)) |> List.length
+    List.concatMap .rows sheet.groups |> List.filter Sheet.waits |> List.length
 
 
 {-| What could not be computed, above the figures it is missing from.
@@ -128,8 +128,8 @@ problems words sentences =
 {-| The table, with what to look for in it. Its totals are those of all its
 rows: they are not shown while some are left out.
 -}
-table : Words -> { search : String -> msg, sort : Int -> msg } -> Arrangement -> Sheet -> Html msg
-table words { search, sort } arrangement sheet =
+table : Words -> { search : String -> msg, wait : msg, sort : Int -> msg } -> Arrangement -> Sheet -> Html msg
+table words { search, wait, sort } arrangement sheet =
     let
         kept =
             Arrange.arrange (Words.cell words) arrangement sheet.groups
@@ -145,17 +145,6 @@ table words { search, sort } arrangement sheet =
 
         layout =
             layoutOf sheet
-
-        -- asked for twice, what waits for a yes is no longer searched
-        waits =
-            words.status Proposed
-
-        toggled word =
-            if arrangement.search == word then
-                ""
-
-            else
-                word
     in
     div []
         [ div [ class "bar mb-3" ]
@@ -171,7 +160,7 @@ table words { search, sort } arrangement sheet =
                 ]
              ]
                 ++ (if proposed > 0 then
-                        [ button [ class "tag is-warning", type_ "button", Attr.attribute "aria-pressed" (boolean (arrangement.search == waits)), onClick (search (toggled waits)) ] [ text (words.toApprove proposed) ] ]
+                        [ button [ class "tag is-warning", type_ "button", Attr.attribute "aria-pressed" (boolean arrangement.waiting), onClick wait ] [ text (words.toApprove proposed) ] ]
 
                     else
                         []
