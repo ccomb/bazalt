@@ -30,13 +30,13 @@ An event, a commitment or a contract can have a **status**:
 
 | status | said by | counted |
 |---|---|---|
-| proposed | the message that enters the item | no |
+| proposed | the message that writes the item | no |
 | validated | a person, afterwards | yes |
 | cancelled | a person, afterwards | no |
-| auto | the message that enters the item | yes |
+| auto | the message that writes the item | yes |
 
-No message can say an item is born validated or cancelled, and no later
-fact can say it is proposed or auto.
+No message can say an item is born validated or cancelled, and no fact
+can say an item is proposed or auto: the message that writes the item does.
 
 An item that has none counts, as every item did before.
 
@@ -77,6 +77,14 @@ An item that has none counts, as every item did before.
   and the event: validating the event validates the three, and their
   contract if it is proposed too. A yes to a volume does not carry the
   calls made within it. A contract is cancelled with its commitments.
+- **An answer holds for what the person saw.** The assistant, trusted to
+  enter as auto, records a payment of 200 €, and the accountant says yes. It
+  then writes that payment again as 2,000 €: the payment counts for 2,000 €,
+  and is auto again, to be checked. So is an item the accountant entered
+  and the assistant writes again. Writing an item again never changes whether
+  it counts: what was refused stays refused when it is written again as auto,
+  waits again when it is written again as proposed, and what waits still
+  waits. An item written again without a change keeps its answer.
 - **A table says whether it shows what waits for a yes.** The importer
   has a signed order of 3,000 kg and the contract of the ice-cream maker,
   5,000 kg, still proposed. The table of every day shows the order alone.
@@ -143,6 +151,10 @@ person, not the two stages in which every fact is checked
 - **The same status holds for every party.** The invoice the carrier
   sent, not yet checked by the importer, does not count for the carrier
   either.
+- **What an assistant changes around an item is not listed.** One that
+  enters as auto can also give an item a figure, put it in a group, say what
+  it fulfils or take it back: this counts at once, and the item is not listed
+  to be checked for it.
 - **A cost already split is not split again** when an event that moved a
   lot is validated or cancelled afterwards.
 - **The studio counts everything**: it does not read the statuses.

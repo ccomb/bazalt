@@ -197,7 +197,8 @@ listStatuses =
                 "List the events, the commitments and the contracts a fact gave a status to: \"proposed\" waits for validate_item or cancel_item, \
                 \\"auto\" was entered to count without waiting for a person, \"validated\" and \"cancelled\" got their answer. \
                 \\"counts\" says whether the views count the item: the validated and the auto, and a commitment only if its contract, the commitment it is exchanged for and the one it is made within count too. \
-                \\"entered_by\" and \"entered_at\" say who entered an item born \"proposed\" or \"auto\", when the interface named an agent, and at what instant: they stay after the answer. \
+                \\"entered_by\" and \"entered_at\" say who last wrote an item as \"proposed\" or \"auto\", when the interface named an agent, and at what instant: they stay after the answer. \
+                \An item that counts, written again otherwise as auto, is \"auto\" again, whoever entered it and whatever was answered: a yes is given to what a person saw. \
                 \\"moves\" says what an event moved or a commitment promises: who provides, who receives, what, how much, and the \"day\" it happened or is due. A contract has none. A \"quantity\" that cannot be computed is absent, and \"problems\" says why. What the terms of a contract add to a price is not in it: the schedule gives the whole. \
                 \\"contracts\" names what the item belongs to: a contract itself, a commitment its contract, an event those of the commitments it fulfils. It is empty for a delivery nobody promised, and when what the item names is not in the journal, which \"problems\" says too. \
                 \\"to_check\" keeps only what still needs a person: what waits for a yes, and what was entered as auto and counts. An item that cannot count any more, since what it needs was cancelled, is not kept. \

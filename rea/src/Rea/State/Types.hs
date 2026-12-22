@@ -109,7 +109,7 @@ data State = State
     , statuses :: Map UUID Status
     -- ^ the status of the items a fact gave one to (ADR 0035); an item that is not here counts
     , entered :: Map UUID Entered
-    -- ^ who entered the items born with a status, and when
+    -- ^ who last wrote the items a message gave a status to, and when
     , backward :: Backward
     -- ^ what the commitments and the fulfilments above say, read from the other end
     }
@@ -139,8 +139,8 @@ is above it, which is the type of an entity and the parent of a type.
 data Entry = Entry {kind :: Type, above :: Maybe UUID}
     deriving (Eq, Show)
 
-{- | Who entered an item born with a status, when the interface knew it, and
-when: what a person who checks it asks first.
+{- | Who last wrote an item by a message that gave it a status, when the
+interface knew it, and when: what a person who checks it asks first.
 -}
 data Entered = Entered {by :: Maybe UUID, at :: POSIXTime}
     deriving (Eq, Show)

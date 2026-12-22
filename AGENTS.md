@@ -231,7 +231,9 @@ write as any agent, so it listens on localhost unless `--host` says
 otherwise. The proxy can also say, in the header `X-Bazalt-Status`, that what
 this agent enters is `proposed` or `auto` (`docs/adr/0035`): each message
 of its request carries that status, and an event, a commitment or a
-contract it adds is born with it. Every query reads the state without what
+contract it adds is born with it. Written again otherwise by such a message, an
+item takes its status, so that a person checks it again, unless that would change
+whether it counts. Every query reads the state without what
 is proposed or cancelled (`Rea.Status.counted`); a command decides on that
 state and what its input names, with everything that waits for a yes when
 its caller enters as proposed. `read_table` is given the whole state:
@@ -383,7 +385,9 @@ event fulfils, and nothing else of it.
 (`docs/adr/0035`), and writes no status. A cost already split is not split
 again when an event that moved a lot is validated or cancelled afterwards.
 A status has no day: a table read as of a past day uses the status of
-today. The command line of the gateway cannot enter as proposed or auto. An
+today. What an assistant that enters as auto changes around an item (a
+figure, a group, what it fulfils, its removal) counts at once and is listed
+nowhere to be checked. The command line of the gateway cannot enter as proposed or auto. An
 agent whose entries are proposed can enter a resource, an agent, a
 process or a group, which have no status and count at once, but cannot give one a
 figure or put it in a group, nor name the first item of a kind, which sets
