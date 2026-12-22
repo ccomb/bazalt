@@ -32,4 +32,10 @@ suite =
             \_ -> at "?as_of=2026-05-31#t1/c1" |> Maybe.map (Address.onDay "2026-06-30") |> Expect.equal (Just "/?as_of=2026-06-30#t1/c1")
         , test "comes back to today and keeps the table read" <|
             \_ -> at "?as_of=2026-05-31#t1" |> Maybe.map (Address.onDay "") |> Expect.equal (Just "/#t1")
+        , test "speaks another language and keeps the table and the day" <|
+            \_ -> at "?as_of=2026-05-31#t1/c1" |> Maybe.map (Address.speaking "fr") |> Expect.equal (Just "/?as_of=2026-05-31&lang=fr#t1/c1")
+        , test "moves to another day and keeps the language" <|
+            \_ -> at "?lang=fr#t1" |> Maybe.map (Address.onDay "2026-06-30") |> Expect.equal (Just "/?as_of=2026-06-30&lang=fr#t1")
+        , test "asks nothing of the reading service in a language" <|
+            \_ -> at "?lang=fr#t1" |> Maybe.andThen Address.reading |> Expect.equal (Just "/api/tables/t1")
         ]

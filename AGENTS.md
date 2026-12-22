@@ -287,7 +287,11 @@ them all at once. While a search leaves rows out, no total is shown, since
 the page adds nothing up.
 The day the tables are read as of, when it is not today, is in the address
 of the page after its `?`: a link to a table names only what follows the
-`#`, so the day stays from one table to the next.
+`#`, so the day stays from one table to the next. So is the language, when
+its reader chose another than that of the browser. The words the page says
+by itself are in `Words.elm`, one value per language, so that none can lack
+a word: write no sentence elsewhere in the page. The names and the headings
+come from the journal, and the sentences of the gateway are in English only.
 
 **What `rules` checks**: each fact against the state of the facts accepted
 before it, in the order the store received them, without the events, the

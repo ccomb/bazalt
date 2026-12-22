@@ -107,9 +107,11 @@ suite =
                     |> Expect.equal False
         , test "an amount keeps every digit, in threes, with the decimals its column needs" <|
             \_ ->
-                [ Column.digits 0 21600, Column.digits 2 7.2, Column.digits 0 1.164, Column.digits 0 -910.8, Column.digits 0 999, Column.digits 0 1234567 ]
+                [ Column.digits "." 0 21600, Column.digits "." 2 7.2, Column.digits "." 0 1.164, Column.digits "." 0 -910.8, Column.digits "." 0 999, Column.digits "." 0 1234567 ]
                     |> List.map (String.replace "\u{202F}" "_")
                     |> Expect.equal [ "21_600", "7.20", "1.164", "−910.8", "999", "1_234_567" ]
+        , test "the mark before the decimals is that of the language" <|
+            \_ -> Column.digits "," 2 7.2 |> Expect.equal "7,20"
         , test "an amount too large for its digits to be written one by one is left as it is" <|
-            \_ -> Column.digits 2 1.5e21 |> Expect.equal "1.5e+21"
+            \_ -> Column.digits "." 2 1.5e21 |> Expect.equal "1.5e+21"
         ]

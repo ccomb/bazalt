@@ -10,6 +10,7 @@ import Html exposing (Html, a, button, details, div, input, li, p, span, summary
 import Html.Attributes as Attr exposing (class, classList, colspan, href, type_, value)
 import Html.Events exposing (onClick, onInput)
 import Sheet exposing (Cell(..), Gathered, Opened, Row, Sheet, Status(..), Total)
+import Words exposing (Words)
 
 
 {-| The address of the table a row opens.
@@ -19,17 +20,17 @@ opening opened =
     "#" ++ opened.table ++ "/" ++ opened.with
 
 
-waiting : Html msg
-waiting =
-    div [ class "skeleton-lines", Attr.attribute "aria-label" "Loading" ] (List.repeat 4 (div [] []))
+waiting : Words -> Html msg
+waiting words =
+    div [ class "skeleton-lines", Attr.attribute "aria-label" words.loading ] (List.repeat 4 (div [] []))
 
 
 {-| What a table says in a few lines: the last total of each group, or every
 total of a table in one group, how many rows it holds, and what asks for
 attention.
 -}
-glance : Sheet -> Html msg
-glance sheet =
+glance : Words -> Sheet -> Html msg
+glance words sheet =
     let
         totalled =
             Column.columns sheet |> List.filter (\column -> List.any (totalsOf column >> List.isEmpty >> not) sheet.groups)
@@ -39,7 +40,7 @@ glance sheet =
                 [ span [] [ text name ], div [ class "has-text-right" ] totals ]
 
         amounts column =
-            totalsOf column >> List.map (\total -> div [] [ counted Beside column total ])
+            totalsOf column >> List.map (\total -> div [] [ counted words Beside column total ])
 
         lines =
             case ( sheet.groups, List.reverse totalled ) of
@@ -50,9 +51,9 @@ glance sheet =
 
                 ( groups, last :: _ ) ->
                     p [ class "quiet is-size-7 mb-1" ] [ text last.name ]
-                        :: List.map (\group -> line (Maybe.map Arrange.words group.by |> Maybe.withDefault "") (amounts last group)) (List.take few groups)
+                        :: List.map (\group -> line (Maybe.map (Words.cell words) group.by |> Maybe.withDefault "") (amounts last group)) (List.take few groups)
                         ++ (if List.length groups > few then
-                                [ p [ class "quiet is-size-7" ] [ text ("and " ++ String.fromInt (List.length groups - few) ++ " more") ] ]
+                                [ p [ class "quiet is-size-7" ] [ text (words.more (List.length groups - few)) ] ]
 
                             else
                                 []
@@ -67,9 +68,9 @@ glance sheet =
     div []
         [ div [ class "mb-3" ] lines
         , div [ class "tags" ]
-            (span [ class "tag" ] [ text (count (List.length (List.concatMap .rows sheet.groups)) "row") ]
+            (span [ class "tag" ] [ text (words.rows (List.length (List.concatMap .rows sheet.groups))) ]
                 :: (if proposed > 0 then
-                        [ span [ class "tag is-warning" ] [ text (String.fromInt proposed ++ " to approve") ] ]
+                        [ span [ class "tag is-warning" ] [ text (words.toApprove proposed) ] ]
 
                     else
                         []
@@ -78,7 +79,7 @@ glance sheet =
                         []
 
                     else
-                        [ span [ class "tag is-danger is-light" ] [ text (count (List.length sheet.problems) "problem") ] ]
+                        [ span [ class "tag is-danger is-light" ] [ text (words.problems (List.length sheet.problems)) ] ]
                    )
             )
         ]
@@ -105,21 +106,6 @@ boolean yes =
         "false"
 
 
-{-| So many of something, in the plural when there is not one of them.
--}
-count : Int -> String -> String
-count n noun =
-    String.fromInt n
-        ++ " "
-        ++ noun
-        ++ (if n == 1 then
-                ""
-
-            else
-                "s"
-           )
-
-
 waitingRows : Sheet -> Int
 waitingRows sheet =
     List.concatMap .rows sheet.groups |> List.filter (.cells >> List.member (Stands Proposed)) |> List.length
@@ -127,14 +113,14 @@ waitingRows sheet =
 
 {-| What could not be computed, above the figures it is missing from.
 -}
-problems : List String -> Html msg
-problems sentences =
+problems : Words -> List String -> Html msg
+problems words sentences =
     if List.isEmpty sentences then
         text ""
 
     else
         details [ class "message is-warning mb-4" ]
-            [ summary [ class "message-body is-clickable py-3" ] [ text (count (List.length sentences) "problem" ++ ": some figures are missing or to check") ]
+            [ summary [ class "message-body is-clickable py-3" ] [ text (words.problemsBelow (List.length sentences)) ]
             , div [ class "message-body content pt-0" ] [ ul [ class "mt-0" ] (List.map (\sentence -> li [] [ text sentence ]) sentences) ]
             ]
 
@@ -142,11 +128,11 @@ problems sentences =
 {-| The table, with what to look for in it. Its totals are those of all its
 rows: they are not shown while some are left out.
 -}
-table : { search : String -> msg, sort : Int -> msg } -> Arrangement -> Sheet -> Html msg
-table { search, sort } arrangement sheet =
+table : Words -> { search : String -> msg, sort : Int -> msg } -> Arrangement -> Sheet -> Html msg
+table words { search, sort } arrangement sheet =
     let
         kept =
-            Arrange.arrange arrangement sheet.groups
+            Arrange.arrange (Words.cell words) arrangement sheet.groups
 
         size groups =
             List.sum (List.map (.rows >> List.length) groups)
@@ -162,7 +148,7 @@ table { search, sort } arrangement sheet =
 
         -- asked for twice, what waits for a yes is no longer searched
         waits =
-            Arrange.words (Stands Proposed)
+            words.status Proposed
 
         toggled word =
             if arrangement.search == word then
@@ -173,19 +159,19 @@ table { search, sort } arrangement sheet =
     in
     div []
         [ div [ class "bar mb-3" ]
-            ([ input [ class "input is-small", Attr.style "max-width" "20rem", type_ "search", Attr.placeholder "Search in this table", Attr.attribute "aria-label" "Search in this table", value arrangement.search, onInput search ] []
+            ([ input [ class "input is-small", Attr.style "max-width" "20rem", type_ "search", Attr.placeholder words.search, Attr.attribute "aria-label" words.search, value arrangement.search, onInput search ] []
              , span [ class "quiet is-size-7", Attr.attribute "role" "status" ]
                 [ text
                     (if whole then
-                        count (size sheet.groups) "row"
+                        words.rows (size sheet.groups)
 
                      else
-                        String.fromInt (size kept) ++ " of " ++ count (size sheet.groups) "row" ++ ", totals hidden"
+                        words.kept (size kept) (size sheet.groups)
                     )
                 ]
              ]
                 ++ (if proposed > 0 then
-                        [ button [ class "tag is-warning", type_ "button", Attr.attribute "aria-pressed" (boolean (arrangement.search == waits)), onClick (search (toggled waits)) ] [ text (String.fromInt proposed ++ " to approve") ] ]
+                        [ button [ class "tag is-warning", type_ "button", Attr.attribute "aria-pressed" (boolean (arrangement.search == waits)), onClick (search (toggled waits)) ] [ text (words.toApprove proposed) ] ]
 
                     else
                         []
@@ -195,15 +181,15 @@ table { search, sort } arrangement sheet =
             (thead []
                 [ tr []
                     (withUnit layout
-                        (th [ Attr.attribute "scope" "col", class "is-hidden-mobile" ] [ span [ class "unit ml-0" ] [ text "Counted in" ] ])
+                        (th [ Attr.attribute "scope" "col", class "is-hidden-mobile" ] [ span [ class "unit ml-0" ] [ text words.countedIn ] ])
                         (heading sort arrangement)
                     )
                 ]
-                :: List.map (gathered whole layout) kept
+                :: List.map (gathered words whole layout) kept
                 ++ (case ( whole, sheet.groups ) of
                         ( True, [ only ] ) ->
                             if only.by == Nothing && List.length only.rows > 1 && not (List.all List.isEmpty only.totals) then
-                                [ tfoot [] [ tr [] (withUnit layout (td [ class "kept is-hidden-mobile" ] (unitsUnder only)) (\column -> td [ class "counted", headed column ] (stacked layout column only))) ] ]
+                                [ tfoot [] [ tr [] (withUnit layout (td [ class "kept is-hidden-mobile" ] (unitsUnder only)) (\column -> td [ class "counted", headed column ] (stacked words layout column only))) ] ]
 
                             else
                                 []
@@ -327,8 +313,8 @@ heading sort arrangement column =
 rows. When the first column already counts, the totals take the next line:
 the title would stand in the place of its own.
 -}
-gathered : Bool -> Layout -> Gathered -> Html msg
-gathered whole layout group =
+gathered : Words -> Bool -> Layout -> Gathered -> Html msg
+gathered words whole layout group =
     let
         spanned =
             leading layout.columns
@@ -359,7 +345,7 @@ gathered whole layout group =
                     Nothing ->
                         []
                  )
-                    ++ [ text (Maybe.map Arrange.words group.by |> Maybe.withDefault "") ]
+                    ++ [ text (Maybe.map (Words.cell words) group.by |> Maybe.withDefault "") ]
                 )
 
         -- the title stands for the columns it spans, the unit is the first after it
@@ -367,7 +353,7 @@ gathered whole layout group =
             { layout | columns = List.drop spanned layout.columns }
 
         totals =
-            withUnit after (td [ class "kept is-hidden-mobile" ] (ifWhole (unitsUnder group))) (\column -> td [ class "counted", headed column ] (ifWhole (stacked layout column group)))
+            withUnit after (td [ class "kept is-hidden-mobile" ] (ifWhole (unitsUnder group))) (\column -> td [ class "counted", headed column ] (ifWhole (stacked words layout column group)))
     in
     tbody []
         ((if group.by == Nothing then
@@ -379,15 +365,15 @@ gathered whole layout group =
           else
             [ tr [ class "gathers" ] [ title ], tr [ class "gathers" ] totals ]
          )
-            ++ List.map (row_ layout) group.rows
+            ++ List.map (row_ words layout) group.rows
         )
 
 
 {-| A row that opens a table does it wherever it is clicked: the link of its
 first filled cell covers it.
 -}
-row_ : Layout -> Row -> Html msg
-row_ layout row =
+row_ : Words -> Layout -> Row -> Html msg
+row_ words layout row =
     let
         cellOf column =
             Column.at column.index row |> Maybe.withDefault Blank
@@ -401,7 +387,7 @@ row_ layout row =
             (\column ->
                 let
                     ( kind, said ) =
-                        view layout column row (cellOf column)
+                        view words layout column row (cellOf column)
                 in
                 td [ class kind, headed column ]
                     (case row.opens of
@@ -428,11 +414,11 @@ headed column =
 
 {-| A cell, and the class of the place it stands in.
 -}
-view : Layout -> Column -> Row -> Cell -> ( String, List (Html msg) )
-view layout column row cell =
+view : Words -> Layout -> Column -> Row -> Cell -> ( String, List (Html msg) )
+view words layout column row cell =
     case cell of
         Counts total ->
-            ( "counted", [ counted (unitPlace layout (Column.isUnitTold column row total)) column total ] )
+            ( "counted", [ counted words (unitPlace layout (Column.isUnitTold column row total)) column total ] )
 
         Stands status ->
             ( "kept"
@@ -452,7 +438,7 @@ view layout column row cell =
                                 "tag is-info is-light"
                         )
                     ]
-                    [ text (Arrange.words cell) ]
+                    [ text (Words.cell words cell) ]
               ]
             )
 
@@ -460,26 +446,26 @@ view layout column row cell =
             ( "", [] )
 
         OnDay _ ->
-            ( "kept", [ text (Arrange.words cell) ] )
+            ( "kept", [ text (Words.cell words cell) ] )
 
         InMonth _ ->
-            ( "kept", [ text (Arrange.words cell) ] )
+            ( "kept", [ text (Words.cell words cell) ] )
 
         Names _ ->
-            ( "", [ text (Arrange.words cell) ] )
+            ( "", [ text (Words.cell words cell) ] )
 
 
 {-| The totals of a group, one under the other when they are of several
 units. Without any the cell is left empty: a phone does not show it.
 -}
-stacked : Layout -> Column -> Gathered -> List (Html msg)
-stacked layout column group =
+stacked : Words -> Layout -> Column -> Gathered -> List (Html msg)
+stacked words layout column group =
     case totalsOf column group of
         [] ->
             []
 
         totals ->
-            [ div [] (List.map (\total -> div [] [ counted (unitPlace layout (column.unit /= Nothing)) column total ]) totals) ]
+            [ div [] (List.map (\total -> div [] [ counted words (unitPlace layout (column.unit /= Nothing)) column total ]) totals) ]
 
 
 {-| Where the unit of an amount is written: beside it, beside it on a phone
@@ -505,14 +491,14 @@ unitPlace layout told =
 
 {-| An amount: below zero it stands out, at zero it steps back.
 -}
-counted : UnitPlace -> Column -> Total -> Html msg
-counted place column total =
+counted : Words -> UnitPlace -> Column -> Total -> Html msg
+counted words place column total =
     let
         unit more =
             [ span [ class ("unit" ++ more) ] [ text total.unit.name ] ]
     in
     span [ classList [ ( "has-text-danger", total.amount < 0 ), ( "quiet", total.amount == 0 ) ] ]
-        (text (Column.digits (Column.decimals column total.unit) total.amount)
+        (text (Column.digits words.mark (Column.decimals column total.unit) total.amount)
             :: (case place of
                     Beside ->
                         unit ""
