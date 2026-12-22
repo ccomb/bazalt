@@ -1,6 +1,6 @@
 # 0034. A table shown to a client is configuration over a view
 
-Date: 2026-12-11. Status: proposed. Amends [ADR 0001](0001-ontology-and-capabilities.md). Applies [ADR 0017](0017-views-in-the-gateway.md) and [ADR 0015](0015-flow-direction-depends-on-viewer.md).
+Date: 2026-12-11. Status: proposed. Amends [ADR 0001](0001-ontology-and-capabilities.md). Applies [ADR 0017](0017-views-in-the-gateway.md) and [ADR 0015](0015-flow-direction-depends-on-viewer.md). Amended by [ADR 0039](0039-one-service-to-read-check-and-enter.md): the reading service is also to write what a person approves or enters.
 
 ## Context
 

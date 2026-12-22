@@ -5,7 +5,8 @@ Date: 2026-11-04. Status: accepted, amended by
 library, not by a capability, and by
 [ADR 0034](0034-a-table-is-configuration-over-a-view.md): what a client
 only reads is shown by one service for every client, which keeps no
-journal.
+journal, and by [ADR 0039](0039-one-service-to-read-check-and-enter.md):
+a client also enters its facts there, unless it must do so offline.
 
 ## Context
 
