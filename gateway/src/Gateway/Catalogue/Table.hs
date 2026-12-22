@@ -234,7 +234,8 @@ addTable =
                 \and without it nothing is totalled. A volume the agent is party to by one of its calls only is listed without \"way\", with no \"partner\", \
                 \and named among the problems with one. \
                 \\"opens\", in \"schedule\" and in \"follow_ups\", is the table a row opens: one made with \"contract_at_reading\", read with the contract of the row \
-                \(a line of what is due opens where its contract stands). A row in no contract opens nothing. \
+                \(a line of what is due opens where its contract stands). A row in no contract opens nothing, \
+                \nor does one whose contract waits for a yes, unless the table to open is made with \"proposed_too\". \
                 \\"statement\" is one row per other agent (\"partner\"), resource type and way, as statement gives them: what is \"promised\" between the two, \
                 \\"settled\", \"remaining\", and \"unpromised\", which is what was handed over beyond any promise (a payment in excess). \
                 \It keeps rows by \"way\", \"partner_within\" and \"resource_type_within\" as \"schedule\" does, and with \"open_only\": true \
