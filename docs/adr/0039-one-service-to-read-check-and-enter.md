@@ -18,9 +18,10 @@ The workbook of the importer has three kinds of sheets. In some it says its
 products, its price conditions and its taxes, once. In others it enters what
 happens. The last ones compute what it reads. The studio does the first job,
 and the reading service the last
-([ADR 0034](0034-a-table-is-configuration-over-a-view.md)). Nothing lets a
-person do the second: only the operations of the gateway do, which an
-assistant calls.
+([ADR 0034](0034-a-table-is-configuration-over-a-view.md)). For the second a
+person has only the pages of the studio, made to configure, in the words of
+the ontology and not in those of the importer. The operations of the gateway
+do it for an assistant.
 
 Two decisions stand in the way. The reading service writes no fact. And an
 interface where facts are entered is built for its client and keeps its own
@@ -42,16 +43,23 @@ with the first form.
 **What the service can write is a closed list**, as what it can read is. It
 starts with the yes and the no of
 [ADR 0035](0035-what-is-proposed-waits-for-a-yes.md). A browser names an
-operation of the list, never any other of the gateway.
+operation of the list, never any other of the gateway, and so does a form.
 
 **It writes for a person it is told of, and for nobody else.** The proxy in
 front of it says which agent makes each request, as it does in front of the
 gateway, and the fact carries that author. A request that names no one can
-only read. The agent the tables are read for stays the one the service was
-started for.
+only read. The status the proxy gives with that agent follows too: an
+assistant named without it could say yes to its own entries, since nothing
+else tells it from a person. The agent the tables are read for stays the one
+the service was started for.
 
 **What an assistant entered is listed for a person to check**, with who
-entered it and when, whether it counts already or waits for a yes.
+entered it and when, whether it counts already or waits for a yes. A yes
+carries what the item needs to count, but a no carries less: the engine
+refuses a no to the contract of the carrier while the freight carried fulfils
+it. The accountant says no to the amount owed alone, or to the freight and
+then to its contract. The list says what an item is held by, so that a person
+knows what to refuse first.
 
 **It needs the engine to be within reach.** It keeps no journal: a fact that
 cannot be sent is refused with its reason, and what was typed stays on the
@@ -68,7 +76,8 @@ writes for no one it is not told of keeps most of the first advantage.
 
 ## Consequences
 
-Two clients differ by their journal and by nothing else, entry included.
+The program is the same for two clients, entry included: what differs is
+their journal.
 
 The proxy matters more than before: whoever reaches the service with the name
 of a person writes as that person. The service must be reached through the
