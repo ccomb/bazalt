@@ -1,4 +1,4 @@
-module Arrange exposing (Arrangement, Direction(..), arrange, asGiven, directionOf, searching, sortedBy, words)
+module Arrange exposing (Arrangement, Direction(..), arrange, asGiven, directionOf, searching, sortedBy)
 
 {-| How its reader looks through a table: the rows that hold what is
 searched, in the order of a column. Nothing is computed, so the totals stay
@@ -6,7 +6,7 @@ those of the whole table.
 -}
 
 import Column
-import Sheet exposing (Cell(..), Gathered, Row, Status(..))
+import Sheet exposing (Cell(..), Gathered, Row)
 
 
 type Direction
@@ -65,35 +65,36 @@ directionOf column arrangement =
             )
 
 
-{-| The rows kept, sorted within their group. A group none of whose rows is
-kept is left out, and one that is searched by its own name keeps them all.
+{-| The rows kept, sorted within their group, given what each cell says. A
+group none of whose rows is kept is left out, and one that is searched by its
+own name keeps them all.
 -}
-arrange : Arrangement -> List Gathered -> List Gathered
-arrange arrangement groups =
+arrange : (Cell -> String) -> Arrangement -> List Gathered -> List Gathered
+arrange said arrangement groups =
+    let
+        holds =
+            said >> plain >> String.contains (unpadded (plain arrangement.search))
+    in
     groups
         |> List.map
             (\group ->
-                if Maybe.withDefault False (Maybe.map (holds arrangement) group.by) then
+                if Maybe.withDefault False (Maybe.map holds group.by) then
                     group
 
                 else
-                    { group | rows = List.filter (\row -> List.any (holds arrangement) row.cells) group.rows }
+                    { group | rows = List.filter (\row -> List.any holds row.cells) group.rows }
             )
         |> List.filter (\group -> not (List.isEmpty group.rows))
-        |> List.map (\group -> { group | rows = sorted arrangement.by group.rows })
-
-
-holds : Arrangement -> Cell -> Bool
-holds arrangement cell =
-    String.contains (unpadded (plain arrangement.search)) (plain (words cell))
+        |> List.map (\group -> { group | rows = sorted said arrangement.by group.rows })
 
 
 {-| What is compared: neither the case nor the spaces count, so that 21 600
-is found as it is shown and as it is typed.
+is found as it is shown and as it is typed, and a decimal mark is a point or a
+comma, whatever the language.
 -}
 plain : String -> String
 plain =
-    String.toLower >> String.words >> String.concat >> String.replace "\u{202F}" "" >> String.replace "−" "-"
+    String.toLower >> String.words >> String.concat >> String.replace "\u{202F}" "" >> String.replace "−" "-" >> String.replace "," "."
 
 
 {-| The decimals a column adds to line up are not part of the amount: 7.20 is
@@ -110,8 +111,8 @@ unpadded search =
 
 {-| An empty cell comes last, whatever the direction.
 -}
-sorted : Maybe ( Int, Direction ) -> List Row -> List Row
-sorted by rows =
+sorted : (Cell -> String) -> Maybe ( Int, Direction ) -> List Row -> List Row
+sorted said by rows =
     case by of
         Nothing ->
             rows
@@ -125,7 +126,7 @@ sorted by rows =
                     List.partition (cellOf >> (==) Blank) rows
 
                 upward =
-                    List.sortBy (cellOf >> rank) filled
+                    List.sortBy (cellOf >> rank said) filled
             in
             (case direction of
                 Upward ->
@@ -137,60 +138,26 @@ sorted by rows =
                 ++ empty
 
 
-{-| Amounts are compared within a unit: kilos are neither more nor less than euros.
+{-| Amounts are compared within a unit: kilos are neither more nor less than
+euros. A day and a month are compared as the gateway writes them, year first.
 -}
-rank : Cell -> ( String, Float )
-rank cell =
+rank : (Cell -> String) -> Cell -> ( String, Float )
+rank said cell =
     case cell of
         Blank ->
             ( "", 0 )
 
-        OnDay _ ->
-            ( words cell, 0 )
+        OnDay day ->
+            ( day, 0 )
 
-        InMonth _ ->
-            ( words cell, 0 )
+        InMonth month ->
+            ( month, 0 )
 
-        Names _ ->
-            ( String.toLower (words cell), 0 )
+        Names item ->
+            ( String.toLower item.name, 0 )
 
         Counts total ->
             ( total.unit.name, total.amount )
 
         Stands _ ->
-            ( words cell, 0 )
-
-
-{-| What a cell says, as it is searched for: an amount as a person types it.
--}
-words : Cell -> String
-words cell =
-    case cell of
-        Blank ->
-            ""
-
-        OnDay day ->
-            day
-
-        InMonth month ->
-            month
-
-        Names item ->
-            item.name
-
-        Counts total ->
-            String.fromFloat total.amount ++ " " ++ total.unit.name
-
-        Stands status ->
-            case status of
-                Proposed ->
-                    "proposed"
-
-                Validated ->
-                    "validated"
-
-                Cancelled ->
-                    "cancelled"
-
-                Auto ->
-                    "auto"
+            ( said cell, 0 )

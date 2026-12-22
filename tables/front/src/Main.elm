@@ -18,12 +18,25 @@ import Json.Decode as Decode exposing (Decoder)
 import Look
 import Sheet exposing (Listed, Sheet)
 import Url exposing (Url)
+import Words exposing (Words)
 
 
 type Remote a
     = Loading
-    | Failed String
+    | Failed Failure
     | Got a
+
+
+{-| Why nothing can be shown. It is said when it is shown, in the language of
+the page, but for a refusal: that one comes with its sentence.
+-}
+type Failure
+    = Refused String
+    | Unreadable String
+    | Answered Int
+    | NotAnAddress String
+    | Late
+    | Unreachable
 
 
 {-| What the address asks for is read again at each move, and nothing else is
@@ -32,6 +45,9 @@ kept: a table is never shown older than its page.
 type alias Model =
     { key : Nav.Key
     , url : Url
+
+    -- the languages of the browser, the preferred one first
+    , browser : List String
     , tables : Remote (List Listed)
     , sheets : Dict String (Remote Sheet)
     , agent : Maybe String
@@ -48,8 +64,8 @@ type alias From =
 
 
 type Msg
-    = Listed (Result String (List Listed))
-    | Read String (Result String Sheet)
+    = Listed (Result Failure (List Listed))
+    | Read String (Result Failure Sheet)
     | Picked String
     | Searched String
     | Sorted Int
@@ -59,16 +75,23 @@ type Msg
     | Moved Url
 
 
-main : Program () Model Msg
+main : Program (List String) Model Msg
 main =
     Browser.application
-        { init = \_ url key -> reload { key = key, url = url, tables = Loading, sheets = Dict.empty, agent = Nothing, from = Nothing, arrangement = Arrange.asGiven, menu = False }
+        { init = \browser url key -> reload { key = key, url = url, browser = browser, tables = Loading, sheets = Dict.empty, agent = Nothing, from = Nothing, arrangement = Arrange.asGiven, menu = False }
         , update = update
         , view = \model -> { title = titleOf model, body = [ view model ] }
         , subscriptions = \_ -> Sub.none
         , onUrlRequest = Clicked
         , onUrlChange = Moved
         }
+
+
+{-| The words of the page: in the language chosen, or in that of the browser.
+-}
+wordsOf : Model -> Words
+wordsOf model =
+    Words.spoken (Maybe.withDefault [] (Maybe.map List.singleton (Address.language model.url)) ++ model.browser)
 
 
 reload : Model -> ( Model, Cmd Msg )
@@ -123,7 +146,7 @@ shown model =
 
 titleOf : Model -> String
 titleOf model =
-    shown model |> Maybe.andThen got |> Maybe.map .name |> Maybe.withDefault "Tables"
+    shown model |> Maybe.andThen got |> Maybe.map .name |> Maybe.withDefault (wordsOf model).tables
 
 
 got : Remote a -> Maybe a
@@ -190,8 +213,17 @@ update msg model =
 
         Moved url ->
             if url.fragment == model.url.fragment then
-                -- another day of the same table: its reader keeps on looking for the same thing
-                open { model | url = url }
+                -- another day of the same table: its reader keeps on looking for the same thing, unless it is looked for in other words
+                open
+                    { model
+                        | url = url
+                        , arrangement =
+                            if Address.language url == Address.language model.url then
+                                model.arrangement
+
+                            else
+                                Arrange.asGiven
+                    }
 
             else
                 open { model | url = url, from = origin url model, arrangement = Arrange.asGiven, menu = False }
@@ -215,19 +247,19 @@ origin url model =
     Maybe.map2 from model.url.fragment (Maybe.andThen got (shown model)) |> Maybe.andThen identity
 
 
-remote : Result String a -> Remote a
+remote : Result Failure a -> Remote a
 remote result =
     case result of
         Ok a ->
             Got a
 
-        Err why ->
-            Failed why
+        Err failure ->
+            Failed failure
 
 
 {-| Ask the reading service, and keep the sentence of its refusal.
 -}
-get : String -> Decoder a -> (Result String a -> Msg) -> Cmd Msg
+get : String -> Decoder a -> (Result Failure a -> Msg) -> Cmd Msg
 get url decoder toMsg =
     Http.get
         { url = url
@@ -236,27 +268,53 @@ get url decoder toMsg =
                 (\response ->
                     case response of
                         Http.GoodStatus_ _ body ->
-                            Decode.decodeString decoder body |> Result.mapError (\e -> "The answer of the reading service cannot be read. " ++ Decode.errorToString e)
+                            Decode.decodeString decoder body |> Result.mapError (Decode.errorToString >> Unreadable)
 
                         Http.BadStatus_ meta body ->
-                            Err (Decode.decodeString Sheet.errorDecoder body |> Result.withDefault ("The reading service answered with the status " ++ String.fromInt meta.statusCode ++ "."))
+                            Err (Decode.decodeString Sheet.errorDecoder body |> Result.map Refused |> Result.withDefault (Answered meta.statusCode))
 
                         Http.BadUrl_ bad ->
-                            Err ("This address cannot be asked for: " ++ bad)
+                            Err (NotAnAddress bad)
 
                         Http.Timeout_ ->
-                            Err "The reading service did not answer in time."
+                            Err Late
 
                         Http.NetworkError_ ->
-                            Err "The reading service cannot be reached."
+                            Err Unreachable
                 )
         }
 
 
+why : Words -> Failure -> String
+why words failure =
+    case failure of
+        Refused sentence ->
+            sentence
+
+        Unreadable details ->
+            words.unreadable details
+
+        Answered status ->
+            words.answered status
+
+        NotAnAddress address ->
+            words.notAnAddress address
+
+        Late ->
+            words.late
+
+        Unreachable ->
+            words.unreachable
+
+
 view : Model -> Html Msg
 view model =
-    div [ class "panes" ]
-        [ viewMenu model
+    let
+        words =
+            wordsOf model
+    in
+    div [ class "panes", Attr.lang words.code ]
+        [ viewMenu words model
         , -- a page of its own per address, so that each one opens at its top
           Keyed.node "main"
             []
@@ -264,18 +322,18 @@ view model =
               , div []
                     (case shown model of
                         Nothing ->
-                            viewGlance model
+                            viewGlance words model
 
                         Just state ->
-                            viewOpened model state
+                            viewOpened words model state
                     )
               )
             ]
         ]
 
 
-viewMenu : Model -> Html Msg
-viewMenu model =
+viewMenu : Words -> Model -> Html Msg
+viewMenu words model =
     let
         entry address name =
             li []
@@ -291,32 +349,36 @@ viewMenu model =
                     [ text name ]
                 ]
     in
-    nav [ class "menu", Attr.attribute "aria-label" "Tables" ]
+    nav [ class "menu", Attr.attribute "aria-label" words.tables ]
         [ div [ class "is-flex is-align-items-center is-justify-content-space-between" ]
-            [ p [ class "has-text-weight-bold px-3" ] [ text (Maybe.withDefault "Tables" model.agent) ]
-            , button [ class "button is-small is-hidden-tablet", type_ "button", onClick Unfolded, Attr.attribute "aria-expanded" (Look.boolean model.menu) ] [ text "Menu" ]
+            [ p [ class "has-text-weight-bold px-3" ] [ text (Maybe.withDefault words.tables model.agent) ]
+            , button [ class "button is-small is-hidden-tablet", type_ "button", onClick Unfolded, Attr.attribute "aria-expanded" (Look.boolean model.menu) ] [ text words.menu ]
             ]
         , ul [ class "menu-list mt-4", classList [ ( "is-hidden-mobile", not model.menu ) ] ]
-            (entry "#" "At a glance" :: List.map (\table -> entry ("#" ++ table.id) table.name) (alone model))
+            (entry "#" words.glance :: List.map (\table -> entry ("#" ++ table.id) table.name) (alone model))
+        , p [ class "is-size-7 px-3 mt-5", classList [ ( "is-hidden-mobile", not model.menu ) ] ]
+            (List.filter (.code >> (/=) words.code) Words.all
+                |> List.map (\other -> a [ href (Address.speaking other.code model.url), Attr.lang other.code ] [ text other.ownName ])
+            )
         ]
 
 
-viewGlance : Model -> List (Html Msg)
-viewGlance model =
-    div [ class "bar mb-5" ] [ h1 [ class "title is-4 mb-0 grows" ] [ text "At a glance" ], viewDay (Address.asOf model.url) ]
+viewGlance : Words -> Model -> List (Html Msg)
+viewGlance words model =
+    div [ class "bar mb-5" ] [ h1 [ class "title is-4 mb-0 grows" ] [ text words.glance ], viewDay words (Address.asOf model.url) ]
         :: (case model.tables of
                 Loading ->
-                    [ Look.waiting ]
+                    [ Look.waiting words ]
 
-                Failed why ->
-                    [ viewFailure why ]
+                Failed failure ->
+                    [ viewFailure words failure ]
 
                 Got [] ->
-                    [ p [] [ text "The journal holds no table." ] ]
+                    [ p [] [ text words.noTable ] ]
 
                 Got tables ->
                     if List.all .needsContract tables then
-                        [ p [] [ text "Every table of this journal follows one contract, and none lists the contracts to open it from." ] ]
+                        [ p [] [ text words.onlyPerContract ] ]
 
                     else
                         [ div [ class "tiles" ]
@@ -326,13 +388,13 @@ viewGlance model =
                                         [ h2 [ class "title is-6 mb-3" ] [ text table.name ]
                                         , case Dict.get asked model.sheets |> Maybe.withDefault Loading of
                                             Loading ->
-                                                Look.waiting
+                                                Look.waiting words
 
-                                            Failed why ->
-                                                p [ class "has-text-danger is-size-7" ] [ text why ]
+                                            Failed failure ->
+                                                p [ class "has-text-danger is-size-7" ] [ text (why words failure) ]
 
                                             Got sheet ->
-                                                Look.glance sheet
+                                                Look.glance words sheet
                                         ]
                                 )
                                 (glanced model)
@@ -341,11 +403,11 @@ viewGlance model =
            )
 
 
-viewOpened : Model -> Remote Sheet -> List (Html Msg)
-viewOpened model state =
+viewOpened : Words -> Model -> Remote Sheet -> List (Html Msg)
+viewOpened words model state =
     let
         listed =
-            named model
+            named words model
 
         -- the contract a table follows is what the page is about
         ( title, kind ) =
@@ -361,7 +423,7 @@ viewOpened model state =
     in
     [ case model.from of
         Just from ->
-            nav [ class "breadcrumb is-small mb-2", Attr.attribute "aria-label" "breadcrumb" ]
+            nav [ class "breadcrumb is-small mb-2", Attr.attribute "aria-label" words.breadcrumb ]
                 [ ul []
                     [ li [] [ a [ href ("#" ++ from.table) ] [ text from.name ] ]
                     , li [] [ span [ class "px-3", Attr.attribute "aria-current" "page" ] [ text title ] ]
@@ -375,73 +437,73 @@ viewOpened model state =
             [ h1 [ class "title is-4 mb-0" ] [ text title ]
             , kind |> Maybe.map (\name -> p [ class "quiet" ] [ text name ]) |> Maybe.withDefault (text "")
             ]
-        , viewDay (Address.asOf model.url)
+        , viewDay words (Address.asOf model.url)
         ]
     ]
         ++ (case state of
                 Loading ->
-                    [ Look.waiting ]
+                    [ Look.waiting words ]
 
-                Failed why ->
-                    [ viewFailure why ]
+                Failed failure ->
+                    [ viewFailure words failure ]
 
                 Got sheet ->
-                    [ Look.problems sheet.problems
+                    [ Look.problems words sheet.problems
                     , if List.isEmpty sheet.groups then
-                        p [ class "quiet" ] [ text "This table keeps no row." ]
+                        p [ class "quiet" ] [ text words.noRow ]
 
                       else
-                        Look.table { search = Searched, sort = Sorted } model.arrangement sheet
+                        Look.table words { search = Searched, sort = Sorted } model.arrangement sheet
                     ]
            )
 
 
 {-| The name the list gives the table of the address.
 -}
-named : Model -> String
-named model =
+named : Words -> Model -> String
+named words model =
     case model.tables of
         Got tables ->
             List.filter (\table -> Just table.id == Maybe.andThen (String.split "/" >> List.head) model.url.fragment) tables
                 |> List.head
                 |> Maybe.map .name
-                |> Maybe.withDefault "Table"
+                |> Maybe.withDefault words.table
 
         Loading ->
             ""
 
         Failed _ ->
-            "Table"
+            words.table
 
 
-viewFailure : String -> Html Msg
-viewFailure why =
+viewFailure : Words -> Failure -> Html Msg
+viewFailure words failure =
     div [ class "message is-danger" ]
         [ div [ class "message-body" ]
-            [ p [ class "mb-3" ] [ text why ]
-            , button [ class "button is-small", type_ "button", onClick Again ] [ text "Try again" ]
+            [ p [ class "mb-3" ] [ text (why words failure) ]
+            , button [ class "button is-small", type_ "button", onClick Again ] [ text words.tryAgain ]
             ]
         ]
 
 
 {-| The day the tables are read as of: none is today.
 -}
-viewDay : Maybe String -> Html Msg
-viewDay day =
+viewDay : Words -> Maybe String -> Html Msg
+viewDay words day =
     div [ class "field has-addons mb-0" ]
-        [ div [ class "control" ] [ label [ class "button is-static is-small", Attr.for "day" ] [ text "As of" ] ]
+        [ div [ class "control" ] [ label [ class "button is-static is-small", Attr.for "day" ] [ text words.asOf ] ]
         , div [ class "control" ]
             [ input
                 [ class "input is-small"
                 , classList [ ( "is-warning", day /= Nothing ) ]
                 , type_ "date"
                 , Attr.id "day"
-                , Attr.title "The day the tables are read as of"
+                , Attr.title words.asOfHint
                 , value (Maybe.withDefault "" day)
                 , Html.Events.on "change" (Decode.map Picked Html.Events.targetValue)
                 ]
                 []
             ]
         , div [ class "control" ]
-            [ button [ class "button is-small", type_ "button", Attr.disabled (day == Nothing), onClick (Picked "") ] [ text "Today" ] ]
+            [ button [ class "button is-small", type_ "button", Attr.disabled (day == Nothing), onClick (Picked "") ] [ text words.today ] ]
         ]

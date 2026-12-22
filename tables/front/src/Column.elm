@@ -168,10 +168,10 @@ decimalsOf =
 
 
 {-| An amount with its digits in threes, every one of them kept, and at least
-so many decimals.
+so many decimals after the mark given.
 -}
-digits : Int -> Float -> String
-digits least number =
+digits : String -> Int -> Float -> String
+digits mark least number =
     case split number of
         Just ( whole, rest ) ->
             (if number < 0 then
@@ -186,7 +186,7 @@ digits least number =
                             ""
 
                         padded ->
-                            "." ++ padded
+                            mark ++ padded
                    )
 
         Nothing ->

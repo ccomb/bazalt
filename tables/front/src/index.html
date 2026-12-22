@@ -12,8 +12,11 @@
 </head>
 
 <body>
-    <noscript>You need to enable JavaScript to read the tables.</noscript>
-    <script>Elm.Main.init();</script>
+    <noscript>
+        <p>You need to enable JavaScript to read the tables.</p>
+        <p lang="fr">Activez JavaScript pour lire les tableaux.</p>
+    </noscript>
+    <script>Elm.Main.init({ flags: navigator.languages });</script>
 </body>
 
 </html>
