@@ -7,6 +7,7 @@ studio's @State.aggregate@.
 module Rea.State (
     State (..),
     Entry (..),
+    Entered (..),
     FieldKey (..),
     ValueKey (..),
     TypeKey (..),
@@ -61,7 +62,7 @@ import Ident.Identifier qualified as Identifier
 import Ident.IdentifierType qualified as IdentifierType
 import Message (Message, getFlow, metadata, payload)
 import MessageFlow (MessageFlow (..))
-import Metadata (Metadata (status))
+import Metadata (Metadata (author, status, when))
 import Payload (Payload (..))
 import Process.Process qualified as Process
 import Process.Reconcile qualified as Reconcile
@@ -71,7 +72,7 @@ import Rea.State.Types
 import Resource.Resource qualified as Resource
 import ResourceType.Equivalence qualified as Equivalence
 import ResourceType.ResourceType qualified as ResourceType
-import Status (Born (..), Mark (..), Status (..))
+import Status (Born, Mark (..), Status (..))
 import Type (Type (..))
 import Typed.Type qualified as TType
 import Value.Value qualified as Value
@@ -90,18 +91,18 @@ one was refused, so neither counts.
 record :: Message -> State -> State
 record m = case getFlow m of
     Requested -> id
-    Processed -> applyAs (metadata m).status (payload m)
+    Processed -> let from = metadata m in applyAs (Entered from.author from.when) from.status (payload m)
     Error _ -> id
 
 {- | What one fact changes when its message gives a status (ADR 0035): an
 event, a commitment or a contract that was not in the journal is born with
-it. Said again, an item keeps the status it has.
+it, and who entered it is kept. Said again, an item keeps both.
 -}
-applyAs :: Maybe Born -> Payload -> State -> State
-applyAs born fact s = after{statuses = foldr (`Map.insert` status) after.statuses new}
-  where
-    after = apply fact s
-    (status, new) = maybe (Born Auto, []) (\b -> (Born b, [u | u <- Set.toList (named fact), u `Map.notMember` s.index, hasStatus after u])) born
+applyAs :: Entered -> Maybe Born -> Payload -> State -> State
+applyAs entered = maybe apply $ \born fact s ->
+    let after = apply fact s
+        new = Set.filter (\u -> u `Map.notMember` s.index && hasStatus after u) (named fact)
+     in after{statuses = Map.fromSet (const (Born born)) new <> after.statuses, entered = Map.fromSet (const entered) new <> after.entered}
 
 -- | Whether that item is of a kind that has a status: an event, a commitment or a contract.
 hasStatus :: State -> UUID -> Bool
@@ -253,7 +254,7 @@ enter t u above s = s{index = Map.insert u (Entry t above) s.index}
 
 -- | Forget the kind of an item.
 leave :: UUID -> State -> State
-leave u s = s{index = Map.delete u s.index, statuses = Map.delete u s.statuses}
+leave u s = s{index = Map.delete u s.index, statuses = Map.delete u s.statuses, entered = Map.delete u s.entered}
 
 {- | Change every element, then file each one under its new key. When two
 elements end up under one key, the last one in the former order stays.

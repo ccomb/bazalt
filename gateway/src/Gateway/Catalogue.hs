@@ -38,7 +38,7 @@ import Gateway.Operation (About (..), Closed (..), Context (..), Operation, Refu
 import Payload (Payload)
 import Rea.Name (display)
 import Rea.Rules qualified as Rules
-import Rea.State (Entry (..), State (..), applyAs)
+import Rea.State (Entered (..), Entry (..), State (..), applyAs)
 import Rea.Status (counted, countedBut, proposed)
 import Status (Born (Proposed))
 
@@ -48,7 +48,7 @@ sends the first one, each against what the ones before it make: a command the
 rules would refuse is refused whole, and writes nothing.
 -}
 ruled :: Context -> State -> Payload -> Either Text State
-ruled context s fact = applyAs born fact s <$ first Rules.describe (Rules.checkFrom s (callerId <$> context.caller) born fact)
+ruled context s fact = applyAs (Entered (callerId <$> context.caller) context.arrivedAt) born fact s <$ first Rules.describe (Rules.checkFrom s (callerId <$> context.caller) born fact)
   where
     born = callerEnters =<< context.caller
 
