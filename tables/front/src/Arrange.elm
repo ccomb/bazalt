@@ -1,7 +1,7 @@
 module Arrange exposing (Arrangement, Direction(..), arrange, asGiven, directionOf, searching, sortedBy)
 
 {-| How its reader looks through a table: the rows that hold what is
-searched, in the order of a column. Nothing is computed, so the totals stay
+searched, or those that wait for a yes, in the order of a column. Nothing is computed, so the totals stay
 those of the whole table.
 -}
 
@@ -16,6 +16,7 @@ type Direction
 
 type alias Arrangement =
     { search : String
+    , waiting : Bool
     , by : Maybe ( Int, Direction )
     }
 
@@ -24,14 +25,14 @@ type alias Arrangement =
 -}
 asGiven : Arrangement
 asGiven =
-    { search = "", by = Nothing }
+    { search = "", waiting = False, by = Nothing }
 
 
 {-| Whether some rows may be left out.
 -}
 searching : Arrangement -> Bool
 searching arrangement =
-    not (String.isEmpty (String.trim arrangement.search))
+    arrangement.waiting || not (String.isEmpty (String.trim arrangement.search))
 
 
 {-| The order after a column is asked for: upward, then downward, then as given.
@@ -76,6 +77,7 @@ arrange said arrangement groups =
             said >> plain >> String.contains (unpadded (plain arrangement.search))
     in
     groups
+        |> List.map (\group -> { group | rows = List.filter (\row -> Sheet.waits row || not arrangement.waiting) group.rows })
         |> List.map
             (\group ->
                 if Maybe.withDefault False (Maybe.map holds group.by) then
@@ -98,11 +100,11 @@ plain =
 
 
 {-| The decimals a column adds to line up are not part of the amount: 7.20 is
-searched as 7.2.
+searched as 7.2. What is not an amount is searched as it is.
 -}
 unpadded : String -> String
 unpadded search =
-    if String.contains "." search && (String.endsWith "0" search || String.endsWith "." search) then
+    if String.all (\c -> Char.isDigit c || c == '.' || c == '-') search && String.contains "." search && (String.endsWith "0" search || String.endsWith "." search) then
         unpadded (String.dropRight 1 search)
 
     else

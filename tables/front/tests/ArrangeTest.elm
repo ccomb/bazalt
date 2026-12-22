@@ -2,7 +2,7 @@ module ArrangeTest exposing (suite)
 
 import Arrange exposing (Direction(..), asGiven)
 import Expect
-import Sheet exposing (Cell(..), Gathered, Row)
+import Sheet exposing (Cell(..), Gathered, Row, Status(..))
 import Test exposing (Test, describe, test)
 import Words exposing (Words)
 
@@ -53,6 +53,16 @@ suite =
                                 |> names
                         )
                     |> Expect.equal [ [ [ "July" ] ], [ [ "August" ] ], [ [ "August" ] ], [ [ "August" ] ], [] ]
+        , test "words that end with a figure are searched as they are written" <|
+            \_ ->
+                arrange Words.english { asGiven | search = "purée, 10" } [ { by = Nothing, rows = [ row "Purée, 10 kg" Blank, row "Purée, 15 kg" Blank ], totals = [ [], [] ] } ]
+                    |> names
+                    |> Expect.equal [ [ "Purée, 10 kg" ] ]
+        , test "what waits for a yes is told by its status, not by a name that says the same word" <|
+            \_ ->
+                arrange Words.french { asGiven | waiting = True } [ { by = Nothing, rows = [ row "Devis proposé" (Stands Validated), row "Contrat de mai" (Stands Proposed) ], totals = [ [], [] ] } ]
+                    |> names
+                    |> Expect.equal [ [ "Contrat de mai" ] ]
         , test "a group searched by its name keeps all its rows" <|
             \_ -> arrange Words.english { asGiven | search = "french" } groups |> names |> Expect.equal [ [ "May", "June", "July" ] ]
         , test "an amount is found with a point or a comma, whatever the language" <|

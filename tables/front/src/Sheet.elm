@@ -1,4 +1,4 @@
-module Sheet exposing (Cell(..), Gathered, Listed, Opened, Ref, Row, Sheet, Status(..), Total, errorDecoder, listDecoder, sheetDecoder)
+module Sheet exposing (Cell(..), Gathered, Listed, Opened, Ref, Row, Sheet, Status(..), Total, errorDecoder, listDecoder, sheetDecoder, waits)
 
 {-| A table as the gateway answers `read_table`, and the list of `list_tables`.
 The page shows what it is given: it adds nothing up.
@@ -203,3 +203,11 @@ sheetDecoder =
 errorDecoder : Decoder String
 errorDecoder =
     Decode.at [ "error", "message" ] Decode.string
+
+
+{-| Whether a row waits for a yes: a table that shows such rows has a column
+that says so.
+-}
+waits : Row -> Bool
+waits row =
+    List.member (Stands Proposed) row.cells
