@@ -40,6 +40,10 @@ spec = describe "what a browser may ask" $ do
         asked "GET" ["api", "tables", UUID.toText table] [("as_of", Just "yesterday")] `shouldBe` Left (NotADay "yesterday")
         asked "GET" ["api", "tables", UUID.toText table] [("as_of", Just "")] `shouldBe` Left (NotADay "")
         asked "GET" ["api", "tables", UUID.toText table] [("as_of", Just "2026-02-30")] `shouldBe` Left (NotADay "2026-02-30")
+    it "lists what is to be checked for the agent the service was started for, and never answers it" $ do
+        asked "GET" ["api", "to-check"] [("agent", Just "another"), ("to_check", Just "false")] `shouldBe` Right (Reading ListToCheck)
+        operation importer ListToCheck `shouldBe` ("list_statuses", object ["to_check" .= True, "agent" .= importer])
+        asked_ "POST" ["api", "to-check"] `shouldBe` Left NoSuchAddress
     it "refuses what is not the identifier of a table" $
         asked_ "GET" ["api", "tables", "add_table"] `shouldBe` Left (NotAnIdentifier "add_table")
     it "passes no other operation on to the gateway" $ do

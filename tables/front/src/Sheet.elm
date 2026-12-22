@@ -1,4 +1,4 @@
-module Sheet exposing (Cell(..), Gathered, Listed, Opened, Ref, Row, Sheet, Status(..), Total, errorDecoder, listDecoder, sheetDecoder, waits)
+module Sheet exposing (Cell(..), Gathered, Listed, Opened, Ref, Row, Sheet, Status(..), Total, errorDecoder, listDecoder, optional, refDecoder, sheetDecoder, waits)
 
 {-| A table as the gateway answers `read_table`, and the list of `list_tables`.
 The page shows what it is given: it adds nothing up.

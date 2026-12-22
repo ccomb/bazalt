@@ -1,14 +1,17 @@
 module Main exposing (main)
 
 {-| The page of the reading service: the tables of a journal at a glance, and
-one of them read for the agent the service was started for.
+one of them read for the agent the service was started for, or what a person
+has to check.
 -}
 
 import Address
 import Arrange exposing (Arrangement)
 import Browser
 import Browser.Navigation as Nav
+import Check
 import Dict exposing (Dict)
+import Entry exposing (Entries)
 import Html exposing (Html, a, button, div, h1, h2, input, label, li, nav, p, span, text, ul)
 import Html.Attributes as Attr exposing (class, classList, href, type_, value)
 import Html.Events exposing (onClick, onInput)
@@ -17,6 +20,7 @@ import Http
 import Json.Decode as Decode exposing (Decoder)
 import Look
 import Sheet exposing (Listed, Sheet)
+import Time
 import Url exposing (Url)
 import Words exposing (Words)
 
@@ -50,6 +54,8 @@ type alias Model =
     , browser : List String
     , tables : Remote (List Listed)
     , sheets : Dict String (Remote Sheet)
+    , entries : Remote Entries
+    , zone : Time.Zone
     , agent : Maybe String
     , from : Maybe From
     , arrangement : Arrangement
@@ -66,6 +72,7 @@ type alias From =
 type Msg
     = Listed (Result Failure (List Listed))
     | Read String (Result Failure Sheet)
+    | ToCheck (Result Failure Entries)
     | Picked String
     | Searched String
     | Waited
@@ -76,10 +83,21 @@ type Msg
     | Moved Url
 
 
-main : Program (List String) Model Msg
+{-| What the browser says of its reader: the languages, the preferred one
+first, and the clock, in minutes from UTC, with when it changed.
+-}
+type alias Reader =
+    { languages : List String
+    , clock : { offset : Int, changes : List { start : Int, offset : Int } }
+    }
+
+
+main : Program Reader Model Msg
 main =
     Browser.application
-        { init = \browser url key -> reload { key = key, url = url, browser = browser, tables = Loading, sheets = Dict.empty, agent = Nothing, from = Nothing, arrangement = Arrange.asGiven, menu = False }
+        { init =
+            \reader url key ->
+                reload { key = key, url = url, browser = reader.languages, tables = Loading, sheets = Dict.empty, entries = Loading, zone = Time.customZone reader.clock.offset reader.clock.changes, agent = Nothing, from = Nothing, arrangement = Arrange.asGiven, menu = False }
         , update = update
         , view = \model -> { title = titleOf model, body = [ view model ] }
         , subscriptions = \_ -> Sub.none
@@ -104,23 +122,26 @@ reload model =
     ( reading, Cmd.batch [ get "/api/tables" Sheet.listDecoder Listed, read ] )
 
 
-{-| Read what the address asks for: one table, or each of them at a glance. An
-answer that nothing asks for any more is not kept.
+{-| Read what the address asks for: one table, each of them at a glance, or what
+is to be checked. An answer that nothing asks for any more is not kept.
 -}
 open : Model -> ( Model, Cmd Msg )
 open model =
     let
-        asked =
-            case Address.reading model.url of
-                Just one ->
-                    [ one ]
-
-                Nothing ->
-                    glanced model |> List.map Tuple.second
+        reading asked =
+            ( { model | sheets = Dict.fromList (List.map (\one -> ( one, Loading )) asked) }
+            , Cmd.batch (List.map (\one -> get one Sheet.sheetDecoder (Read one)) asked)
+            )
     in
-    ( { model | sheets = Dict.fromList (List.map (\one -> ( one, Loading )) asked) }
-    , Cmd.batch (List.map (\one -> get one Sheet.sheetDecoder (Read one)) asked)
-    )
+    case Address.page model.url of
+        Address.Opened asked ->
+            reading [ asked ]
+
+        Address.Glance ->
+            reading (List.map Tuple.second (glanced model))
+
+        Address.Checking ->
+            ( { model | entries = Loading }, get "/api/to-check" Entry.decoder ToCheck )
 
 
 {-| The tables read with nothing but their agent, and what to ask for each. One
@@ -128,11 +149,7 @@ that follows a contract is opened from a row of another.
 -}
 glanced : Model -> List ( Listed, String )
 glanced model =
-    let
-        url =
-            model.url
-    in
-    alone model |> List.filterMap (\table -> Address.reading { url | fragment = Just table.id } |> Maybe.map (Tuple.pair table))
+    alone model |> List.map (\table -> ( table, Address.table table.id model.url ))
 
 
 alone : Model -> List Listed
@@ -142,12 +159,29 @@ alone model =
 
 shown : Model -> Maybe (Remote Sheet)
 shown model =
-    Address.reading model.url |> Maybe.map (\asked -> Dict.get asked model.sheets |> Maybe.withDefault Loading)
+    case Address.page model.url of
+        Address.Opened asked ->
+            Just (readOf asked model)
+
+        Address.Glance ->
+            Nothing
+
+        Address.Checking ->
+            Nothing
+
+
+readOf : String -> Model -> Remote Sheet
+readOf asked model =
+    Dict.get asked model.sheets |> Maybe.withDefault Loading
 
 
 titleOf : Model -> String
 titleOf model =
-    shown model |> Maybe.andThen got |> Maybe.map .name |> Maybe.withDefault (wordsOf model).tables
+    if Address.page model.url == Address.Checking then
+        (wordsOf model).toCheck
+
+    else
+        shown model |> Maybe.andThen got |> Maybe.map .name |> Maybe.withDefault (wordsOf model).tables
 
 
 got : Remote a -> Maybe a
@@ -172,7 +206,7 @@ update msg model =
                     { model | tables = remote result }
             in
             -- the glance waits for the list, a table named by the address does not
-            if Address.reading model.url == Nothing then
+            if Address.page model.url == Address.Glance then
                 open listed
 
             else
@@ -185,6 +219,9 @@ update msg model =
               }
             , Cmd.none
             )
+
+        ToCheck result ->
+            ( { model | entries = remote result, agent = Result.toMaybe result |> Maybe.map (Just << .name << .agent) |> Maybe.withDefault model.agent }, Cmd.none )
 
         -- the day takes the place of the one before in the history of the browser: a day typed digit by digit leaves no trail of half-written years
         Picked day ->
@@ -327,12 +364,15 @@ view model =
             []
             [ ( Maybe.withDefault "" model.url.fragment
               , div []
-                    (case shown model of
-                        Nothing ->
+                    (case Address.page model.url of
+                        Address.Glance ->
                             viewGlance words model
 
-                        Just state ->
-                            viewOpened words model state
+                        Address.Checking ->
+                            viewToCheck words model
+
+                        Address.Opened asked ->
+                            viewOpened words model (readOf asked model)
                     )
               )
             ]
@@ -362,7 +402,7 @@ viewMenu words model =
             , button [ class "button is-small is-hidden-tablet", type_ "button", onClick Unfolded, Attr.attribute "aria-expanded" (Look.boolean model.menu) ] [ text words.menu ]
             ]
         , ul [ class "menu-list mt-4", classList [ ( "is-hidden-mobile", not model.menu ) ] ]
-            (entry "#" words.glance :: List.map (\table -> entry ("#" ++ table.id) table.name) (alone model))
+            (entry "#" words.glance :: entry ("#" ++ Address.toCheck) words.toCheck :: List.map (\table -> entry ("#" ++ table.id) table.name) (alone model))
         , p [ class "is-size-7 px-3 mt-5", classList [ ( "is-hidden-mobile", not model.menu ) ] ]
             (List.filter (.code >> (/=) words.code) Words.all
                 |> List.map (\other -> a [ href (Address.speaking other.code model.url), Attr.lang other.code ] [ text other.ownName ])
@@ -393,7 +433,7 @@ viewGlance words model =
                                 (\( table, asked ) ->
                                     a [ class "box mb-0", href ("#" ++ table.id) ]
                                         [ h2 [ class "title is-6 mb-3" ] [ text table.name ]
-                                        , case Dict.get asked model.sheets |> Maybe.withDefault Loading of
+                                        , case readOf asked model of
                                             Loading ->
                                                 Look.waiting words
 
@@ -407,6 +447,23 @@ viewGlance words model =
                                 (glanced model)
                             )
                         ]
+           )
+
+
+{-| What is to be checked is what it is now: a status has no day.
+-}
+viewToCheck : Words -> Model -> List (Html Msg)
+viewToCheck words model =
+    h1 [ class "title is-4 mb-4" ] [ text words.toCheck ]
+        :: (case model.entries of
+                Loading ->
+                    [ Look.waiting words ]
+
+                Failed failure ->
+                    [ viewFailure words failure ]
+
+                Got entries ->
+                    Check.view words model.zone entries
            )
 
 

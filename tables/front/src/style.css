@@ -91,6 +91,15 @@ html {
     color: var(--bulma-text-weak);
 }
 
+.entry {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--bulma-border-weak);
+    font-variant-numeric: tabular-nums;
+}
+
 /* the link of a row covers the row: a row placed as "relative" does not hold
    it in every Safari, where the last link then covers the whole page */
 .sheet tr.opens {

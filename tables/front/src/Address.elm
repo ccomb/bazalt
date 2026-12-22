@@ -1,9 +1,10 @@
-module Address exposing (asOf, language, onDay, reading, speaking)
+module Address exposing (Page(..), asOf, language, onDay, page, speaking, table, toCheck)
 
-{-| What the address of the page says: the table read after its `#`, with
-after a `/` the contract a row opened it with, and after its `?` the day
-every table is read as of and the language its reader chose. A link to a
-table only names what follows the `#`, so both stay from one table to the next.
+{-| What the address of the page says. After its `#`, what is shown: a table,
+with after a `/` the contract a row opened it with, or what is to be checked.
+After its `?`, the day every table is read as of and the language its reader
+chose. A link only names what follows the `#`, so both stay from one table to
+the next.
 -}
 
 import Url exposing (Url)
@@ -58,21 +59,46 @@ parameter name =
     Maybe.map (Builder.string name >> List.singleton) >> Maybe.withDefault []
 
 
-{-| What to ask the reading service for the table the address names.
+{-| What the page shows. A table comes with what to ask the reading service for it.
 -}
-reading : Url -> Maybe String
-reading url =
-    url.fragment
-        |> Maybe.andThen said
-        |> Maybe.map
-            (\table ->
-                case String.split "/" table of
-                    [ identifier, with ] ->
-                        Builder.absolute [ "api", "tables", Url.percentEncode identifier ] (Builder.string "with" with :: on (asOf url))
+type Page
+    = Glance
+    | Checking
+    | Opened String
 
-                    _ ->
-                        Builder.absolute [ "api", "tables", Url.percentEncode table ] (on (asOf url))
-            )
+
+page : Url -> Page
+page url =
+    case url.fragment |> Maybe.andThen said of
+        Nothing ->
+            Glance
+
+        Just named ->
+            if named == toCheck then
+                Checking
+
+            else
+                Opened (table named url)
+
+
+{-| What names the page of what is to be checked, where another one names its
+table: the identifier of a table is never this.
+-}
+toCheck : String
+toCheck =
+    "to-check"
+
+
+{-| What to ask the reading service for a table, as of the day of the address.
+-}
+table : String -> Url -> String
+table named url =
+    case String.split "/" named of
+        [ identifier, with ] ->
+            Builder.absolute [ "api", "tables", Url.percentEncode identifier ] (Builder.string "with" with :: on (asOf url))
+
+        _ ->
+            Builder.absolute [ "api", "tables", Url.percentEncode named ] (on (asOf url))
 
 
 {-| The same address read as of the day written, or as of today when none is.

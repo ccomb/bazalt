@@ -43,6 +43,18 @@ type alias Words =
     , notAnAddress : String -> String
     , late : String
     , unreachable : String
+    , toCheck : String
+    , nothingToCheck : String
+    , waits : String
+    , waiting : Int -> String
+    , counts : String
+    , counting : Int -> String
+    , entered : Maybe String -> { day : String, hour : String } -> String
+    , happened : String -> String
+    , due : String -> String
+    , contract : String
+    , noContract : String
+    , leftOut : Int -> String
     }
 
 
@@ -112,6 +124,18 @@ english =
     , notAnAddress = \address -> "This address cannot be asked for: " ++ address
     , late = "The reading service did not answer in time."
     , unreachable = "The reading service cannot be reached."
+    , toCheck = "To check"
+    , nothingToCheck = "Nothing is left to check."
+    , waits = "waiting"
+    , waiting = \n -> String.fromInt n ++ " waiting"
+    , counts = "already counts"
+    , counting = \n -> counted n "already counts" "already count"
+    , entered = \who at -> "entered " ++ (Maybe.map (\name -> "by " ++ name ++ ", ") who |> Maybe.withDefault "") ++ at.day ++ " " ++ at.hour
+    , happened = \day -> "on " ++ day
+    , due = \day -> "due " ++ day
+    , contract = "Contract"
+    , noContract = "No contract"
+    , leftOut = \n -> counted n "entry between other agents is not shown." "entries between other agents are not shown."
     }
 
 
@@ -168,6 +192,18 @@ french =
     , notAnAddress = \address -> "Cette adresse ne peut pas être demandée\u{00A0}: " ++ address
     , late = "Le service de lecture n’a pas répondu à temps."
     , unreachable = "Le service de lecture est injoignable."
+    , toCheck = "À vérifier"
+    , nothingToCheck = "Il n’y a plus rien à vérifier."
+    , waits = "en attente"
+    , waiting = \n -> String.fromInt n ++ " en attente"
+    , counts = "compte déjà"
+    , counting = \n -> counted n "compte déjà" "comptent déjà"
+    , entered = \who at -> "saisi " ++ (Maybe.map (\name -> "par " ++ name ++ " ") who |> Maybe.withDefault "") ++ "le " ++ turned at.day ++ " à " ++ at.hour
+    , happened = \day -> "le " ++ turned day
+    , due = \day -> "échéance le " ++ turned day
+    , contract = "Contrat"
+    , noContract = "Sans contrat"
+    , leftOut = \n -> counted n "saisie entre d’autres participants n’est pas montrée." "saisies entre d’autres participants ne sont pas montrées."
     }
 
 

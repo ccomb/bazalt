@@ -51,7 +51,7 @@ A solution runs `rules` or `dumb`, never both.
 | `studio/back` | Serving the studio's page, and relaying between the browsers and the store | Interface | Its own file | Every message of its file, to give a browser what it lacks |
 | browser (the Elm studio) | The configuration tool: entering and showing facts, offline included | Interface, through `studio/back` | IndexedDB, in the browser | The REA state, rebuilt by replaying its journal |
 | `gateway` | The API of the engine: each operation is an MCP tool, an HTTP route and a subcommand. It checks a command with the same rules as `rules` before sending it, and computes the views | Interface | None | The REA state, folded from the whole journal when the process starts (the server, or each call of the command line), then from what it lacks at each reconnection, and the requests not answered yet |
-| `tables/back` and its page | Showing the tables of the journal, read for the agent it was started for. It asks the gateway for the list and for one table, and nothing else | None: a client of the gateway | None | Nothing |
+| `tables/back` and its page | Showing the tables of the journal and what is still to be checked, read for the agent it was started for. It asks the gateway for the list, for one table and for what is to be checked, and nothing else | None: a client of the gateway | None | Nothing |
 
 The two libraries behind them hold no data: `message` defines the facts and
 refuses one that violates the ontology, and `rea` folds a journal into the REA
