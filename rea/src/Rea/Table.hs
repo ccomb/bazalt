@@ -31,7 +31,7 @@ import Configuration.Table.PositionColumn qualified as Stood
 import Configuration.Table.StatementColumn qualified as Stated
 import Configuration.Table.StockColumn qualified as Stock
 import Contract.Contract qualified as Contract (Contract (..))
-import Control.Monad (unless)
+import Control.Monad (mfilter, unless)
 import Data.Bifunctor (bimap)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
@@ -217,7 +217,7 @@ sheet whole day agent given table = do
                         gather
                             (isJust asked.side)
                             (\row -> cell row <$> asked.gatheredBy)
-                            (\row@((_, clauseOf, _), counts) -> Line (map (cell row . (.column)) asked.shown) (Opened <$> opened <*> fmap (.uuid) clauseOf) counts)
+                            (\row@((_, clauseOf, _), counts) -> Line (map (cell row . (.column)) asked.shown) (mfilter readable (Opened <$> opened <*> fmap (.uuid) clauseOf)) counts)
                             (filter kept followed)
                     , problems = unopened
                     , unread =
@@ -415,6 +415,8 @@ sheet whole day agent given table = do
         Just target
             | any readWithContract (tableAt s target) -> (Just target, [])
             | otherwise -> (Nothing, [OpensNothing target])
+    -- a contract that does not count is in no table but one that shows what waits
+    readable o = Map.member o.with s.contracts || any showsProposed (tableAt s o.table)
     s = Status.counted whole
     held u = unless (Map.member u s.index) (Left (KeptByNothing u))
     -- the item itself, a type above it, or a group it is in on that day, or a group above that one
