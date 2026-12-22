@@ -483,7 +483,7 @@ readTable =
                 \\"rows\" each row with its \"cells\", one per column, and under \"opens\", when it opens one, the \"table\" to read \"with\" that contract, and \"totals\" one list per column: a total for each resource type the column counts, and an empty list for a column of days, \
                 \of months or of items, for a price per unit, and for every column of a table that totals nothing. A table that keeps no row has no group. \
                 \A cell holds a \"day\", a \"month\" written like 2026-05, an \"item\" with its name, an \"amount\" with the \"unit\" it is counted in, or a \"status\"; an empty cell holds nothing. \
-                \A row whose status is \"proposed\" waits for a yes: it is shown by a table made with \"proposed_too\", and no total counts it. \
+                \A row whose status is \"proposed\" waits for a yes: it is shown by a table made with \"proposed_too\", and no total counts it. Of a contract that waits too, it opens only a table made that way. \
                 \\"as_of\" reads the table as of a past day, as the view it is made from does; for a table of movements it is the last day counted, and the day whose month or year the period starts with: \
                 \read as of the 10th, a month stops on the 10th. A row kept by a group is kept when its item is in that group on the day read: \
                 \\"as_of\", or today. \

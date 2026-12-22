@@ -180,6 +180,14 @@ spec = describe "what an assistant enters" $ do
         -- a table of one contract reads the draft itself
         ofDraft <- table "Suivi de juillet" ["proposed_too" .= True, "contract" .= draft]
         (rows <$> ask d "read_table" ["table" .= ofDraft, "agent" .= soleil]) `shouldReturn` [("Order of July", "proposed", n 5000, n 0)]
+        -- the row of the draft opens a table of its contract that shows what waits, not one that would say the draft is not there
+        for_ [([], [True, False]), (["proposed_too" .= True], [True, True])] $ \(more, opening) -> do
+            ofContract <- table "Un contrat" (["contract_at_reading" .= True] <> more)
+            opener <- table "Suivi qui ouvre un contrat" ["proposed_too" .= True, "opens" .= ofContract]
+            opened <- (\answer -> [at ["opens"] row | group <- rowsAt ["groups"] answer, row <- rowsAt ["rows"] group]) <$> ask d "read_table" ["table" .= opener, "agent" .= soleil]
+            map (/= Null) opened `shouldBe` opening
+            for_ (filter (/= Null) opened) $ \o -> refused d "read_table" ["table" .= at ["table"] o, "with" .= at ["with"] o, "agent" .= soleil] `shouldReturn` Nothing
+            for_ [opener, ofContract] $ \made -> write d "remove_table" ["table" .= made]
         -- another draft, and an order proposed under the signed contract, change nothing to it
         other <- new proposing "add_item" ["kind" =: "contract", "name" =: "Order of August", "type" .= plain]
         void $ sells proposing other 2000
