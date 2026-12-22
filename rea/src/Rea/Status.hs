@@ -10,6 +10,7 @@ module Rea.Status (
     countsIn,
     needs,
     proposed,
+    unchecked,
     waits,
 ) where
 
@@ -41,6 +42,13 @@ needs s u = [n | c <- toList (Map.lookup u s.commitments), n <- toList c.contrac
 -- | Whether an item waits for a yes: it does not count, and neither it nor what it needs is cancelled.
 waits :: State -> UUID -> Bool
 waits s u = not (countsIn s u) && Answered Cancelled `notElem` mapMaybe (`Map.lookup` s.statuses) (u : needs s u)
+
+-- | Whether an item still needs a person: nobody answered, and it counts or can still count.
+unchecked :: State -> UUID -> Bool
+unchecked s u = case Map.lookup u s.statuses of
+    Just (Born _) -> countsIn s u || waits s u
+    Just (Answered _) -> False
+    Nothing -> False
 
 -- | What was entered as proposed and has no answer yet.
 proposed :: State -> Set UUID

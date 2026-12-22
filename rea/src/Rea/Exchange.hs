@@ -19,6 +19,7 @@ module Rea.Exchange (
     inReturn,
     returnedBy,
     contractOf,
+    concerns,
     partOf,
     FollowUp (..),
     leftToCall,
@@ -172,6 +173,19 @@ contractOf s = go Set.empty
             (Just u, _) -> maybe (Left (Missing (TType TType.Contract) u)) (Right . Just) (Map.lookup u s.contracts)
             (Nothing, Just broader) -> lookupCommitment s broader >>= go (Set.insert c.uuid seen)
             (Nothing, Nothing) -> Right Nothing
+
+{- | Whether an item is that agent's to look at: what it provides or
+receives, a contract it takes part in, and a contract that promises nothing
+yet, which nobody else would be shown.
+-}
+concerns :: State -> UUID -> UUID -> Bool
+concerns s agent = \u -> let sides = sidesOf u in null sides || agent `elem` sides
+  where
+    sidesOf u = case (Map.lookup u s.events, Map.lookup u s.commitments) of
+        (Just e, _) -> [e.provider, e.receiver]
+        (Nothing, Just c) -> [c.provider, c.receiver]
+        (Nothing, Nothing) -> Map.findWithDefault [] u parties
+    parties = Map.fromListWith (<>) [(contract.uuid, [c.provider, c.receiver]) | c <- Map.elems s.commitments, Right (Just contract) <- [contractOf s c]]
 
 -- | Where a commitment stands: what it promises, what was called on it and what was fulfilled.
 data FollowUp = FollowUp
