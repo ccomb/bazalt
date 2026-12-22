@@ -8,6 +8,7 @@ Nothing here is written to the journal: it is computed again at each replay.
 -}
 module Rea.Terms (
     Source (..),
+    followedFrom,
     Addition (..),
     Instalment (..),
     Created (..),
@@ -55,6 +56,12 @@ data Source
     = Agreed UUID
     | Fulfilling UUID UUID
     deriving (Eq, Ord, Show)
+
+-- | The commitment whose contract follows what a term made: the one agreed, or the one the event fulfils.
+followedFrom :: Source -> UUID
+followedFrom = \case
+    Agreed commitment -> commitment
+    Fulfilling _ commitment -> commitment
 
 -- | An amount added to what a commitment promises: a tax invoiced with the goods.
 data Addition = Addition

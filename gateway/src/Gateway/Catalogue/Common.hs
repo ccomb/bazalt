@@ -20,6 +20,7 @@ module Gateway.Catalogue.Common (
     -- * Names
     Ref (..),
     ref,
+    lotOf,
     naming,
     namedBy,
 
@@ -69,6 +70,8 @@ import Ident.Fragment qualified as Ident
 import Ident.Identifier (Identifier (Identifier))
 import Ident.IdentifierType (IdentifierType (..))
 import Payload (Payload (..))
+import Rea.Balance (Stocked (Lot))
+import Rea.Balance qualified as Stocked (Stocked (Kind))
 import Rea.Calendar (dayOf, startOf)
 import Rea.Exchange (known)
 import Rea.Name (configured, display)
@@ -135,6 +138,12 @@ data Ref = Ref
 -- | An item of a kind, with its name, or its identifier as its name when it has none.
 ref :: State -> Type -> UUID -> Ref
 ref s kind u = Ref{id = u, name = display s SmallcardZone kind u}
+
+-- | The resource of what is stocked, when it is one followed on its own.
+lotOf :: State -> Stocked -> Maybe Ref
+lotOf s = \case
+    Lot resource _ -> Just (ref s resourceKind resource)
+    Stocked.Kind _ -> Nothing
 
 {- | The facts that name an item: the identifier its kind shows on a small
 card. When the journal says nothing yet of how that kind is shown, nor of how

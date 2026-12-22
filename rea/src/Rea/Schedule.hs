@@ -14,27 +14,29 @@ module Rea.Schedule (
     gatheredBy,
     about,
     contractOfRow,
+    contractsOf,
     Progress (..),
     progress,
 ) where
 
 import Commitment.Commitment (Commitment (..))
-import Commitment.Fulfilment (Fulfilment (event))
+import Commitment.Fulfilment (Fulfilment (commitment, event))
 import Contract.Contract (Contract (uuid))
 import ContractType.Term (Amount (..), Effect (..), Share (..), Term (..), Trigger (..))
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
-import Data.Foldable (toList)
+import Data.Foldable (asum, toList)
 import Data.List (mapAccumL, nub, sortOn)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isNothing, listToMaybe)
+import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import Data.Time.Calendar (Day)
 import Data.UUID (UUID)
 import Rea.Calendar (dayOf)
-import Rea.Exchange (Links (..), contractOf, counted, fulfilledOf, links, promised)
+import Rea.Exchange (Links (..), contractOf, counted, fulfilledOf, links, lookupCommitment, promised)
 import Rea.Problem (Problem (..))
 import Rea.State (State (..))
-import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source (..), outcomes, rounded, termsOver)
+import Rea.Status (countedBut, proposed)
+import Rea.Terms (Addition (..), Created (..), Instalment (..), Outcome (..), Source (..), followedFrom, outcomes, rounded, termsOver)
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -108,12 +110,26 @@ contractOfRow :: State -> Row -> Maybe UUID
 contractOfRow s row = either (const Nothing) (fmap (.uuid)) . contractOf s =<< Map.lookup followed s.commitments
   where
     followed = case row.origin of
-        ByTerm i -> committed i.source
+        ByTerm i -> followedFrom i.source
         OnItsDate -> row.commitment
-        CreatedBy _ source -> committed source
-    committed source = case source of
-        Agreed commitment -> commitment
-        Fulfilling _ commitment -> commitment
+        CreatedBy _ source -> followedFrom source
+
+{- | The contracts an item belongs to: a contract itself, a commitment its
+own, an event those of the commitments it fulfils. What pays a tax fulfils a
+commitment no fact holds: it belongs to the contract of the sale the tax is
+owed on, as the row of that tax does.
+-}
+contractsOf :: State -> UUID -> Either Problem [UUID]
+contractsOf s = belonging
+  where
+    l = links s
+    -- shared by every item asked, and read only when one names what a term created: first among what counts or waits, since a price cancelled and agreed again would hide the tax owed on it, then in the whole journal for what was cancelled with its sale
+    firedBy = [Map.fromList [(c.uuid, followedFrom c.source) | c <- (snd (outcomes among (links among))).created] | among <- [countedBut (proposed s) s, s]]
+    belonging u
+        | Map.member u s.contracts = Right [u]
+        | Map.member u s.events = nubOrd . concat <$> traverse (ofCommitment . (.commitment)) (l.fulfilledBy u)
+        | otherwise = ofCommitment u
+    ofCommitment c = map (.uuid) . toList <$> (contractOf s =<< lookupCommitment s (if Map.member c s.commitments then c else fromMaybe c (asum (map (Map.lookup c) firedBy))))
 
 data Schedule = Schedule
     { rows :: [Row]
