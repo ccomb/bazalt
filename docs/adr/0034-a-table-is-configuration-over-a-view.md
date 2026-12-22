@@ -77,7 +77,9 @@ reports come with the table and are shown.
 and the row gives what that table is read with. A contract is the only
 value a table takes from its reader so far, so a row gives its contract: a
 line of the schedule opens where its contract stands, and a row in no
-contract opens nothing. What opens is a table like
+contract opens nothing. Nor does a row whose contract waits for a yes
+([ADR 0035](0035-what-is-proposed-waits-for-a-yes.md)), unless the table to
+open shows what waits. What opens is a table like
 any other, with its own headings in the words of the client. A view that
 gives one record is a table of one row.
 
