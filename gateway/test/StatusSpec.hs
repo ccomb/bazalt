@@ -6,14 +6,20 @@ proposes before it counts.
 -}
 module StatusSpec (spec) where
 
+import Commitment.Commitment qualified as Commitment (Commitment (..))
 import Control.Monad (void)
 import Data.Aeson (Value (Null), object, toJSON, (.=))
 import Data.Foldable (for_)
 import Data.List (sort, sortOn)
+import Data.Scientific (Scientific)
 import Data.Traversable (for)
+import Data.UUID qualified as UUID
 import Desk
+import Event.Event qualified as Event (Event (..))
+import Expression (Expression (Leaf))
+import Expression.Observable (Observable (Variable))
 import Group.Group (Group (Group))
-import Payload (Payload (DefinedGroup))
+import Payload (Payload (AddedCommitment, AddedEvent, DefinedGroup))
 import Scope (Scope (HasType))
 import Status (Born (Auto, Proposed))
 import Test.Hspec
@@ -116,6 +122,81 @@ spec = describe "what an assistant enters" $ do
         toPay >>= (`shouldContain` [n 700])
         void $ write d "cancel_item" ["id" .= july]
         toPay >>= (`shouldNotContain` [n 700])
+
+    it "is listed to be checked for the agent it concerns, under the contract it belongs to, until a person answers" $ do
+        d <- desk
+        company <- new d "add_type" ["kind" =: "agent_type", "name" =: "Company"]
+        [soleil, givre, ocean, coldStore, france, assistant] <- for ["Soleil Import", "Glaces Givre", "Océan Transit", "Cold store", "French State", "Assistant"] $ \name -> new d "add_item" ["kind" =: "agent", "name" =: name, "type" .= company]
+        [euro, puree] <- for ["Euro", "kg of mango purée"] $ \name -> new d "add_type" ["kind" =: "resource_type", "name" =: name]
+        [delivered, paid] <- for ["Delivery", "Payment"] $ \name -> new d "add_event_type" ["name" =: name, "hands_over" =: "rights"]
+        handed <- new d "add_event_type" ["name" =: "Handed to be kept", "hands_over" =: "control"]
+        [order, owed, vat] <- for ["Order of goods", "Money owed", "VAT owed"] $ \name -> new d "add_commitment_type" ["name" =: name]
+        plain <- new d "add_contract_type" ["name" =: "No particular terms", "reach" =: "own_contracts"]
+        law <- new d "add_contract_type" ["name" =: "Tax law", "reach" =: "every_exchange"]
+        void $ write d "add_created_commitment" ["contract_type" .= law, "on" .= fires "fulfilled" delivered, "type" .= vat, "provider" .= the "provider", "receiver" .= named france, "ratio" .= n 0.1, "round_to" .= n 0.01, "base" =: "before_additions", "due" .= [endOfMonth]]
+        let proposing = by assistant (Just Proposed) d
+            trusted = by assistant (Just Auto) d
+            contractOf desk_ name = new desk_ "add_item" ["kind" =: "contract", "name" =: name, "type" .= plain]
+            sale contract (from, to) kilos = ["contract" .= contract, "agreed" =: "2026-05-02", "given" .= promise order (from, to) puree kilos "2026-06-10", "in_return" .= promise owed (to, from) euro (kilos * 3) "2026-07-10"]
+            sells desk_ contract between_ = news desk_ "agree_exchange" . sale contract between_
+            moves desk_ type_ (from, to) what quantity commitments = new desk_ "record_event" ["type" .= type_, "provider" .= from, "receiver" .= to, "resource" .= what, "quantity" .= n quantity, "on" =: "2026-06-10", "fulfils" .= [object ["commitment" .= c, "quantity" .= n part] | (c, part) <- commitments :: [(Value, Scientific)]]]
+            toCheck asked = ask d "list_statuses" (("to_check" .= True) : asked)
+            said answer = sort [(at ["type", "name"] i, map (at ["name"]) (rowsAt ["contracts"] i), at ["counts"] i) | i <- rowsAt ["items"] answer]
+            line type_ contracts counts = (type_, contracts, toJSON (counts :: Bool)) :: (Value, [Value], Value)
+        -- a person entered the order of May and delivered it: nothing to check, and 300 € of VAT are owed
+        may <- contractOf d "Order of May"
+        [soldMay, owedMay] <- sells d may (soleil, givre) 1000
+        void $ moves d delivered (soleil, givre) puree 1000 [(toJSON soldMay, 1000)]
+        said <$> toCheck ["agent" .= soleil] `shouldReturn` []
+        -- the assistant proposes the order of June, and one payment for May and June
+        june <- contractOf proposing "Order of June"
+        [_, owedJune] <- sells proposing june (soleil, givre) 500
+        void $ moves proposing paid (givre, soleil) euro 4500 [(toJSON owedMay, 3000), (toJSON owedJune, 1500)]
+        -- it proposes a contract that promises nothing yet
+        july <- contractOf proposing "Order of July"
+        -- trusted, it pays the VAT of May, which no fact promises, and enters a delivery nobody ordered
+        due <- rowsAt ["rows"] <$> ask d "schedule" ["agent" .= france]
+        for_ due $ \row -> moves trusted paid (soleil, france) euro 300 [(at ["commitment"] row, 300)]
+        void $ moves trusted delivered (soleil, givre) puree 20 []
+        -- what the carrier hands to the cold store, and what they sell each other, is not for the importer to check: it is told that something is left out
+        void $ moves trusted handed (ocean, coldStore) puree 20 []
+        between <- contractOf trusted "Storage of June"
+        void $ sells trusted between (coldStore, ocean) 1
+        mine <- toCheck ["agent" .= soleil]
+        said mine
+            `shouldBe` sort
+                [ line "Delivery" [] True
+                , line "Money owed" ["Order of June"] False
+                , line "No particular terms" ["Order of July"] False
+                , line "No particular terms" ["Order of June"] False
+                , line "Order of goods" ["Order of June"] False
+                , line "Payment" ["Order of June", "Order of May"] False
+                , line "Payment" ["Order of May"] True
+                ]
+        (at ["agent", "name"] mine, at ["left_out"] mine) `shouldBe` ("Soleil Import", n 4)
+        everyone <- toCheck []
+        (length (rowsAt ["items"] everyone), at ["left_out"] everyone) `shouldBe` (11, n 0)
+        refused d "list_statuses" ["agent" .= may] `shouldReturn` Just "not found"
+        -- once a person said yes to one and no to another, neither is to check, and the list of every status still gives them
+        void $ write d "validate_item" ["id" .= june]
+        void $ write d "cancel_item" ["id" .= july]
+        (map (\(type_, contracts, _) -> (type_, contracts)) . said <$> toCheck ["agent" .= soleil]) `shouldReturn` sort [("Delivery", []), ("Payment", ["Order of June", "Order of May"]), ("Payment", ["Order of May"])]
+        (length . rowsAt ["items"] <$> ask d "list_statuses" []) `shouldReturn` 11
+        -- the money owed for August was wrong: it is cancelled and agreed again, and the VAT of August, paid since, still belongs to its contract
+        august <- contractOf d "Order of August"
+        [sold, wrong] <- (\facts -> [c | AddedCommitment c <- facts]) <$> write d "agree_exchange" (sale august (soleil, givre) 100)
+        void $ moves d delivered (soleil, givre) puree 100 [(toJSON (Commitment.uuid sold), 100)]
+        void $ write d "cancel_item" ["id" .= Commitment.uuid wrong]
+        void $ write d "write_facts" ["facts" .= [AddedCommitment wrong{Commitment.uuid = UUID.fromWords 0 0 0 1}]]
+        late <- filter ((== n 30) . at ["amount"]) . rowsAt ["rows"] <$> ask d "schedule" ["agent" .= france]
+        for_ late $ \row -> moves trusted paid (soleil, france) euro 30 [(at ["commitment"] row, 30)]
+        toCheck [] >>= (`shouldContain` [line "Payment" ["Order of August"] True]) . said
+        -- a delivery whose weight was left out is listed without its quantity, and the answer says why
+        [weighed] <- (\facts -> [e | AddedEvent e <- facts]) <$> write trusted "record_event" ["type" .= delivered, "provider" .= soleil, "receiver" .= givre, "resource" .= puree, "quantity" .= n 30, "on" =: "2026-06-11"]
+        void $ write trusted "write_facts" ["facts" .= [AddedEvent weighed{Event.uuid = UUID.nil, Event.qty = Leaf (Variable "Quantity" "")}]]
+        unweighed <- toCheck []
+        [at ["moves", "quantity"] item | item <- rowsAt ["items"] unweighed, at ["id"] item == toJSON UUID.nil] `shouldBe` [Null]
+        length (rowsAt ["problems"] unweighed) `shouldBe` 1
 
     it "enters the document it read as a group, whose lines wait until a person checked them" $ do
         d <- desk

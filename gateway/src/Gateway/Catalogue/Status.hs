@@ -39,19 +39,19 @@ import Event.Event (Event (..))
 import GHC.Generics (Generic)
 import Gateway.Catalogue.Common (Kind, Ref (..), agentKind, commitmentKind, contractKind, eventKind, found, kindType, lotOf, ref, resourceTypeKind, shown)
 import Gateway.Catalogue.Common qualified as Kind (Kind (..))
-import Gateway.Operation (About (..), Closed (..), NoInput (..), Operation, Refusal (..), ToSchema, command, query)
+import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, command, query)
 import Group.Group (Group (type_))
 import Hierarchy.Type qualified as HType
 import Payload (Payload (..))
 import Rea.Balance (stockedBy, unitOf)
 import Rea.Calendar (dayOf)
-import Rea.Exchange (moved, promised)
+import Rea.Exchange (concerns, moved, promised)
 import Rea.Hierarchy (groupsOf, heldBy, isAscendantOf)
 import Rea.Name (display)
 import Rea.Problem (Problem, describe)
 import Rea.Schedule (contractsOf)
 import Rea.State (Entered (..), Entry (..), State (..))
-import Rea.Status (countsIn, waits)
+import Rea.Status (countsIn, unchecked, waits)
 import Rea.Status qualified
 import Status (Mark (..), Status)
 import Status qualified
@@ -144,6 +144,13 @@ data StatusShown = Proposed | Validated | Cancelled | Auto
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed StatusShown
 
+data AskStatuses = AskStatuses
+    { toCheck :: Maybe Bool
+    , agent :: Maybe UUID
+    }
+    deriving stock (Generic)
+    deriving (FromJSON, ToSchema) via Closed AskStatuses
+
 data MarkedItem = MarkedItem
     { id :: UUID
     , kind :: Kind
@@ -172,7 +179,9 @@ data Moves = Moves
     deriving (ToJSON, ToSchema) via Closed Moves
 
 data MarkedItems = MarkedItems
-    { items :: [MarkedItem]
+    { agent :: Maybe Ref
+    , items :: [MarkedItem]
+    , leftOut :: Int
     , problems :: [Text]
     }
     deriving stock (Generic)
@@ -191,13 +200,18 @@ listStatuses =
                 \\"entered_by\" and \"entered_at\" say who entered an item born \"proposed\" or \"auto\", when the interface named an agent, and at what instant: they stay after the answer. \
                 \\"moves\" says what an event moved or a commitment promises: who provides, who receives, what, how much, and the \"day\" it happened or is due. A contract has none. A \"quantity\" that cannot be computed is absent, and \"problems\" says why. What the terms of a contract add to a price is not in it: the schedule gives the whole. \
                 \\"contracts\" names what the item belongs to: a contract itself, a commitment its contract, an event those of the commitments it fulfils. It is empty for a delivery nobody promised, and when what the item names is not in the journal, which \"problems\" says too. \
+                \\"to_check\" keeps only what still needs a person: what waits for a yes, and what was entered as auto and counts. An item that cannot count any more, since what it needs was cancelled, is not kept. \
+                \\"agent\" keeps only what that agent provides or receives, with the contracts it takes part in and those that promise nothing yet; \"left_out\" is the number of items between other agents that it leaves out. \
                 \An item entered by a person has no status, counts, and is not listed until one is given to it. Every other operation reads only what counts."
             }
-        ( \_ s NoInput -> do
+        ( \_ s (i :: AskStatuses) -> do
+            traverse_ (found "agent" s.agents) i.agent
             let belongsTo = contractsOf s
+                (kept, others) = partition (maybe (const True) (concerns s) i.agent) [u | u <- Map.keys s.statuses, i.toCheck /= Just True || unchecked s u]
             pure
                 MarkedItems
-                    { items =
+                    { agent = ref s agentKind <$> i.agent
+                    , items =
                         [ MarkedItem
                             { id = u
                             , kind = shownKind
@@ -210,11 +224,13 @@ listStatuses =
                             , enteredBy = ref s agentKind <$> ((.by) =<< entry)
                             , enteredAt = T.pack . iso8601Show . posixSecondsToUTCTime . fromInteger . floor . (.at) <$> entry
                             }
-                        | (u, status) <- Map.toList s.statuses
+                        | u <- kept
                         , let entry = Map.lookup u s.entered
+                        , Just status <- [Map.lookup u s.statuses]
                         , Just (shownKind, above, type_) <- [typeOf s u]
                         ]
-                    , problems = [(ref s (kindType shownKind) u).name <> ": " <> describe problem | u <- Map.keys s.statuses, Just (shownKind, _, _) <- [typeOf s u], Left problem <- [void (belongsTo u), traverse_ void (quantityOf s u)]]
+                    , leftOut = length others
+                    , problems = [(ref s (kindType shownKind) u).name <> ": " <> describe problem | u <- kept, Just (shownKind, _, _) <- [typeOf s u], Left problem <- [void (belongsTo u), traverse_ void (quantityOf s u)]]
                     }
         )
 
