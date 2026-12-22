@@ -40,15 +40,16 @@ its reason, `docs/glossary.md` defines the REA notions,
   against the journal; external connectors come next. Balances
   and other views are computed by a pure library, in the gateway
   (`docs/adr/0017`).
-- **Every interface where facts are entered is autonomous and works
-  offline.** `studio` and any client UI that enters facts keep their own
+- **An interface where facts are entered offline is autonomous.** `studio`,
+  and any client UI that must work without a connection, keep their own
   event store and resync on reconnect; an invoice entered offline gets its
   number from `ident` at that moment.
 - **`studio` is the configuration tool**, enough to try a solution, not a
-  client's final UI. Where a client enters facts, its UI is built for it,
-  on top of the capabilities. What it only reads is tables: configuration
-  over the views, in its own words, that one reading service is to show
-  for every client (`docs/adr/0034`): `tables`.
+  client's final UI. A client works in one service, the same for every
+  client: `tables`. What it reads there is tables, configuration over the
+  views, in its own words (`docs/adr/0034`). There too, a person is to
+  check what an assistant entered and to enter facts, through forms that
+  are configuration over the operations (`docs/adr/0039`).
 - **One journal** holds configuration facts and business facts in arrival
   order. Facts are validated in two stages: by the `message` types (always,
   offline included), then by a capability at sync time against the rest of
@@ -384,8 +385,8 @@ figure or put it in a group, nor name the first item of a kind, which sets
 up how that kind is shown.
 
 **Known gap**: the gateway cannot write while the store is out of reach: it
-refuses, where the vision wants every interface to keep the fact and send it
-later.
+refuses, and keeps nothing to send later (`docs/adr/0039` accepts it for the
+service a client works in).
 
 **Known gap**: a kind must be announced by one processor only. The store
 sends a request to every processor that handles its kind and keeps every

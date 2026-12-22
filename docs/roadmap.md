@@ -67,8 +67,10 @@ importer first, a members' association second.
 Then, in no fixed order: rights of each
 user ([ADR 0012](adr/0012-users-as-agents.md)), connectors to the outside
 ([ADR 0014](adr/0014-external-data-and-views.md)), facts entered from
-documents, proposed and then validated, questions asked in a conversation, studio pages for the
-notions added since step 5.
+documents, proposed and then validated, one service where a client reads its
+tables, checks what an assistant entered and enters facts itself
+([ADR 0039](adr/0039-one-service-to-read-check-and-enter.md)), questions
+asked in a conversation, studio pages for the notions added since step 5.
 
 Out of scope for now: scaling (several instances of the same service,
 sharing the work between them).
