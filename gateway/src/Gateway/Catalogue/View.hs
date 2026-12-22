@@ -32,7 +32,7 @@ import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Event.Event qualified as Event (Event (..))
 import GHC.Generics (Generic)
-import Gateway.Catalogue.Common (Ref (..), agentKind, commitmentKind, found, processKind, ref, resourceKind, resourceTypeKind, seenOn, shown, today, told, unprocessable)
+import Gateway.Catalogue.Common (Ref (..), agentKind, commitmentKind, found, lotOf, processKind, ref, resourceTypeKind, seenOn, shown, today, told, unprocessable)
 import Gateway.Operation (About (..), Closed (..), Operation, Refusal (..), ToSchema, query)
 import Group.Group (Group (..))
 import Rea.Balance (Balance (..), Moved (..), Stocked (..), balances, inStock, movedOfEach, stockedBy, unitOf)
@@ -633,12 +633,6 @@ stock =
             when (i.roundUp == Just True && isNothing i.countedIn) $ Left (InvalidInput "\"round_up\" rounds what \"counted_in\" converts: give \"counted_in\" too, or leave \"round_up\" out.")
             pure StockRows{rows, problems = told (uncounted <> unconverted)}
         )
-
--- | The resource of what is stocked, when it is one followed on its own.
-lotOf :: State -> Stocked -> Maybe Ref
-lotOf s what = case what of
-    Lot resource _ -> Just (ref s resourceKind resource)
-    Kind _ -> Nothing
 
 -- ---------------------------------------------------------------------------
 -- What was received and handed over

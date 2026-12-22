@@ -9,7 +9,7 @@ module StatusSpec (spec) where
 import Control.Monad (void)
 import Data.Aeson (Value (Null), object, toJSON, (.=))
 import Data.Foldable (for_)
-import Data.List (sort)
+import Data.List (sort, sortOn)
 import Data.Traversable (for)
 import Desk
 import Group.Group (Group (Group))
@@ -47,6 +47,13 @@ spec = describe "what an assistant enters" $ do
         map (at ["entered_by"]) entries `shouldBe` replicate 4 (object ["id" .= assistant, "name" =: "Assistant"])
         map (at ["entered_at"]) entries `shouldNotContain` [Null]
         marked `shouldReturn` [row "proposed" "commitment" False, row "proposed" "commitment" False, row "proposed" "contract" False, row "proposed" "event" False]
+        -- each says what it holds: the freight and the 2,000 € of March, each on its day, all under the same contract
+        [(at ["kind"] i, at ["type", "name"] i, map (at ["name"]) (rowsAt ["contracts"] i), at ["moves", "provider", "name"] i, at ["moves", "resource_type", "name"] i, at ["moves", "quantity"] i, at ["moves", "day"] i) | i <- sortOn (show . at ["type", "name"]) entries]
+            `shouldBe` [ ("event", "Freight carried", ["Freight of March"], "Océan Transit", "Sea freight", n 1, "2026-03-25")
+                       , ("commitment", "Money owed", ["Freight of March"], "Soleil Import", "Euro", n 2000, "2026-04-24")
+                       , ("contract", "No particular terms", ["Freight of March"], Null, Null, Null, Null)
+                       , ("commitment", "Order of a service", ["Freight of March"], "Océan Transit", "Sea freight", n 1, "2026-03-25")
+                       ]
         -- who only proposes cannot say yes, nor change what counts; and only an event, a commitment or a contract has a status
         refused proposing "validate_item" ["id" .= contract] `shouldReturn` Just "unprocessable"
         refused proposing "remove_item" ["kind" =: "contract", "id" .= february] `shouldReturn` Just "unprocessable"
