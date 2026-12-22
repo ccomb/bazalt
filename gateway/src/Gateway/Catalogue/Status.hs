@@ -25,6 +25,9 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
+import Data.Time.Format.ISO8601 (iso8601Show)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import GHC.Generics (Generic)
@@ -36,7 +39,7 @@ import Hierarchy.Type qualified as HType
 import Payload (Payload (..))
 import Rea.Hierarchy (groupsOf, heldBy, isAscendantOf)
 import Rea.Name (display)
-import Rea.State (Entry (..), State (..))
+import Rea.State (Entered (..), Entry (..), State (..))
 import Rea.Status (countsIn)
 import Rea.Status qualified
 import Status (Mark (..), Status)
@@ -136,6 +139,8 @@ data MarkedItem = MarkedItem
     , name :: Text
     , status :: StatusShown
     , counts :: Bool
+    , enteredBy :: Maybe Ref
+    , enteredAt :: Maybe Text
     }
     deriving stock (Generic)
     deriving (ToJSON, ToSchema) via Closed MarkedItem
@@ -154,12 +159,14 @@ listStatuses =
                 "List the events, the commitments and the contracts a fact gave a status to: \"proposed\" waits for validate_item or cancel_item, \
                 \\"auto\" was entered to count without waiting for a person, \"validated\" and \"cancelled\" got their answer. \
                 \\"counts\" says whether the views count the item: the validated and the auto, and a commitment only if its contract, the commitment it is exchanged for and the one it is made within count too. \
-                \An item entered by a person has no status, counts, and is not listed. Every other operation reads only what counts."
+                \\"entered_by\" and \"entered_at\" say who entered an item born \"proposed\" or \"auto\", when the interface named an agent, and at what instant: they stay after the answer. \
+                \An item entered by a person has no status, counts, and is not listed until one is given to it. Every other operation reads only what counts."
             }
         ( \_ s NoInput ->
             Right . MarkedItems $
-                [ MarkedItem{id = u, kind = shown, name = display s SmallcardZone kind u, status = statusShown status, counts = countsIn s u}
+                [ MarkedItem{id = u, kind = shown, name = display s SmallcardZone kind u, status = statusShown status, counts = countsIn s u, enteredBy = ref s (TType TType.Agent) <$> ((.by) =<< entry), enteredAt = T.pack . iso8601Show . posixSecondsToUTCTime . (.at) <$> entry}
                 | (u, status) <- Map.toList s.statuses
+                , let entry = Map.lookup u s.entered
                 , Just kind <- [(.kind) <$> Map.lookup u s.index]
                 , Just shown <- [lookup kind [(eventKind, Kind.Event), (commitmentKind, Kind.Commitment), (contractKind, Kind.Contract)]]
                 ]

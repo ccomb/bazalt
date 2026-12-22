@@ -43,6 +43,9 @@ spec = describe "what an assistant enters" $ do
         [given, back] <- exchange proposing contract 2000
         done <- new proposing "record_event" ["type" .= carried, "provider" .= ocean, "receiver" .= soleil, "resource" .= freight, "quantity" .= n 1, "on" =: "2026-03-25", "fulfils" .= [object ["commitment" .= given]]]
         toPay `shouldReturn` []
+        entries <- rowsAt ["items"] <$> ask d "list_statuses" []
+        map (at ["entered_by"]) entries `shouldBe` replicate 4 (object ["id" .= assistant, "name" =: "Assistant"])
+        map (at ["entered_at"]) entries `shouldNotContain` [Null]
         marked `shouldReturn` [row "proposed" "commitment" False, row "proposed" "commitment" False, row "proposed" "contract" False, row "proposed" "event" False]
         -- who only proposes cannot say yes, nor change what counts; and only an event, a commitment or a contract has a status
         refused proposing "validate_item" ["id" .= contract] `shouldReturn` Just "unprocessable"
