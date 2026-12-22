@@ -11,7 +11,9 @@ import Configuration (Configuration (..))
 import Configuration.Zone (Zone (..))
 import Configuration.Zone.Fragment qualified as Zone
 import Data.Containers.ListUtils (nubOrd)
-import Data.Data (Data, Typeable, cast, gmapT)
+import Data.Data (Data, Typeable, cast, gmapT, toConstr)
+import Data.Function (on)
+import Data.List (nubBy)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -166,7 +168,7 @@ their own parents, values refer to themselves and one uuid is of several
 kinds: what no honest journal holds.
 -}
 entangle :: (Data a) => a -> a
-entangle = gmapT entangle . as fewer . as shorter
+entangle = gmapT entangle . as fewer . as shorter . as briefer
   where
     -- change the value when it is of the type the change is about
     as :: (Data a, Typeable b) => (b -> b) -> a -> a
@@ -175,6 +177,9 @@ entangle = gmapT entangle . as fewer . as shorter
     fewer u = let (_, _, _, w) = UUID.toWords u in nth (w `mod` 2)
     shorter :: Text -> Text
     shorter = const "7"
+    -- a name that cites other names grows with the product of their fragments: a display drawn with dozens of them gives a text of millions of characters
+    briefer :: [Zone.Fragment] -> [Zone.Fragment]
+    briefer = nubBy ((==) `on` toConstr)
 
 few :: [UUID]
 few = map nth [0, 1]
