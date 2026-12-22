@@ -24,4 +24,9 @@ suite =
                 [ OnDay "2026-06-20", InMonth "2026-06", Counts { amount = 569.25, unit = { id = "euro", name = "Euro" } } ]
                     |> List.map (Words.cell Words.french)
                     |> Expect.equal [ "20/06/2026", "06/2026", "569,25 Euro" ]
+        , test "says who entered something and when, and only when if nobody was named" <|
+            \_ ->
+                [ Words.english, Words.french ]
+                    |> List.concatMap (\words -> List.map (\who -> words.entered who { day = "2026-12-22", hour = "14:05" }) [ Just "Assistant", Nothing ])
+                    |> Expect.equal [ "entered by Assistant, 2026-12-22 14:05", "entered 2026-12-22 14:05", "saisi par Assistant le 22/12/2026 à 14:05", "saisi le 22/12/2026 à 14:05" ]
         ]

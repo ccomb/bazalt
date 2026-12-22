@@ -16,7 +16,16 @@
         <p>You need to enable JavaScript to read the tables.</p>
         <p lang="fr">Activez JavaScript pour lire les tableaux.</p>
     </noscript>
-    <script>Elm.Main.init({ flags: navigator.languages });</script>
+    <script>
+        // elm/time only knows today's offset from UTC: what was entered before the clocks last changed would show an hour off. The hours they changed over five years, the latest first.
+        const offset = hour => -new Date(hour * 3600000).getTimezoneOffset();
+        const now = Math.floor(Date.now() / 3600000);
+        const changes = [];
+        let hour = now;
+        for (; hour > now - 5 * 8766; hour--)
+            if (offset(hour) !== offset(hour - 1)) changes.push({ start: hour * 60, offset: offset(hour) });
+        Elm.Main.init({ flags: { languages: navigator.languages, clock: { offset: offset(hour), changes } } });
+    </script>
 </body>
 
 </html>

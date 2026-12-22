@@ -62,7 +62,8 @@ importer first, a members' association second.
     ([ADR 0035](adr/0035-what-is-proposed-waits-for-a-yes.md)). Done: the
     fact, the views that read only what counts, the operations that say
     yes or no and list what waits, the table of follow-ups that shows what
-    waits with its status.
+    waits with its status, the page that lists for a person what an
+    assistant entered. That page does not yet say yes or no.
 
 Then, in no fixed order: rights of each
 user ([ADR 0012](adr/0012-users-as-agents.md)), connectors to the outside
