@@ -87,13 +87,14 @@ html {
     color: var(--bulma-primary-invert);
 }
 
-.settled {
+.quiet {
     color: var(--bulma-text-weak);
 }
 
-/* the link of a row covers the row */
+/* the link of a row covers the row: a row placed as "relative" does not hold
+   it in every Safari, where the last link then covers the whole page */
 .sheet tr.opens {
-    position: relative;
+    transform: translate(0);
 }
 
 .sheet tr.opens a::after {

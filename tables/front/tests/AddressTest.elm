@@ -16,6 +16,8 @@ suite =
     describe "the address of the page"
         [ test "names no reading when it names no table" <|
             \_ -> at "?as_of=2026-05-31" |> Maybe.andThen Address.reading |> Expect.equal Nothing
+        , test "names no reading when nothing follows its #, as in the link to all the tables" <|
+            \_ -> [ at "#", at "?as_of=2026-05-31#" ] |> List.map (Maybe.andThen Address.reading) |> Expect.equal [ Nothing, Nothing ]
         , test "reads a table as of today when it gives no day" <|
             \_ -> at "#t1" |> Maybe.andThen Address.reading |> Expect.equal (Just "/api/tables/t1")
         , test "reads a table as of the day it gives" <|

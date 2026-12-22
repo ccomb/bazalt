@@ -22,15 +22,15 @@ asOf url =
         |> said
 
 
-{-| A day as it is written, an empty one being none: today.
+{-| What is written, nothing being none: no day is today, no table is all of them.
 -}
 said : String -> Maybe String
-said day =
-    if String.isEmpty day then
+said written =
+    if String.isEmpty written then
         Nothing
 
     else
-        Just day
+        Just written
 
 
 {-| What follows the `?` to read as of a day.
@@ -45,6 +45,7 @@ on day =
 reading : Url -> Maybe String
 reading url =
     url.fragment
+        |> Maybe.andThen said
         |> Maybe.map
             (\table ->
                 case String.split "/" table of

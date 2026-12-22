@@ -5,6 +5,7 @@ searched, in the order of a column. Nothing is computed, so the totals stay
 those of the whole table.
 -}
 
+import Column
 import Sheet exposing (Cell(..), Gathered, Row, Status(..))
 
 
@@ -84,7 +85,27 @@ arrange arrangement groups =
 
 holds : Arrangement -> Cell -> Bool
 holds arrangement cell =
-    String.contains (String.toLower (String.trim arrangement.search)) (String.toLower (words cell))
+    String.contains (unpadded (plain arrangement.search)) (plain (words cell))
+
+
+{-| What is compared: neither the case nor the spaces count, so that 21 600
+is found as it is shown and as it is typed.
+-}
+plain : String -> String
+plain =
+    String.toLower >> String.words >> String.concat >> String.replace "\u{202F}" "" >> String.replace "−" "-"
+
+
+{-| The decimals a column adds to line up are not part of the amount: 7.20 is
+searched as 7.2.
+-}
+unpadded : String -> String
+unpadded search =
+    if String.contains "." search && (String.endsWith "0" search || String.endsWith "." search) then
+        unpadded (String.dropRight 1 search)
+
+    else
+        search
 
 
 {-| An empty cell comes last, whatever the direction.
@@ -98,7 +119,7 @@ sorted by rows =
         Just ( column, direction ) ->
             let
                 cellOf row =
-                    List.drop column row.cells |> List.head |> Maybe.withDefault Blank
+                    Column.at column row |> Maybe.withDefault Blank
 
                 ( empty, filled ) =
                     List.partition (cellOf >> (==) Blank) rows

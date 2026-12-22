@@ -1,11 +1,12 @@
-module Column exposing (Column, columns, decimals, digits, gathering, isUnitTold, unitApart, unitOf)
+module Column exposing (Column, at, columns, decimals, digits, gathering, isUnitTold, totalsOf, unitApart, unitOf)
 
 {-| What the page draws from the values of a column, so that nothing is
 written twice: the unit all its amounts share, how many decimals they need,
 and whether the title of each group already says it.
 -}
 
-import Sheet exposing (Cell(..), Ref, Row, Sheet, Total)
+import Dict exposing (Dict)
+import Sheet exposing (Cell(..), Gathered, Ref, Row, Sheet, Total)
 
 
 type alias Column =
@@ -17,6 +18,9 @@ type alias Column =
 
     -- the one resource type all of them are counted in
     , unit : Maybe Ref
+
+    -- how many decimals they need, by the identifier of their unit
+    , decimals : Dict String Int
     }
 
 
@@ -25,7 +29,7 @@ columns sheet =
     let
         amountsOf index =
             List.concatMap (.rows >> List.filterMap (at index >> Maybe.andThen amount)) sheet.groups
-                ++ List.concatMap (.totals >> List.drop index >> List.head >> Maybe.withDefault []) sheet.groups
+                ++ List.concatMap (totalsOf index) sheet.groups
     in
     List.indexedMap
         (\index name ->
@@ -47,6 +51,7 @@ columns sheet =
 
                         else
                             Nothing
+            , decimals = List.foldl (\total -> Dict.update total.unit.id (Maybe.withDefault 0 >> max (decimalsOf total.amount) >> Just)) Dict.empty amounts
             }
         )
         sheet.headings
@@ -55,6 +60,11 @@ columns sheet =
 at : Int -> Row -> Maybe Cell
 at index row =
     List.drop index row.cells |> List.head
+
+
+totalsOf : Int -> Gathered -> List Total
+totalsOf index group =
+    List.drop index group.totals |> List.head |> Maybe.withDefault []
 
 
 amount : Cell -> Maybe Total
@@ -149,11 +159,12 @@ line up: 7.2 beside 569.25 is written 7.20.
 -}
 decimals : Column -> Ref -> Int
 decimals column unit =
-    column.amounts
-        |> List.filter (.unit >> (==) unit)
-        |> List.filterMap (.amount >> split >> Maybe.map (Tuple.second >> String.length))
-        |> List.maximum
-        |> Maybe.withDefault 0
+    Dict.get unit.id column.decimals |> Maybe.withDefault 0
+
+
+decimalsOf : Float -> Int
+decimalsOf =
+    split >> Maybe.map (Tuple.second >> String.length) >> Maybe.withDefault 0
 
 
 {-| An amount with its digits in threes, every one of them kept, and at least
