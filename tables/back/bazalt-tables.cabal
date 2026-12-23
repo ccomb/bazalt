@@ -1,7 +1,7 @@
 cabal-version:      3.4
 name:               bazalt-tables
 version:            0.1.0.0
-synopsis: Shows the tables of a Bazalt journal, read for one agent
+synopsis: Shows the tables of a Bazalt journal, read for one agent, and takes the answers of a person
 license:            Apache-2.0
 author:              Christophe Combelles
 maintainer:          ccomb@free.fr
@@ -51,6 +51,7 @@ test-suite bazalt-tables-test
     build-depends:
         base >= 4.17
         , aeson
+        , bytestring
         , hspec
         , http-types
         , text
