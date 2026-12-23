@@ -16,7 +16,6 @@ module Gateway.Catalogue.Status (
 ) where
 
 import Commitment.Commitment (Commitment (..))
-import Commitment.Fulfilment (Fulfilment (..))
 import Configuration.Zone (Zone (SmallcardZone))
 import Contract.Contract (Contract (..))
 import Control.Applicative ((<|>))
@@ -25,9 +24,7 @@ import Data.Aeson (FromJSON, ToJSON)
 import Data.Foldable (asum, fold, traverse_)
 import Data.List (partition, sortOn)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe)
 import Data.Scientific (Scientific)
-import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Calendar (Day)
@@ -51,8 +48,7 @@ import Rea.Name (display)
 import Rea.Problem (Problem, describe)
 import Rea.Schedule (contractsOf)
 import Rea.State (Entered (..), Entry (..), State (..))
-import Rea.Status (countsIn, unchecked, waits)
-import Rea.Status qualified
+import Rea.Status (carriedByNo, carriedByYes, countsIn, unchecked, waits)
 import Status (Mark (..), Status)
 import Status qualified
 import Type (Type (HType, TType))
@@ -83,7 +79,7 @@ validateItem =
                 \It is refused when entering the item now would be: a payment beyond what its debt promises, a call beyond its volume. \
                 \An item of another kind has no status and is refused, and so is an agent whose entries are proposed or auto: a person validates."
             }
-        (\_ s (i :: MarkItem) -> map (Marked . (`Mark` Status.Validated)) (carried s i.id) <$ markable s i.id)
+        (\_ s (i :: MarkItem) -> map (Marked . (`Mark` Status.Validated)) (carriedByYes s i.id) <$ markable s i.id)
 
 cancelItem :: Operation State
 cancelItem =
@@ -97,48 +93,15 @@ cancelItem =
                 \\"id\" is its identifier, as list_statuses gives it. A contract is cancelled with its commitments. \
                 \An item that counts is refused when taking it back would be: a commitment that an event fulfils, for instance."
             }
-        (\_ s (i :: MarkItem) -> map (Marked . (`Mark` Status.Cancelled)) . (\kind -> [c | kind == contractKind, c <- reverse (inOrder s (boundBy s i.id)), Map.lookup c s.statuses /= Just (Status.Answered Status.Cancelled)] <> [i.id]) <$> markable s i.id)
+        (\_ s (i :: MarkItem) -> map (Marked . (`Mark` Status.Cancelled)) (carriedByNo s i.id) <$ markable s i.id)
 
-{- | What one yes validates: the item, and what it needs to count that is
-still proposed. A contract comes before its commitments, a commitment after
-those it names, an event last: each is checked as it is entered.
--}
-carried :: State -> UUID -> [UUID]
-carried s asked = filter (`Map.member` s.contracts) reached <> inOrder s (filter (`Map.member` s.commitments) reached) <> filter (`Map.member` s.events) reached
-  where
-    reached = Set.toList (grow (Set.singleton asked) [asked])
-    grow seen = \case
-        [] -> seen
-        u : rest -> let new = [n | n <- needs u, proposed n, n `Set.notMember` seen] in grow (foldr Set.insert seen new) (new <> rest)
-    proposed u = Map.lookup u s.statuses == Just (Status.Born Status.Proposed)
-    needs u =
-        [f.commitment | f <- Map.elems s.fulfilments, f.event == u]
-            <> Rea.Status.needs s u
-            <> [d.uuid | d <- Map.elems s.commitments, d.inReturnFor == Just u]
-            <> boundBy s u
-
--- | Those commitments, each after the ones among them that it names.
-inOrder :: State -> [UUID] -> [UUID]
-inOrder s = go []
-  where
-    go placed = \case
-        [] -> reverse placed
-        left -> case partition (all (`elem` placed) . filter (`elem` left) . Rea.Status.needs s) left of
-            -- two commitments that name each other cannot be: the rules refuse the second
-            ([], stuck) -> reverse placed <> stuck
-            (ready, rest) -> go (reverse ready <> placed) rest
-
--- | The kind of an item that has a status, or why it has none.
-markable :: State -> UUID -> Either Refusal Type
+-- | An item has a status, or here is why it has none.
+markable :: State -> UUID -> Either Refusal ()
 markable s u = case (.kind) <$> Map.lookup u s.index of
     Nothing -> Left (NotFound ("No item has the identifier " <> UUID.toText u <> "."))
     Just kind
-        | kind `elem` [eventKind, commitmentKind, contractKind] -> Right kind
+        | kind `elem` [eventKind, commitmentKind, contractKind] -> Right ()
         | otherwise -> Left (Unprocessable ("The item " <> UUID.toText u <> " is neither an event, nor a commitment, nor a contract: it has no status."))
-
--- | The commitments of a contract, with the calls made within its volumes.
-boundBy :: State -> UUID -> [UUID]
-boundBy s contract = [c.uuid | c <- Map.elems s.commitments, (fromMaybe c ((`Map.lookup` s.commitments) =<< c.within)).contract == Just contract]
 
 data StatusShown = Proposed | Validated | Cancelled | Auto
     deriving stock (Generic)
