@@ -7,6 +7,7 @@ proposes before it counts.
 module StatusSpec (spec) where
 
 import Commitment.Commitment qualified as Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (Fulfilment))
 import Control.Monad (void)
 import Data.Aeson (Value (Null), object, toJSON, (.=))
 import Data.Foldable (for_)
@@ -19,7 +20,7 @@ import Event.Event qualified as Event (Event (..))
 import Expression (Expression (Leaf))
 import Expression.Observable (Observable (Constant, Variable))
 import Group.Group (Group (Group))
-import Payload (Payload (AddedCommitment, AddedEvent, DefinedGroup))
+import Payload (Payload (AddedCommitment, AddedEvent, DefinedGroup, Fulfilled))
 import Scope (Scope (HasType))
 import Status (Born (Auto, Proposed))
 import Test.Hspec
@@ -40,6 +41,7 @@ spec = describe "what an assistant enters" $ do
         let proposing = by assistant (Just Proposed) d
             toPay = (\answer -> sort [at ["amount"] line | line <- rowsAt ["rows"] answer, at ["receiver", "id"] line == toJSON ocean]) <$> ask d "schedule" ["agent" .= soleil]
             marked = (\answer -> sort [(at ["status"] item, at ["kind"] item, at ["counts"] item) | item <- rowsAt ["items"] answer]) <$> ask d "list_statuses" []
+            heldBy item = (\answer -> [(at ["kind"] h, at ["type", "name"] h, at ["moves", "provider", "name"] h, at ["moves", "quantity"] h, at ["moves", "day"] h) | i <- rowsAt ["items"] answer, at ["id"] i == toJSON item, h <- rowsAt ["held_by"] i]) <$> ask d "list_statuses" []
             exchange desk_ contract amount = news desk_ "agree_exchange" ["contract" .= contract, "agreed" =: "2026-03-20", "given" .= promise order (ocean, soleil) freight 1 "2026-03-25", "in_return" .= promise owed (soleil, ocean) euro amount "2026-04-24"]
             row status kind counts = (toJSON (status :: String), toJSON (kind :: String), toJSON counts) :: (Value, Value, Value)
         -- how a contract is named is configuration: a person entered one before the assistant does
@@ -80,6 +82,9 @@ spec = describe "what an assistant enters" $ do
         marked >>= (`shouldContain` [row "cancelled" "event" False])
         -- what counts and is fulfilled cannot be cancelled, as it could not be taken back
         refused d "cancel_item" ["id" .= given] `shouldReturn` Just "unprocessable"
+        -- and the list says what to say no to first: for the order, the freight carried and the money owed in return; for the freight, nothing
+        heldBy given `shouldReturn` [("event", "Freight carried", "Océan Transit", n 1, "2026-03-25"), ("commitment", "Money owed", "Soleil Import", n 2000, "2026-04-24")]
+        heldBy done `shouldReturn` []
         -- a contract that counts is cancelled with its exchange, when nothing was done yet
         [_, later] <- exchange d february 500
         toPay >>= (`shouldContain` [n 500])
@@ -204,6 +209,14 @@ spec = describe "what an assistant enters" $ do
         unweighed <- toCheck []
         [at ["moves", "quantity"] item | item <- rowsAt ["items"] unweighed, at ["id"] item == toJSON UUID.nil] `shouldBe` [Null]
         length (rowsAt ["problems"] unweighed) `shouldBe` 1
+        -- entered by a person for an order of the assistant, it is not to be checked, but the order names it: the answer says of it too why its quantity is missing
+        october <- contractOf trusted "Order of October"
+        [ordered, _] <- sells trusted october (soleil, givre) 100
+        let byHand = UUID.fromWords 0 0 0 2
+        void $ write d "write_facts" ["facts" .= [AddedEvent weighed{Event.uuid = byHand, Event.qty = Leaf (Variable "Quantity" "")}, Fulfilled (Fulfilment byHand ordered 30)]]
+        holding <- toCheck []
+        [at ["moves", "quantity"] holder | item <- rowsAt ["items"] holding, at ["id"] item == toJSON ordered, holder <- rowsAt ["held_by"] item, at ["id"] holder == toJSON byHand] `shouldBe` [Null]
+        length (rowsAt ["problems"] holding) `shouldBe` 2
 
     it "enters the document it read as a group, whose lines wait until a person checked them" $ do
         d <- desk

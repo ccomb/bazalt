@@ -16,6 +16,8 @@ module Rea.Terms (
     outcomes,
     outcomesWithDoubts,
     addedTo,
+    createdFrom,
+    readFrom,
     termsOver,
     rounded,
 ) where
@@ -29,9 +31,11 @@ import Control.Monad (unless)
 import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
+import Data.Foldable (toList)
 import Data.List (nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Set qualified as Set
 import Data.Time.Calendar (Day)
 import Data.Time.Clock.POSIX (POSIXTime)
 import Data.UUID (UUID)
@@ -47,7 +51,8 @@ import Rea.Exchange (Links (..), Return (..), contractOf, counted, inReturn, loo
 import Rea.Hierarchy (lineage)
 import Rea.Problem (Problem (..))
 import Rea.Scope (member)
-import Rea.State (State (..))
+import Rea.State (FulfilmentKey (..), State (..))
+import Rea.Status (needs)
 import Type (Type (..))
 import Typed.Type qualified as TType
 
@@ -149,6 +154,30 @@ addedTo :: State -> Links -> Commitment -> Rational
 addedTo s l c = sum [a.amount | a <- (snd (foldMap (either unread id) (happeningsOf s l paid (concatMap (l.fulfilling . (.uuid)) paid)))).additions, a.to == c.uuid]
   where
     paid = returnedBy s l c
+
+{- | The commitments the terms create from one thing that fires them: the same
+as those among 'outcomes', read from that happening only, which is what an
+identifier of theirs always comes from.
+-}
+createdFrom :: State -> Links -> Source -> [Created]
+createdFrom s l source = (snd (foldMap (either unread id) (uncurry (happeningsOf s l) fired))).created
+  where
+    fired = case source of
+        Agreed c -> (toList (Map.lookup c s.commitments), [])
+        Fulfilling e c -> ([], toList (Map.lookup (FulfilmentKey e c) s.fulfilments))
+
+{- | The events, the commitments and the contracts that 'createdFrom' reads for
+one source: what fired the terms, and every commitment 'inReturn' and
+'contractOf' can go through from there, with their contracts.
+-}
+readFrom :: State -> Links -> Source -> [UUID]
+readFrom s l source = [e | Fulfilling e _ <- [source]] <> go Set.empty [followedFrom source]
+  where
+    go seen = \case
+        [] -> Set.toList seen
+        u : rest
+            | u `Set.member` seen -> go seen rest
+            | otherwise -> go (Set.insert u seen) (needs s u <> map (.uuid) (l.givenFor u) <> rest)
 
 -- | What the terms do with each thing that fires them: a commitment agreed, a commitment fulfilled.
 happenings :: State -> Links -> [Either Problem ([Problem], Outcome)]
