@@ -2,9 +2,12 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 
 {- | What counts (ADR 0035): the state the views read, without the events,
-the commitments and the contracts that are proposed or cancelled.
+the commitments and the contracts that are proposed or cancelled, and what
+one yes or one no takes with it.
 -}
 module Rea.Status (
+    carriedByNo,
+    carriedByYes,
     counted,
     countedBut,
     countsIn,
@@ -15,10 +18,12 @@ module Rea.Status (
 ) where
 
 import Commitment.Commitment (Commitment (..))
+import Commitment.Fulfilment (Fulfilment (..))
 import Contract.Contract (Contract (..))
 import Data.Foldable (toList)
+import Data.List (partition)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.UUID (UUID)
@@ -82,3 +87,43 @@ countedBut kept s
     grow seen = \case
         [] -> seen
         u : rest -> let new = filter (`Set.notMember` seen) (needs s u) in grow (foldr Set.insert seen new) (new <> rest)
+
+{- | What one yes validates: the item, and what it needs to count that is
+still proposed. A contract comes before its commitments, a commitment after
+those it names, an event last: each is checked as it is entered.
+-}
+carriedByYes :: State -> UUID -> [UUID]
+carriedByYes s asked = filter (`Map.member` s.contracts) reached <> inOrder s (filter (`Map.member` s.commitments) reached) <> filter (`Map.member` s.events) reached
+  where
+    reached = Set.toList (grow (Set.singleton asked) [asked])
+    grow seen = \case
+        [] -> seen
+        u : rest -> let new = [n | n <- wanted u, n `Set.member` waiting, n `Set.notMember` seen] in grow (foldr Set.insert seen new) (new <> rest)
+    waiting = proposed s
+    wanted u =
+        [f.commitment | f <- Map.elems s.fulfilments, f.event == u]
+            <> needs s u
+            <> [d.uuid | d <- Map.elems s.commitments, d.inReturnFor == Just u]
+            <> boundBy s u
+
+{- | What one no cancels: the item, after its commitments when it is a
+contract, each before those it names. What is already cancelled is left as
+it is, but for the item itself.
+-}
+carriedByNo :: State -> UUID -> [UUID]
+carriedByNo s asked = [c | c <- reverse (inOrder s (boundBy s asked)), Map.lookup c s.statuses /= Just (Answered Cancelled)] <> [asked]
+
+-- | The commitments of a contract, with the calls made within its volumes.
+boundBy :: State -> UUID -> [UUID]
+boundBy s contract = [c.uuid | contract `Map.member` s.contracts, c <- Map.elems s.commitments, (fromMaybe c ((`Map.lookup` s.commitments) =<< c.within)).contract == Just contract]
+
+-- | Those commitments, each after the ones among them that it names.
+inOrder :: State -> [UUID] -> [UUID]
+inOrder s = go []
+  where
+    go placed = \case
+        [] -> reverse placed
+        left -> case partition (all (`elem` placed) . filter (`elem` left) . needs s) left of
+            -- two commitments that name each other cannot be: the rules refuse the second
+            ([], stuck) -> reverse placed <> stuck
+            (ready, rest) -> go (reverse ready <> placed) rest

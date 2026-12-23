@@ -59,7 +59,7 @@ parameter name =
     Maybe.map (Builder.string name >> List.singleton) >> Maybe.withDefault []
 
 
-{-| What the page shows. A table comes with what to ask the reading service for it.
+{-| What the page shows. A table comes with what to ask the service for it.
 -}
 type Page
     = Glance
@@ -89,7 +89,7 @@ toCheck =
     "to-check"
 
 
-{-| What to ask the reading service for a table, as of the day of the address.
+{-| What to ask the service for a table, as of the day of the address.
 -}
 table : String -> Url -> String
 table named url =

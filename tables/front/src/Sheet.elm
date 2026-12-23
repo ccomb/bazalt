@@ -198,11 +198,19 @@ sheetDecoder =
             )
 
 
-{-| The sentence of a refusal.
+{-| The sentence of a refusal, then why the engine refused each fact it did. What
+follows a refused fact is refused for one same reason, said once.
 -}
 errorDecoder : Decoder String
 errorDecoder =
-    Decode.at [ "error", "message" ] Decode.string
+    Decode.map2 (\said reasons -> String.join " " (said :: once (List.filterMap identity reasons)))
+        (Decode.at [ "error", "message" ] Decode.string)
+        (optional "outcomes" (Decode.list (optional "reason" Decode.string)) |> Decode.map (Maybe.withDefault []))
+
+
+once : List String -> List String
+once =
+    List.foldr (\said others -> said :: List.filter ((/=) said) others) []
 
 
 {-| Whether a row waits for a yes: a table that shows such rows has a column

@@ -71,13 +71,13 @@ its reason, `docs/glossary.md` defines the REA notions,
 
 - `message/` — shared Haskell library: message and REA domain types. All services depend on it.
 - `rea/` — pure Haskell library: folds the journal into the REA state and answers what the studio computes from it (who is in a scope, what an expression is worth, how an item is named). For these it is a port of `studio/front/src/State.elm` and of the modules around it: a change of behaviour on one side goes with the same change on the other. The views over exchanges (what falls due, what each agent owns and holds, what a deal cost and earned) exist only here, for the gateway to serve (`docs/adr/0017`): they are not to be ported to the studio. Neither is `Rea.Rules`, which says whether a fact may enter the journal (`docs/adr/0018`).
-- `store/` — central event store and message router. WS server on **8081**. The only service the others connect to, but for the reading service, which asks the gateway.
+- `store/` — central event store and message router. WS server on **8081**. The only service the others connect to, but for the service of the tables, which asks the gateway.
 - `studio/` — the configuration tool: `back/` (Haskell, HTTP + WS on **8080**, serves the SPA and relays browser ↔ store) and `front/` (Elm SPA).
 - `ident/` — generates identifier sequences. Pure WS client of store.
 - `dumb/` — default processor: marks as `Processed` every fact that is not about identifiers, so that each `Requested` message gets its answer. Pure WS client of store.
 - `rules/` — the processor that checks: it folds the journal into the REA state and answers each request `Processed`, or `Error` with the sentence of `Rea.Rules` that says what to correct (`docs/adr/0018`). It takes the place of `dumb`: a solution runs one or the other, never both. Pure WS client of store.
 - `gateway/` — the API of the engine: one registry of operations, each served as an MCP tool and as an HTTP route, on **8082**, and called from its command line. An interface of the store, with no journal of its own.
-- `tables/` — the reading service (`docs/adr/0034`): `back/` (Haskell, HTTP on **8083**) and `front/` (Elm page). It lists the tables of the journal, shows one, and shows what an assistant entered and a person has still to check, read for the agent it was started for. A client of the gateway, with no journal: it writes nothing.
+- `tables/` — the service a client works in (`docs/adr/0034`, `docs/adr/0039`): `back/` (Haskell, HTTP on **8083**) and `front/` (Elm page). It lists the tables of the journal, shows one, and shows what an assistant entered, read for the agent it was started for; a person says yes or no there to what was entered. A client of the gateway, with no journal: the two answers are all it writes.
 - `gen-elm/` — generates the studio's Elm ontology from the types of `message`, and the fixtures of the Haskell to Elm round trip.
 - `docs/` — design decisions, glossaries and roadmap.
 - `skills/` — what an AI agent follows to do a whole job with the engine, one folder per skill with its `SKILL.md`.
@@ -257,28 +257,39 @@ language model knows of it. The modules under `Gateway/Catalogue/` gather
 them by what they do; the two invented cases are entered through them in
 `gateway/test/`. `write_facts` stays for what no operation says yet.
 
-**Reading service** (`tables/`): it shows the tables (`docs/adr/0034`) to
-whoever only reads, and what is to be checked (`docs/adr/0039`). Its server
-serves the page with its program and its stylesheet, and passes on what
-`list_tables`, `read_table` and `list_statuses` of the gateway answer: the
-list of the tables, one table, and what is to be checked. It calls them with
-the token of `BAZALT_GATEWAY_TOKEN`, which never reaches the browser, and for
-the agent given at start-up with `--agent`: the browser names a table, the contract to read it with when
-a row opened it and the day to read it as of, and nothing else, so no other operation
-of the gateway can be reached through it (`Tables.Ask`). It passes on the
-gateway's answer as it is, refusals included, but for a token the gateway
-refuses, which it reports as its own failure, and the page adds nothing up.
-The JSON of a table is the gateway's own, not a type of `message`: the
-decoders of the page are written by hand, and tested on answers a gateway
-gave: an agent that changes the answer of `read_table`, of `list_tables` or
-of `list_statuses` changes them too. Whoever reaches the service reads every table of its agent, so it
-listens on localhost unless `--host` says otherwise. A table that follows
-the contract given when it is read (`needs_contract` in `list_tables`) is
-in no menu: it is opened from a row of a table that says it opens it
-(`opens`), with the contract of that row: the address of the page then
-names the table and the contract, and the answer names the contract too: it
-is the title of the page. What is to be checked has an address of its own,
-`#to-check`, gathered by contract, and no day: a status has none.
+**Service of the tables** (`tables/`): it shows the tables (`docs/adr/0034`),
+and what is to be checked, for a person to say yes or no to (`docs/adr/0039`).
+Its server serves the page with its program and its stylesheet, and passes on
+what `list_tables`, `read_table` and `list_statuses` of the gateway answer:
+the list of the tables, one table, and what is to be checked. It calls them
+with the token of `BAZALT_GATEWAY_TOKEN`, which never reaches the browser, and
+for the agent given at start-up with `--agent`: the browser names a table, the
+contract to read it with when a row opened it and the day to read it as of,
+and nothing else. It writes two things, `validate_item` and `cancel_item`, for
+the item the browser names and the agent the proxy in front of it names in
+`X-Bazalt-Agent`: a request that names no one can only read. It passes
+`X-Bazalt-Status` on too, by which the gateway refuses the answer of an
+assistant. No other operation of the gateway can be reached through it
+(`Tables.Ask`). An answer is a `PUT`, which a browser never sends for the page
+of another site: a new thing to write keeps to a method or a header a form
+cannot send. It passes on the gateway's answer as it is, refusals included,
+but for a token the gateway refuses, which it reports as its own failure, and
+the page adds nothing up. The JSON of a table is the gateway's own, not a type
+of `message`: the decoders of the page are written by hand, and tested on
+answers a gateway gave: an agent that changes the answer of `read_table`, of
+`list_tables` or of `list_statuses` changes them too. Whoever reaches the
+service reads every table of its agent, and answers as any agent it names, so
+it listens on localhost unless `--host` says otherwise: only the proxy is to
+reach it, and the proxy replaces the name and the status a browser sends. A
+table that follows the contract given when it is read (`needs_contract` in
+`list_tables`) is in no menu: it is opened from a row of a table that says it
+opens it (`opens`), with the contract of that row: the address of the page
+then names the table and the contract, and the answer names the contract too:
+it is the title of the page. What is to be checked has an address of its own,
+`#to-check`, gathered by contract, and no day: a status has none. An item says
+what is to be refused before it (`held_by`, `Rea.Rules.holding`), and has no
+button for a no until then. The page reads the list again after each answer;
+what got one leaves it, so only the gateway takes an answer back.
 The page is written in `Html` with the classes of Bulma, kept in
 `tables/front/vendor/` with its licence; `build.sh` joins it to
 `src/style.css`, which only adds what Bulma lacks and takes every colour from

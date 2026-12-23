@@ -55,6 +55,15 @@ type alias Words =
     , contract : String
     , noContract : String
     , leftOut : Int -> String
+    , approve : String
+    , approveAll : String
+    , refuse : String
+    , refuseSurely : String
+    , refuseContract : String
+    , keep : String
+    , refuseFirst : List String -> String
+    , notYet : String
+    , close : String
     }
 
 
@@ -119,11 +128,11 @@ english =
     , day = identity
     , month = identity
     , mark = "."
-    , unreadable = \why -> "The answer of the reading service cannot be read. " ++ why
-    , answered = \code -> "The reading service answered with the status " ++ String.fromInt code ++ "."
+    , unreadable = \why -> "The answer of the service cannot be read. " ++ why
+    , answered = \code -> "The service answered with the status " ++ String.fromInt code ++ "."
     , notAnAddress = \address -> "This address cannot be asked for: " ++ address
-    , late = "The reading service did not answer in time."
-    , unreachable = "The reading service cannot be reached."
+    , late = "The service did not answer in time."
+    , unreachable = "The service cannot be reached."
     , toCheck = "To check"
     , nothingToCheck = "Nothing is left to check."
     , waits = "waiting"
@@ -136,6 +145,15 @@ english =
     , contract = "Contract"
     , noContract = "No contract"
     , leftOut = \n -> counted n "entry between other agents is not shown." "entries between other agents are not shown."
+    , approve = "Approve"
+    , approveAll = "Approve all"
+    , refuse = "Refuse"
+    , refuseSurely = "Confirm the refusal"
+    , refuseContract = "Refuse with what it promises"
+    , keep = "Keep"
+    , refuseFirst = \items -> "To refuse first: " ++ String.join "; " items
+    , notYet = "The answer was sent, and the engine has not confirmed it yet. Read the list again in a moment."
+    , close = "Close"
     }
 
 
@@ -187,11 +205,11 @@ french =
     , day = turned
     , month = turned
     , mark = ","
-    , unreadable = \why -> "La réponse du service de lecture est illisible. " ++ why
-    , answered = \code -> "Le service de lecture a répondu par le code " ++ String.fromInt code ++ "."
+    , unreadable = \why -> "La réponse du service est illisible. " ++ why
+    , answered = \code -> "Le service a répondu par le code " ++ String.fromInt code ++ "."
     , notAnAddress = \address -> "Cette adresse ne peut pas être demandée\u{00A0}: " ++ address
-    , late = "Le service de lecture n’a pas répondu à temps."
-    , unreachable = "Le service de lecture est injoignable."
+    , late = "Le service n’a pas répondu à temps."
+    , unreachable = "Le service est injoignable."
     , toCheck = "À vérifier"
     , nothingToCheck = "Il n’y a plus rien à vérifier."
     , waits = "en attente"
@@ -204,6 +222,15 @@ french =
     , contract = "Contrat"
     , noContract = "Sans contrat"
     , leftOut = \n -> counted n "saisie entre d’autres participants n’est pas montrée." "saisies entre d’autres participants ne sont pas montrées."
+    , approve = "Valider"
+    , approveAll = "Tout valider"
+    , refuse = "Refuser"
+    , refuseSurely = "Confirmer le refus"
+    , refuseContract = "Refuser avec ce qu’il promet"
+    , keep = "Garder"
+    , refuseFirst = \items -> "À refuser d’abord\u{00A0}: " ++ String.join "\u{00A0}; " items
+    , notYet = "La réponse est envoyée, et le moteur ne l’a pas encore confirmée. Relisez la liste dans un instant."
+    , close = "Fermer"
     }
 
 

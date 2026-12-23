@@ -110,6 +110,10 @@ suite =
             \_ ->
                 Decode.decodeString Sheet.errorDecoder """{"error":{"code":"gateway_unreachable","message":"The gateway cannot be reached."}}"""
                     |> Expect.equal (Ok "The gateway cannot be reached.")
+        , test "a refusal of the engine gives the reason of each fact it refused, each once, and passes over those it took" <|
+            \_ ->
+                Decode.decodeString Sheet.errorDecoder """{"error":{"code":"refused","message":"The engine refused at least one message of this command."},"outcomes":[{"outcome":"processed","payload":{}},{"outcome":"refused","payload":{},"reason":"An event fulfils it."},{"outcome":"refused","payload":{},"reason":"Not sent."},{"outcome":"refused","payload":{},"reason":"Not sent."}]}"""
+                    |> Expect.equal (Ok "The engine refused at least one message of this command. An event fulfils it. Not sent.")
         ]
 
 

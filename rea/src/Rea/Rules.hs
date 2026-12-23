@@ -14,6 +14,7 @@ module Rea.Rules (
     check,
     checkFrom,
     checkMessage,
+    holding,
     room,
     leftOf,
     typeKind,
@@ -63,8 +64,8 @@ import Rea.Problem (Problem)
 import Rea.Problem qualified as Problem
 import Rea.Scope (member)
 import Rea.State (Entry (..), State (..), apply, identifierKey, named)
-import Rea.Status (counted, countedBut, countsIn, needs, proposed)
-import Rea.Terms (Created (..), Outcome (..), addedTo, outcomes, outcomesWithDoubts)
+import Rea.Status (carriedByNo, counted, countedBut, countsIn, needs, proposed)
+import Rea.Terms (Created (..), Outcome (..), addedTo, createdFrom, outcomes, outcomesWithDoubts, readFrom)
 import Resource.Resource (Resource (..))
 import ResourceType.Equivalence (Equivalence (..))
 import ResourceType.ResourceType (ResourceType (..))
@@ -285,9 +286,9 @@ judge s fact = case fact of
     RemovedAgent u -> gone (TType TType.Agent) u ([m.uuid | m <- movements s, u `elem` [m.provider, m.receiver]] <> termsNaming s (TType TType.Agent) u)
     AddedCommitment x -> its (TType TType.Commitment) x.uuid *> checkCommitment s x *> movedFrom id x (Map.lookup x.uuid s.commitments)
     -- an event that fulfils it is taken back first, though the state would drop the fulfilment
-    RemovedCommitment u -> keepsCreated s fact *> gone (TType TType.Commitment) u (map (.event) (l.fulfilling u) <> map (.uuid) (l.madeWithin u <> l.givenFor u))
+    RemovedCommitment u -> keepsCreated s fact *> gone (TType TType.Commitment) u (usingCommitment s u)
     AddedContract x -> its (TType TType.Contract) x.uuid *> known s (HType HType.ContractType) x.type_ *> movedFrom (.type_) x.type_ (Map.lookup x.uuid s.contracts)
-    RemovedContract u -> gone (TType TType.Contract) u [c.uuid | c <- Map.elems s.commitments, c.contract == Just u]
+    RemovedContract u -> gone (TType TType.Contract) u (usingContract s u)
     AddedProcess x -> its (TType TType.Process) x.uuid *> known s (HType HType.ProcessType) x.type_
     -- what belongs to it is taken out of it first, though the state would drop the reconciliation
     RemovedProcess u -> gone (TType TType.Process) u [r.event | r <- Map.elems s.reconciliations, r.process == u]
@@ -329,7 +330,34 @@ judge s fact = case fact of
     -- what is removed is an item of the kind the fact says: a removal under another kind would only make the item unknown
     gone kind u users = known s kind u *> unused kind u users
     under kind = traverse_ (known s (HType kind))
+
+-- | What is taken back before a commitment: the events that fulfil it, and the commitments made within it or given in return for it.
+usingCommitment :: State -> UUID -> [UUID]
+usingCommitment s u = map (.event) (l.fulfilling u) <> map (.uuid) (l.madeWithin u <> l.givenFor u)
+  where
     l = links s
+
+-- | What is taken back before a contract: the commitments that name it.
+usingContract :: State -> UUID -> [UUID]
+usingContract s u = [c.uuid | c <- Map.elems s.commitments, c.contract == Just u]
+
+{- | What is to be refused before that item can be: what counts and names or
+fulfils what its no takes back, and what fulfils a debt a term would no
+longer create. A no to what does not count is held by nothing. Given the
+state once, it reads the journal once for all the items asked.
+-}
+holding :: State -> UUID -> [UUID]
+holding s = \asked -> if countsIn s asked then heldBy asked (carriedByNo s asked) else []
+  where
+    now = counted s
+    -- the debts something fulfils, under each item they are read from: only those can be undone by taking it back
+    paid = Map.fromListWith (<>) [(u, [debt]) | debt <- createdIn now, not (null ((links now).fulfilling debt.uuid)), u <- readFrom now (links now) debt.source]
+    heldBy asked taken =
+        let after = foldr apply now [fact | u <- taken, entry <- toList (Map.lookup u s.index), fact <- toList (takenBack entry.kind u)]
+         in nubOrd . filter (`notElem` taken) $
+                concatMap (usingCommitment now) taken
+                    <> [c | asked `Map.member` s.contracts, c <- usingContract now asked]
+                    <> [f.event | debt <- undone after (foldMap (\u -> Map.findWithDefault [] u paid) taken), f <- (links after).fulfilling debt.uuid]
 
 -- | The fact that takes back an item of a kind that has a status (ADR 0035): an event, a commitment or a contract.
 takenBack :: Type -> UUID -> Maybe Payload
@@ -569,14 +597,21 @@ fulfils it, nor make of it another debt: that event has to be taken back
 first (ADR 0023).
 -}
 keepsCreated :: State -> Payload -> Either Refusal ()
-keepsCreated s fact = traverse_ (Left . UndoesFulfilled . (.uuid)) (find undone (created s))
+keepsCreated s fact = traverse_ (Left . UndoesFulfilled . (.uuid)) (listToMaybe (undone (apply fact s) (createdIn s)))
+
+-- | The commitments the terms create in a journal.
+createdIn :: State -> [Created]
+createdIn s = (snd (outcomes s (links s))).created
+
+{- | Those commitments, created by a term, that a journal no longer creates
+while something in it still fulfils them.
+-}
+undone :: State -> [Created] -> [Created]
+undone after = filter (\c -> not (null (l.fulfilling c.uuid)) && owed c `notElem` map owed (createdFrom after l c.source))
   where
-    after = apply fact s
-    kept = Set.fromList (map owed (created after))
-    undone c = not (null ((links after).fulfilling c.uuid)) && owed c `Set.notMember` kept
+    l = links after
     -- who owes what to whom: were it another debt under the same identifier, the events that fulfil it would settle that one
     owed c = (c.uuid, c.resourceType, c.provider, c.receiver)
-    created state = (snd (outcomes state (links state))).created
 
 -- | What a term names is in the journal: the items of the scope that fires it, and what its commitments will name.
 checkTerm :: State -> Term -> Either Refusal ()

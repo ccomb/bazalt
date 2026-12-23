@@ -14,6 +14,8 @@ import CommitmentType.CommitmentType (CommitmentType (CommitmentType))
 import Contract.Contract (Contract (Contract))
 import ContractType.ContractType (ContractType (ContractType))
 import ContractType.Term (Base (..), Effect (..), Party (..), Reach (..), Term (..), Trigger (..))
+import Control.Monad (foldM)
+import Data.Either (isRight)
 import Data.Foldable (find, for_)
 import Data.List (mapAccumL)
 import Data.Map.Strict qualified as Map
@@ -43,7 +45,7 @@ import Rea.Rules (Refusal (..), check, checkMessage)
 import Rea.Rules qualified as Rules
 import Rea.State (apply, empty, record)
 import Rea.State qualified as Journal (Entered (..), FulfilmentKey (..), State (..))
-import Rea.Status (counted)
+import Rea.Status (carriedByNo, counted)
 import Rea.Terms (Created (amount, provider, receiver, source, uuid), Outcome (..), Source (..), outcomes)
 import Resource.Resource (Resource (Resource))
 import ResourceType.Equivalence (Equivalence (Equivalence))
@@ -495,3 +497,20 @@ spec = do
             Rules.checkFrom importer Nothing (Just Auto) (RemovedEvent extra) `shouldBe` check importer (RemovedEvent extra)
         it "refuses to stop counting what could not be taken back: a volume that calls are made within" $
             [u | Left (StillCounted u _) <- [check importer (status givreVolume Cancelled)]] `shouldBe` [givreVolume]
+        it "is refused after what holds the item: its calls and its price for a volume, the payment of the tax a delivery made due" $ do
+            Set.fromList (Rules.holding importer givreVolume) `shouldBe` Set.fromList [call1, call2, givreOwes]
+            for_ taxOnFirstDelivery $ \owed -> do
+                let paid = importerWith [taxPayment, fulfils extra owed.uuid 569.25]
+                Rules.holding importer sale1 `shouldBe` []
+                Rules.holding paid sale1 `shouldBe` [extra]
+                Rules.holding (waiting extra paid) sale1 `shouldBe` []
+            -- what does not count is held by nothing, and a contract is not held by the commitments its no takes with it
+            Rules.holding (waiting givreVolume importer) givreVolume `shouldBe` []
+            Rules.holding importer saleContract `shouldSatisfy` all (`Map.member` importer.events)
+        it "is refused exactly when something holds the item, whatever the item, with the tax paid or not" $ do
+            taxOnFirstDelivery `shouldSatisfy` isJust
+            for_ [importer, Members.members, Association.association, importerWith (creditNote <> customerReturn), importerWith (foldMap (\owed -> [taxPayment, fulfils extra owed.uuid 569.25]) taxOnFirstDelivery)] $ \s -> do
+                let marked = Map.keys s.events <> Map.keys s.commitments <> Map.keys s.contracts
+                    says st u = let mark = status u Cancelled in apply mark st <$ check st mark
+                    accepted u = isRight (foldM says s (carriedByNo s u))
+                [u | u <- marked, accepted u /= null (Rules.holding s u)] `shouldBe` []

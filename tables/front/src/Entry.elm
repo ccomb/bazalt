@@ -1,4 +1,4 @@
-module Entry exposing (Entries, Entry, Gathered, Moves, What(..), decoder, gathered, moment, moves)
+module Entry exposing (Entries, Entry, Gathered, Holder, Moves, What(..), decoder, gathered, moment, moves)
 
 {-| What an assistant entered and no person has answered yet, as the gateway
 answers `list_statuses`, gathered as a person checks it: by contract.
@@ -21,16 +21,23 @@ type alias Entries =
     }
 
 
-{-| An entry counts already, or waits for a yes.
+{-| An entry counts already, or waits for a yes. What holds it is to be refused
+before it can be.
 -}
 type alias Entry =
-    { what : What
+    { id : String
+    , what : What
     , type_ : Ref
     , contracts : List Ref
     , counts : Bool
     , by : Maybe Ref
     , at : Time.Posix
+    , heldBy : List Holder
     }
+
+
+type alias Holder =
+    { what : What, type_ : Ref }
 
 
 type What
@@ -70,13 +77,22 @@ decoder =
 
 entry : Decoder Entry
 entry =
-    Decode.map6 Entry
+    Decode.map8 Entry
+        (Decode.field "id" Decode.string)
         (Decode.field "kind" Decode.string |> Decode.andThen what)
         (Decode.field "type" Sheet.refDecoder)
         (Decode.field "contracts" (Decode.list Sheet.refDecoder))
         (Decode.field "counts" Decode.bool)
         (Sheet.optional "entered_by" Sheet.refDecoder)
         (Decode.field "entered_at" Iso8601.decoder)
+        (Decode.field "held_by"
+            (Decode.list
+                (Decode.map2 Holder
+                    (Decode.field "kind" Decode.string |> Decode.andThen what)
+                    (Decode.field "type" Sheet.refDecoder)
+                )
+            )
+        )
 
 
 what : String -> Decoder What
@@ -106,7 +122,7 @@ movesDecoder =
         (Decode.field "day" Decode.string)
 
 
-moves : Entry -> Maybe Moves
+moves : { a | what : What } -> Maybe Moves
 moves one =
     case one.what of
         Happened moved ->
