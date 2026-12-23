@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the page of the reading service into ../build: -o optimizes it.
+# Builds the page of the tables into ../build: -o optimizes it.
 set -euo pipefail
 cd "$(dirname "$0")"
 

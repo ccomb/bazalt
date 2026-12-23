@@ -4,8 +4,8 @@ Bazalt has no database. A service keeps the messages it has seen in an
 append-only journal of its own, and rebuilds what it needs in memory by
 reading it when it starts: a file with one JSON message per line, IndexedDB
 for the browser. The gateway keeps none and asks the store for
-everything when it starts; the reading service keeps none either, and asks
-the gateway at each reading. The file of the store is the source of truth: a
+everything when it starts; the service of the tables keeps none either, and
+asks the gateway each time. The file of the store is the source of truth: a
 service asks it for what it lacks.
 
 ```mermaid
@@ -16,7 +16,7 @@ flowchart LR
         gateway["<b>gateway</b> :8082<br/>MCP tools, HTTP routes, command line<br/>no journal<br/>memory: the REA state"]
         client["MCP client, HTTP client,<br/>a client's own interface"]
         tables["<b>tables/back</b> :8083<br/>serves the page of the tables<br/>no journal, no memory"]
-        reader["<b>Browser</b> (page of the tables)<br/>reads only"]
+        reader["<b>Browser</b> (page of the tables)<br/>reads, says yes or no"]
     end
 
     store["<b>store</b> :8081<br/>keeps every message, routes by role<br/>journal: the source of truth"]
@@ -51,7 +51,7 @@ A solution runs `rules` or `dumb`, never both.
 | `studio/back` | Serving the studio's page, and relaying between the browsers and the store | Interface | Its own file | Every message of its file, to give a browser what it lacks |
 | browser (the Elm studio) | The configuration tool: entering and showing facts, offline included | Interface, through `studio/back` | IndexedDB, in the browser | The REA state, rebuilt by replaying its journal |
 | `gateway` | The API of the engine: each operation is an MCP tool, an HTTP route and a subcommand. It checks a command with the same rules as `rules` before sending it, and computes the views | Interface | None | The REA state, folded from the whole journal when the process starts (the server, or each call of the command line), then from what it lacks at each reconnection, and the requests not answered yet |
-| `tables/back` and its page | Showing the tables of the journal and what is still to be checked, read for the agent it was started for. It asks the gateway for the list, for one table and for what is to be checked, and nothing else | None: a client of the gateway | None | Nothing |
+| `tables/back` and its page | Showing the tables of the journal and what is still to be checked, read for the agent it was started for, and passing on the yes or the no of the person the proxy names. It asks nothing else of the gateway | None: a client of the gateway | None | Nothing |
 
 The two libraries behind them hold no data: `message` defines the facts and
 refuses one that violates the ontology, and `rea` folds a journal into the REA

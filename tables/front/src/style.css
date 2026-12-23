@@ -93,11 +93,29 @@ html {
 
 .entry {
     display: flex;
-    justify-content: space-between;
-    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.25rem 1rem;
     padding: 0.4rem 0;
     border-top: 1px solid var(--bulma-border-weak);
     font-variant-numeric: tabular-nums;
+}
+
+.entry > .grows {
+    flex: 1 1 10rem;
+}
+
+/* as wide with one button as with two, so that the amounts beside it stay one under the other */
+.entry > .answers {
+    min-width: 9rem;
+    margin: 0 0 0 auto;
+}
+
+/* what became of an answer is seen from wherever in the list it was given */
+.notice {
+    position: sticky;
+    top: 1rem;
+    z-index: 1;
 }
 
 /* the link of a row covers the row: a row placed as "relative" does not hold

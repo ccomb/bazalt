@@ -12,7 +12,7 @@ A client's solution has three parts, and none of them is code inside Bazalt:
 
 1. **A configuration**: the client's own notions (a member, a kilo of mango purée, a sales contract with its payment terms) expressed with the REA ontology, as messages in the journal. An AI agent can derive it from a requirements document, by following [`skills/requirements-to-configuration`](skills/requirements-to-configuration/SKILL.md); a person can enter it in `studio` or from the command line.
 2. **The capabilities it needs**: optional services that each add one responsibility (identifiers, rules, connectors to external data), so the engine never grows bigger than the solution.
-3. **Its interfaces**: tables in its own words over what the engine computes, which are configuration too ([ADR 0034](docs/adr/0034-a-table-is-configuration-over-a-view.md)), and, to come in the same service, what it checks and the forms where it enters facts ([ADR 0039](docs/adr/0039-one-service-to-read-check-and-enter.md)). A client that must enter facts offline needs an interface with its own event store, which resynchronizes on reconnect.
+3. **Its interfaces**: tables in its own words over what the engine computes, which are configuration too ([ADR 0034](docs/adr/0034-a-table-is-configuration-over-a-view.md)), what an assistant entered, to which a person says yes or no in the same service, and, to come there, the forms where it enters facts ([ADR 0039](docs/adr/0039-one-service-to-read-check-and-enter.md)). A client that must enter facts offline needs an interface with its own event store, which resynchronizes on reconnect.
 
 The ontology, in `message/`, guarantees that neither a user nor an AI agent can write something incoherent. Design decisions and their reasons live in [`docs/`](docs/).
 
@@ -23,7 +23,7 @@ The ontology, in `message/`, guarantees that neither a user nor an AI agent can 
 - `store/` — central event store and orchestrator (WebSocket server on port 8081).
 - `studio/` — the configuration tool, enough to try a solution: `back/` (Haskell, serves the SPA and relays browser ↔ store on port 8080) and `front/` (Elm SPA doing event sourcing in the browser via IndexedDB).
 - `gateway/` — the API of the engine, for AI agents and programs: each operation is an MCP tool, an HTTP route (port 8082) and a subcommand of its command line.
-- `tables/` — the reading service: it shows a client its tables, in its own words, and what an assistant entered that is still to be checked, read for one agent (port 8083). It asks the gateway and writes nothing.
+- `tables/` — the service a client works in: it shows its tables, in its own words, and what an assistant entered, to which a person says yes or no, read for one agent (port 8083). It asks the gateway for all of it. The proxy in front of it names the agent that answers in the header `X-Bazalt-Agent`, as in front of the gateway: a request that names no one can only read.
 - `ident/` — identifier capability (invoice, contract or quote numbers). `dumb/` — default capability, answering every fact that is not about identifiers.
 - `rules/` — the capability that checks each fact against the journal and refuses it with a reason: a payment for a commitment that does not exist, a delivery of more than was called. It takes the place of `dumb`: a solution runs one or the other, never both.
 

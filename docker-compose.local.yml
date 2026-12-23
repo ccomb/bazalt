@@ -51,7 +51,8 @@ services:
 
   # Needs BAZALT_GATEWAY_TOKEN and, in BAZALT_TABLES_AGENT, the identifier of
   # the agent the tables are read for: without them it says so and stops.
-  # Whoever reaches it reads every table of that agent: it stays on localhost.
+  # Whoever reaches it reads every table of that agent, and answers as any
+  # agent it names: it stays on localhost, behind the proxy that names them.
   tables:
     image: bazalt
     command: sh -c 'exec /srv/tables/tables -d tables --host 0.0.0.0 --gateway_host gateway --agent "$$BAZALT_TABLES_AGENT"'

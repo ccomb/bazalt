@@ -120,7 +120,7 @@ with the document.
 ## 5. Lay down the tables they read
 
 What they want to know (step 1) becomes tables, in their own words: a
-table is configuration like the rest, and it is what the reading service
+table is configuration like the rest, and it is what the service of the tables
 shows them.
 
 - One table for each thing they want to know, with `add_table`: its name

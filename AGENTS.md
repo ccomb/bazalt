@@ -286,7 +286,10 @@ table that follows the contract given when it is read (`needs_contract` in
 opens it (`opens`), with the contract of that row: the address of the page
 then names the table and the contract, and the answer names the contract too:
 it is the title of the page. What is to be checked has an address of its own,
-`#to-check`, gathered by contract, and no day: a status has none.
+`#to-check`, gathered by contract, and no day: a status has none. An item says
+what is to be refused before it (`held_by`, `Rea.Rules.holding`), and has no
+button for a no until then. The page reads the list again after each answer;
+what got one leaves it, so only the gateway takes an answer back.
 The page is written in `Html` with the classes of Bulma, kept in
 `tables/front/vendor/` with its licence; `build.sh` joins it to
 `src/style.css`, which only adds what Bulma lacks and takes every colour from

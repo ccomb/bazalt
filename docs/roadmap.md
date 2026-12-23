@@ -62,14 +62,14 @@ importer first, a members' association second.
     ([ADR 0035](adr/0035-what-is-proposed-waits-for-a-yes.md)). Done: the
     fact, the views that read only what counts, the operations that say
     yes or no and list what waits, the table of follow-ups that shows what
-    waits with its status, the page that lists for a person what an
-    assistant entered. That page does not yet say yes or no.
+    waits with its status, the page where a person says yes or no to what
+    an assistant entered.
 
 Then, in no fixed order: rights of each
 user ([ADR 0012](adr/0012-users-as-agents.md)), connectors to the outside
 ([ADR 0014](adr/0014-external-data-and-views.md)), facts entered from
-documents, proposed and then validated, one service where a client reads its
-tables, checks what an assistant entered and enters facts itself
+documents, proposed and then validated, the forms by which a client enters
+facts in the service where it reads its tables and checks what was entered
 ([ADR 0039](adr/0039-one-service-to-read-check-and-enter.md)), questions
 asked in a conversation, studio pages for the notions added since step 5.
 

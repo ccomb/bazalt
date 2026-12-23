@@ -1,11 +1,12 @@
 module Main exposing (main)
 
-{-| The page of the reading service: the tables of a journal at a glance, and
-one of them read for the agent the service was started for, or what a person
-has to check.
+{-| The page of the service a client works in: the tables of a journal at a
+glance, and one of them read for the agent the service was started for, or
+what a person has to check and to answer.
 -}
 
 import Address
+import Answer exposing (Given, Step(..))
 import Arrange exposing (Arrangement)
 import Browser
 import Browser.Navigation as Nav
@@ -55,12 +56,24 @@ type alias Model =
     , tables : Remote (List Listed)
     , sheets : Dict String (Remote Sheet)
     , entries : Remote Entries
+
+    -- whether the reader may answer them, as the service says, and what became of the last answer
+    , answers : Bool
+    , step : Step
+    , notice : Maybe Notice
     , zone : Time.Zone
     , agent : Maybe String
     , from : Maybe From
     , arrangement : Arrangement
     , menu : Bool
     }
+
+
+{-| What is left to say of an answer that did not simply pass.
+-}
+type Notice
+    = NotYet
+    | Not Failure
 
 
 {-| The table whose row opened the one shown.
@@ -73,6 +86,13 @@ type Msg
     = Listed (Result Failure (List Listed))
     | Read String (Result Failure Sheet)
     | ToCheck (Result Failure Entries)
+    | MayAnswer (Result Failure Bool)
+    | Doubted String
+    | Kept
+    | Gave (List Given)
+    | Taken (Result Failure Bool)
+    | Closed
+    | Ignored
     | Picked String
     | Searched String
     | Waited
@@ -97,7 +117,7 @@ main =
     Browser.application
         { init =
             \reader url key ->
-                reload { key = key, url = url, browser = reader.languages, tables = Loading, sheets = Dict.empty, entries = Loading, zone = Time.customZone reader.clock.offset reader.clock.changes, agent = Nothing, from = Nothing, arrangement = Arrange.asGiven, menu = False }
+                reload { key = key, url = url, browser = reader.languages, tables = Loading, sheets = Dict.empty, entries = Loading, answers = False, step = Idle, notice = Nothing, zone = Time.customZone reader.clock.offset reader.clock.changes, agent = Nothing, from = Nothing, arrangement = Arrange.asGiven, menu = False }
         , update = update
         , view = \model -> { title = titleOf model, body = [ view model ] }
         , subscriptions = \_ -> Sub.none
@@ -141,7 +161,37 @@ open model =
             reading (List.map Tuple.second (glanced model))
 
         Address.Checking ->
-            ( { model | entries = Loading }, get "/api/to-check" Entry.decoder ToCheck )
+            ( { model | entries = Loading }
+            , Cmd.batch [ readToCheck, get "/api/me" (Decode.field "may_answer" Decode.bool) MayAnswer ]
+            )
+
+
+readToCheck : Cmd Msg
+readToCheck =
+    get "/api/to-check" Entry.decoder ToCheck
+
+
+{-| Give the answer whose turn it is, or read the list again once all are given,
+when it is still shown.
+-}
+follow : Model -> ( Model, Cmd Msg )
+follow model =
+    case model.step of
+        Giving next _ ->
+            ( model, put (Answer.address next) Taken )
+
+        Reading ->
+            if Address.page model.url == Address.Checking then
+                ( model, readToCheck )
+
+            else
+                ( { model | step = Idle }, Cmd.none )
+
+        Idle ->
+            ( model, Cmd.none )
+
+        Doubting _ ->
+            ( model, Cmd.none )
 
 
 {-| The tables read with nothing but their agent, and what to ask for each. One
@@ -221,7 +271,65 @@ update msg model =
             )
 
         ToCheck result ->
-            ( { model | entries = remote result, agent = Result.toMaybe result |> Maybe.map (Just << .name << .agent) |> Maybe.withDefault model.agent }, Cmd.none )
+            ( { model
+                | entries = remote result
+                , step =
+                    case model.step of
+                        Giving _ _ ->
+                            model.step
+
+                        Reading ->
+                            Idle
+
+                        Idle ->
+                            Idle
+
+                        Doubting _ ->
+                            Idle
+                , agent = Result.toMaybe result |> Maybe.map (Just << .name << .agent) |> Maybe.withDefault model.agent
+              }
+            , Cmd.none
+            )
+
+        -- a service that does not say so takes no answer: the page then only reads
+        MayAnswer result ->
+            ( { model | answers = Result.withDefault False result }, Cmd.none )
+
+        Doubted item ->
+            ( { model | step = Answer.unlessBusy (Doubting item) model.step }, Cmd.none )
+
+        Kept ->
+            ( { model | step = Answer.unlessBusy Idle model.step }, Cmd.none )
+
+        -- a click that came before the page showed that answers are on their way sends none of them again
+        Gave answers ->
+            if Answer.busy model.step then
+                ( model, Cmd.none )
+
+            else
+                follow { model | step = Answer.given answers model.step, notice = Nothing }
+
+        Taken (Ok processed) ->
+            follow
+                { model
+                    | step = Answer.taken model.step
+                    , notice =
+                        if processed then
+                            model.notice
+
+                        else
+                            Just NotYet
+                }
+
+        -- those that were to follow are not given: they may need the one that was refused
+        Taken (Err failure) ->
+            follow { model | step = Reading, notice = Just (Not failure) }
+
+        Closed ->
+            ( { model | notice = Nothing }, Cmd.none )
+
+        Ignored ->
+            ( model, Cmd.none )
 
         -- the day takes the place of the one before in the history of the browser: a day typed digit by digit leaves no trail of half-written years
         Picked day ->
@@ -301,32 +409,52 @@ remote result =
             Failed failure
 
 
-{-| Ask the reading service, and keep the sentence of its refusal.
--}
 get : String -> Decoder a -> (Result Failure a -> Msg) -> Cmd Msg
 get url decoder toMsg =
     Http.get
         { url = url
-        , expect =
-            Http.expectStringResponse toMsg
-                (\response ->
-                    case response of
-                        Http.GoodStatus_ _ body ->
-                            Decode.decodeString decoder body |> Result.mapError (Decode.errorToString >> Unreadable)
-
-                        Http.BadStatus_ meta body ->
-                            Err (Decode.decodeString Sheet.errorDecoder body |> Result.map Refused |> Result.withDefault (Answered meta.statusCode))
-
-                        Http.BadUrl_ bad ->
-                            Err (NotAnAddress bad)
-
-                        Http.Timeout_ ->
-                            Err Late
-
-                        Http.NetworkError_ ->
-                            Err Unreachable
-                )
+        , expect = expect (\_ body -> Decode.decodeString decoder body |> Result.mapError (Decode.errorToString >> Unreadable)) toMsg
         }
+
+
+{-| Send an answer, and say whether the engine confirmed it: it may have taken
+it only.
+-}
+put : String -> (Result Failure Bool -> Msg) -> Cmd Msg
+put url toMsg =
+    Http.request
+        { method = "PUT"
+        , headers = []
+        , url = url
+        , body = Http.emptyBody
+        , expect = expect (\meta _ -> Ok (meta.statusCode /= 202)) toMsg
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+{-| Read what the service answers, and keep the sentence of its refusal.
+-}
+expect : (Http.Metadata -> String -> Result Failure a) -> (Result Failure a -> Msg) -> Http.Expect Msg
+expect answered toMsg =
+    Http.expectStringResponse toMsg
+        (\response ->
+            case response of
+                Http.GoodStatus_ meta body ->
+                    answered meta body
+
+                Http.BadStatus_ meta body ->
+                    Err (Decode.decodeString Sheet.errorDecoder body |> Result.map Refused |> Result.withDefault (Answered meta.statusCode))
+
+                Http.BadUrl_ bad ->
+                    Err (NotAnAddress bad)
+
+                Http.Timeout_ ->
+                    Err Late
+
+                Http.NetworkError_ ->
+                    Err Unreachable
+        )
 
 
 why : Words -> Failure -> String
@@ -455,6 +583,16 @@ viewGlance words model =
 viewToCheck : Words -> Model -> List (Html Msg)
 viewToCheck words model =
     h1 [ class "title is-4 mb-4" ] [ text words.toCheck ]
+        :: (case model.notice of
+                Just NotYet ->
+                    viewNotice words "is-warning" words.notYet
+
+                Just (Not failure) ->
+                    viewNotice words "is-danger" (why words failure)
+
+                Nothing ->
+                    text ""
+           )
         :: (case model.entries of
                 Loading ->
                     [ Look.waiting words ]
@@ -463,8 +601,29 @@ viewToCheck words model =
                     [ viewFailure words failure ]
 
                 Got entries ->
-                    Check.view words model.zone entries
+                    Check.view words
+                        model.zone
+                        (if model.answers then
+                            Just { step = model.step, doubt = Doubted, keep = Kept, give = Gave, ignore = Ignored }
+
+                         else
+                            Nothing
+                        )
+                        entries
            )
+
+
+{-| It stays until it is closed or another answer is given: its reader may have
+left the list before the answer came.
+-}
+viewNotice : Words -> String -> String -> Html Msg
+viewNotice words look said =
+    div [ class ("message notice " ++ look), Attr.attribute "role" "alert" ]
+        [ div [ class "message-body" ]
+            [ button [ type_ "button", class "delete is-pulled-right ml-3", Attr.attribute "aria-label" words.close, onClick Closed ] []
+            , text said
+            ]
+        ]
 
 
 viewOpened : Words -> Model -> Remote Sheet -> List (Html Msg)
